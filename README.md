@@ -8,13 +8,13 @@
 
 > **Early scaffold (`pages-only`)** — This repository currently contains the Pantheon Level 2 plugin contract, W3C brand tokens, SVG mark, and GitHub Pages showcase. The runtime dashboard implementation is tracked separately.
 
-**[Pages Site](https://mdostal.github.io/human-review/)** · **[Pantheon Tools Hub](https://tools.mdostal.com)** · **[Upstream `approval` Plugin](https://github.com/mdostal/approval)**
+**[Pages Site](https://mdostal.github.io/human-review/)** · **[Pantheon Tools Hub](https://tools.mdostal.com)**
 
 ![Human Review interactive concept preview (fictional sample data)](docs/assets/preview-light.png)
 
 ## What It Is
 
-`human-review` is a **Level 2 (UI-only)** Pantheon plugin. It consumes the [`approval`](https://github.com/mdostal/approval) engine's capture records (`requires_plugins: ["approval"]`) and renders them for human review:
+`human-review` is a **Level 2 (UI-only)** Pantheon plugin. It consumes the `approval` engine's capture records (`requires_plugins: ["approval"]`) and renders them for human review:
 
 - **Pending approvals queue** — inspect held agent actions and policy rules before deciding.
 - **Decision history** — browse completed approve and reject verdicts captured upstream.
