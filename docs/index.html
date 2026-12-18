@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Human Review — Pantheon Approval Queue Dashboard</title>
+  <meta name="description" content="Review and sign off on queued agent actions from the Pantheon approval plugin on port :7806.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#top">
+        <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+          <rect class="frame" x="6" y="6" width="52" height="52" rx="12" fill="none" stroke-width="5"/>
+          <rect class="bar" x="16" y="18" width="7" height="28" rx="1.5"/>
+          <path class="tick" d="M27.5 31.5 L35.5 39.5 L49 23.5" fill="none" stroke-width="6" stroke-linecap="butt" stroke-linejoin="miter"/>
+        </svg>
+        <span>Human Review</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary sections">
+        <a href="#preview">Preview</a>
+        <a href="#capabilities">Scope</a>
+        <a href="#architecture">Flow</a>
+        <a href="#quickstart">Quickstart</a>
+        <a href="https://github.com/mdostal/human-review">GitHub</a>
+      </nav>
+      <button type="button" class="theme-btn" id="theme-toggle" aria-label="Toggle color theme">Dark theme</button>
+    </div>
+  </header>
+
+  <main id="main-content" class="container">
+    <div class="status-strip" role="note" aria-label="Project maturity status">
+      <span class="status-badge">SCAFFOLD · PAGES-ONLY</span>
+      <span>Early scaffold: contract, brand tokens, and docs are shipped; runtime dashboard UI is tracked separately.</span>
+    </div>
+
+    <section class="hero" id="top" aria-labelledby="hero-heading">
+      <div>
+        <p class="hero-eyebrow">Pantheon Plugin · Level 2 UI-Only · Port :7806</p>
+        <h1 id="hero-heading">Approve or reject queued agent actions before they run.</h1>
+        <p class="hero-lead">Human Review is the operator review board for the Pantheon <a href="https://github.com/mdostal/approval">approval</a> plugin. When an automated agent pauses on a policy hold, this UI-only surface renders the saved capture record—pending queue, decision history, and audit trail—with zero duplicated engine state.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#preview">Try Concept Preview</a>
+          <a class="btn" href="#quickstart">Quickstart &amp; Status</a>
+          <a class="btn" href="https://github.com/mdostal/human-review">GitHub Repo</a>
+        </div>
+        <div class="hero-meta">
+          <span>requires_plugins: ["approval"]</span>
+          <span>port: :7806</span>
+          <span>MIT license</span>
+        </div>
+      </div>
+      <div class="hero-mark-card" aria-hidden="true">
+        <svg class="brand-mark" viewBox="0 0 64 64">
+          <rect class="frame" x="6" y="6" width="52" height="52" rx="12" fill="none" stroke-width="5"/>
+          <rect class="bar" x="16" y="18" width="7" height="28" rx="1.5"/>
+          <path class="tick" d="M27.5 31.5 L35.5 39.5 L49 23.5" fill="none" stroke-width="6" stroke-linecap="butt" stroke-linejoin="miter"/>
+        </svg>
+      </div>
+    </section>
+
+    <section id="preview" aria-labelledby="preview-heading">
+      <div class="section-head">
+        <div>
+          <h2 id="preview-heading">Interactive Concept Preview</h2>
+          <p class="section-sub">Fictional sample capture records demonstrating one-decision-at-a-time review with two-step confirmation and undo. No backend is connected.</p>
+        </div>
+        <button type="button" class="btn" id="reset-demo">Reset sample</button>
+      </div>
+
+      <div class="preview-shell">
+        <div class="preview-bar">
+          <div class="filter-tabs" role="tablist" aria-label="Filter sample records by status">
+            <button type="button" role="tab" class="tab-btn" data-filter="all" aria-selected="true" aria-controls="queue-list">All (4)</button>
+            <button type="button" role="tab" class="tab-btn" data-filter="pending" aria-selected="false" aria-controls="queue-list">Pending (2)</button>
+            <button type="button" role="tab" class="tab-btn" data-filter="approved" aria-selected="false" aria-controls="queue-list">Approved (1)</button>
+            <button type="button" role="tab" class="tab-btn" data-filter="rejected" aria-selected="false" aria-controls="queue-list">Rejected (1)</button>
+          </div>
+          <span class="kbd-hint"><kbd>1</kbd>-<kbd>4</kbd> filter &middot; <kbd>j</kbd>/<kbd>k</kbd> move &middot; <kbd>a</kbd>/<kbd>r</kbd> decide &middot; <kbd>Esc</kbd> cancel</span>
+          <span class="touch-hint">Active decision shown first; tap any record below to switch.</span>
+        </div>
+
+        <div class="workbench">
+          <ul class="queue-list" id="queue-list" aria-label="Fictional approval capture records"></ul>
+          <div class="inspector" id="inspector-panel" aria-label="Selected capture record details"></div>
+        </div>
+
+        <div class="live-bar">
+          <span id="live-status" role="status" aria-live="polite">Inspecting fictional sample record APR-1042. Press j/k or tap a row to switch.</span>
+          <button type="button" class="btn undo-btn" id="undo-btn" hidden>Undo last sample verdict</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="capabilities" aria-labelledby="capabilities-heading">
+      <div class="section-head">
+        <div>
+          <h2 id="capabilities-heading">Planned Dashboard Scope</h2>
+          <p class="section-sub">Grounded strictly in the repository contract and Pantheon catalog manifest—no unbuilt APIs or fabricated capabilities.</p>
+        </div>
+      </div>
+
+      <div class="cap-grid">
+        <article class="card">
+          <h3>Pending Approvals Queue</h3>
+          <p>Lists capture records held by the <code>approval</code> engine so an operator can review the exact action and policy rule before signing off.</p>
+        </article>
+        <article class="card">
+          <h3>Decision History</h3>
+          <p>Displays completed approve and reject verdicts captured upstream, keeping past calls readable without duplicating engine storage.</p>
+        </article>
+        <article class="card">
+          <h3>Audit Trail</h3>
+          <p>Shows who decided, when the call was made, and why an action paused so reviewers can verify provenance quickly.</p>
+        </article>
+        <article class="card">
+          <h3>UI-Only Plugin Boundary</h3>
+          <p>Declares <code>requires_plugins: ["approval"]</code>. All quorum logic, authorization, and persistence stay inside the Level 1 engine.</p>
+        </article>
+        <article class="card">
+          <h3>Catalog Port :7806</h3>
+          <p>Reserved port <code>:7806</code> in the Pantheon catalog manifest for local standalone serving or embedded Pantheon workspace viewing.</p>
+        </article>
+        <article class="card">
+          <h3>Accessible by Design</h3>
+          <p>Driven by W3C design tokens with AA/AAA light and dark contrast, keyboard shortcuts, and full <code>prefers-reduced-motion</code> support.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="architecture" aria-labelledby="arch-heading">
+      <div class="section-head">
+        <div>
+          <h2 id="arch-heading">How It Works</h2>
+          <p class="section-sub">Clear boundary between the Level 1 approval engine and the Level 2 Human Review GUI.</p>
+        </div>
+      </div>
+
+      <div class="arch-card">
+        <div class="arch-flow" role="list" aria-label="Approval to Human Review architecture flow">
+          <div class="arch-node" role="listitem">
+            <span class="arch-tag">1 · TRIGGER</span>
+            <strong>Agent / Harness Hook</strong>
+            <span>Requests a gated action and pauses on policy hold.</span>
+          </div>
+          <div class="arch-arrow" aria-hidden="true"><span class="right">&rarr;</span><span class="down">&darr;</span></div>
+          <div class="arch-node" role="listitem">
+            <span class="arch-tag">2 · LEVEL 1 ENGINE</span>
+            <strong>mdostal/approval</strong>
+            <span>Owns rules, quorum, auth, and capture record storage.</span>
+          </div>
+          <div class="arch-arrow" aria-hidden="true"><span class="right">&rarr;</span><span class="down">&darr;</span></div>
+          <div class="arch-node is-focus" role="listitem">
+            <span class="arch-tag">3 · LEVEL 2 UI (:7806)</span>
+            <strong>mdostal/human-review</strong>
+            <span>Stateless dashboard for pending queue, history, and audit trail.</span>
+          </div>
+          <div class="arch-arrow" aria-hidden="true"><span class="right">&rarr;</span><span class="down">&darr;</span></div>
+          <div class="arch-node" role="listitem">
+            <span class="arch-tag">4 · OPERATOR</span>
+            <strong>Human Reviewer</strong>
+            <span>Inspects capture context and submits approve or reject verdict.</span>
+          </div>
+        </div>
+
+        <div class="boundary-strip">
+          <div>
+            <strong>Zero engine state</strong>
+            <span>Restarting or removing the UI never drops queued records; persistence lives exclusively in <code>approval</code>.</span>
+          </div>
+          <div>
+            <strong>Permissions &amp; provenance</strong>
+            <span>Reviewer identity, policy rules, and signed audit entries are enforced upstream by the approval engine.</span>
+          </div>
+          <div>
+            <strong>Two-step confirmation</strong>
+            <span>High-impact actions require explicit confirmation before a verdict is submitted.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart" aria-labelledby="quickstart-heading">
+      <div class="section-head">
+        <div>
+          <h2 id="quickstart-heading">Quickstart, Status &amp; Manifest</h2>
+          <p class="section-sub">What exists in the repository today versus what is tracked for runtime implementation.</p>
+        </div>
+        <a class="btn" href="https://github.com/mdostal/human-review#quickstart">Quickstart on GitHub</a>
+      </div>
+
+      <div class="status-table-wrap">
+        <table class="status-table">
+          <thead>
+            <tr>
+              <th>Area</th>
+              <th>Status</th>
+              <th>What is in the repo</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Plugin contract &amp; docs</strong></td>
+              <td><span class="pill pill-approved"><span aria-hidden="true">✓</span> Shipped</span></td>
+              <td>Manifest spec (<code>:7806</code>, <code>requires_plugins: ["approval"]</code>), MIT license, W3C tokens, SVG mark, and this Pages site.</td>
+            </tr>
+            <tr>
+              <td><strong>Runtime review UI</strong></td>
+              <td><span class="pill pill-pending"><span aria-hidden="true">●</span> Planned</span></td>
+              <td>Live web client consuming <code>mdostal/approval</code> capture records is tracked separately; not yet runnable.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="quickstart-grid">
+        <div class="code-card">
+          <div class="code-head">
+            <h3>Clone &amp; Preview Docs Locally</h3>
+            <button type="button" class="btn" data-copy="cmd-quickstart" aria-label="Copy quickstart commands">Copy</button>
+          </div>
+          <pre class="code-block" id="cmd-quickstart">git clone https://github.com/mdostal/human-review.git
+cd human-review
+python3 -m http.server 7806 --directory docs</pre>
+        </div>
+
+        <div class="code-card">
+          <div class="code-head">
+            <h3>Catalog Manifest Contract</h3>
+            <button type="button" class="btn" data-copy="cmd-manifest" aria-label="Copy manifest JSON">Copy</button>
+          </div>
+          <pre class="code-block" id="cmd-manifest">{
+  "name": "human-review",
+  "level": 2,
+  "ui_only": true,
+  "port": 7806,
+  "requires_plugins": ["approval"]
+}</pre>
+        </div>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <span>Human Review &middot; Pantheon Level 2 Scaffold &middot; Keyboard &amp; reduced-motion ready &middot; MIT &copy; 2026 Mathew Dostal</span>
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="https://github.com/mdostal/human-review">GitHub</a>
+        <a href="https://github.com/mdostal/approval">approval plugin</a>
+        <a href="https://tools.mdostal.com">tools.mdostal.com</a>
+      </nav>
+    </footer>
+  </main>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

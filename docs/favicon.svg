@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <style>
+    .bg { fill: #F7F6F2; }
+    .teal { stroke: #0D5C63; }
+    .bar { fill: #0D5C63; }
+    .ochre { stroke: #B45309; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0F1419; }
+      .teal { stroke: #45C4B0; }
+      .bar { fill: #45C4B0; }
+      .ochre { stroke: #F2A93B; }
+    }
+  </style>
+  <rect class="bg" x="0" y="0" width="64" height="64" rx="14"/>
+  <rect class="teal" x="6" y="6" width="52" height="52" rx="11" fill="none" stroke-width="5"/>
+  <rect class="bar" x="16" y="18" width="7" height="28" rx="1.5"/>
+  <path class="ochre" d="M27.5 31.5 L35.5 39.5 L49 23.5" fill="none" stroke-width="6" stroke-linecap="butt" stroke-linejoin="miter"/>
+</svg>
