@@ -1,8 +1,17 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 html {
-  scroll-behavior: smooth;
   font-size: 16px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduce"]) { scroll-behavior: smooth; }
+}
+/* Motion kit tokens, fitted to this site. html:root outranks the kit's :root whichever loads first. */
+html:root {
+  --mk-fast: var(--hr-dur-fast);
+  --mk-base: var(--hr-dur-base);
+  --mk-ease-out: var(--hr-ease-out);
+  --mk-rest-shadow: none;
 }
 
 body {
@@ -120,6 +129,7 @@ a:hover { color: var(--hr-primary-hover); }
   transition: border-color var(--hr-dur-fast) var(--hr-ease-out), transform var(--hr-dur-fast) var(--hr-ease-out);
 }
 .theme-btn:active { transform: scale(0.98); }
+.theme-btn svg { flex-shrink: 0; }
 
 /* Main Container */
 .container {
@@ -709,11 +719,32 @@ code {
   .inspector-actions .btn { flex: 1 1 46%; }
 }
 
+/* Reserve the queue's height until app.js has drawn it, so the sections below never jump (no layout shift). */
+.workbench.is-booting { min-height: 448px; }
+@media (max-width: 860px) { .workbench.is-booting { min-height: 800px; } }
+@media (max-width: 440px) { .workbench.is-booting { min-height: 940px; } }
+
+/* Motion: the hero mark's tick draws once on load; sections below the fold rise in once (motion.js adds
+   rv-wait only below the fold and only when motion is allowed). Every one has a still end state. */
+.hero-mark-card .tick { stroke-dasharray: 1; stroke-dashoffset: 0; }
+html.hr-anim .hero-mark-card .tick { animation: hr-tick-draw 700ms var(--mk-ease-out) 300ms backwards; }
+@keyframes hr-tick-draw { from { stroke-dashoffset: 1; } }
+.rv-wait { opacity: 0; transform: translateY(14px); }
+.rv-in { opacity: 1; transform: none; transition: opacity var(--mk-slow) var(--mk-ease-out), transform var(--mk-slow) var(--mk-ease-out); }
+
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+  .hero-mark-card .tick { animation: none; }
+  .rv-wait { opacity: 1; transform: none; }
 }
+html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+html[data-motion="reduce"] .hero-mark-card .tick { animation: none; }
+html[data-motion="reduce"] .rv-wait { opacity: 1; transform: none; }

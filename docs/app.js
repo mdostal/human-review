@@ -346,25 +346,10 @@ document.querySelectorAll('button[data-copy]').forEach((btn) => {
   });
 });
 
-// Theme toggle
-const themeBtn = document.getElementById('theme-toggle');
-function currentTheme() {
-  const attr = document.documentElement.getAttribute('data-theme');
-  if (attr) return attr;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-function syncThemeLabel() {
-  const dark = currentTheme() === 'dark';
-  themeBtn.textContent = dark ? 'Light theme' : 'Dark theme';
-  themeBtn.setAttribute('aria-pressed', String(dark));
-}
-themeBtn.addEventListener('click', () => {
-  const next = currentTheme() === 'dark' ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', next);
-  syncThemeLabel();
-  announce(`Switched to ${next} theme.`);
-});
+// The theme button lives in assets/motion.js (it adds the ripple); it tells us when the theme changed.
+document.addEventListener('hr-theme', (e) => announce(`Switched to ${e.detail} theme.`));
 
 readHashState();
-syncThemeLabel();
 render(false);
+// The queue is drawn by script; until then the workbench holds its final height so nothing below it jumps.
+document.querySelector('.workbench').classList.remove('is-booting');
