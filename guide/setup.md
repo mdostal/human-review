@@ -1,0 +1,110 @@
+# Set it up
+
+You need a computer that stays on, Node 22.18 or later, and Python 3 for Portunus.
+
+## 1. Get Human Review
+
+```bash
+git clone https://github.com/mdostal/human-review.git
+cd human-review
+git checkout v0.1.0
+ln -s "$PWD/src/cli.ts" ~/.local/bin/human-review
+```
+
+There is no npm package, because Node doesn't run TypeScript from `node_modules`.
+
+## 2. Get an address with HTTPS
+
+Passkeys and notifications need HTTPS and a name that doesn't change. The service itself listens only on this computer, so something has to stand in front of it.
+
+With [Tailscale](https://tailscale.com), only your own devices can open the page:
+
+```bash
+tailscale serve --bg 7806
+```
+
+It prints an address such as `https://computer.example.ts.net`. Another reverse proxy works too, if it passes the `Host` header on unchanged.
+
+To try it on the same computer, use `http://localhost:7806` instead.
+
+## 3. Set up Portunus
+
+Portunus checks the passkeys. The commands for that aren't in a release yet, so install the version from [pull request 346](https://github.com/mdostal/portunus/pull/346):
+
+```bash
+pipx install 'pantheon-portunus[passkey] @ git+https://github.com/mdostal/portunus@vdg-5-portunus-passkeys'
+```
+
+Tell it your address in `~/.portunus/passkey-config.json`:
+
+```json
+{"rp_id": "computer.example.ts.net", "origins": ["https://computer.example.ts.net"]}
+```
+
+Passkeys belong to `rp_id`. If you change it later, everyone has to set up a new passkey.
+
+Then run `portunus approval enroll` to add an authenticator app. Without it, any program that can open a terminal as you can make a code and add its own passkey.
+
+## 4. Start Human Review
+
+```bash
+human-review init --owner you@example.com --origin https://computer.example.ts.net --portunus "$(which portunus)"
+human-review serve
+```
+
+To keep it running on Linux, save this as `~/.config/systemd/user/human-review.service` and run `systemctl --user enable --now human-review`:
+
+```ini
+[Unit]
+Description=Human Review
+
+[Service]
+ExecStart=%h/.local/bin/human-review serve
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+If Node isn't on the service's `PATH`, put its full path in front: `ExecStart=/path/to/node %h/.local/bin/human-review serve`.
+
+## 5. Add your phone
+
+1. Open the address on the phone. On an iPhone, add the page to the Home Screen and open it from there, or it can't notify you.
+2. Choose **Set up a passkey on this device**.
+3. On the computer, run `portunus passkey enroll-code --person you@example.com`, and type the code on the phone.
+4. Sign in, then choose **Settings** → **Turn on notifications**.
+
+A notification says only that something is waiting. It holds no text and can't approve anything.
+
+**Approve on a device that no agent uses.** An agent that can run scripts in your browser could change what the page shows you.
+
+## 6. Connect an app
+
+Under **Settings** → **Apps**, name the app and choose which kinds it may ask for. You see its token once. Then follow [the API](api.md), and [install the guard](guard.md) so that agents can't go around it.
+
+## More people
+
+Add them under **Settings** → **People**, then set who can approve each kind. Each person needs their own enrolment code. If a request waits for two approvals, they have to come from two people.
+
+## Votum
+
+Votum adds rules and votes for larger setups. It isn't public yet. If you run it, add its socket and the file with its token to `~/.human-review/config.json`:
+
+```json
+"votum": { "socket": "/run/user/1000/votum/votum.sock", "tokenFile": "/home/you/.votum/human-review.token" }
+```
+
+Its requests then show in the same list and your signed answer goes back to Votum. **Stop all** doesn't reach an approval that Votum has already recorded.
+
+## Files
+
+Everything is in `~/.human-review`, or in the folder that `HUMAN_REVIEW_HOME` names.
+
+| File | What it holds |
+|---|---|
+| `config.json` | The owner, the address, the port and how passkeys are checked |
+| `log.jsonl` | Every request, answer, use and setting, **with the full text of the messages**. Back it up, and don't share it |
+| `push.json` | The devices that get notifications, and the key for that |
+
+`human-review check-log` tells you whether the log was changed. The service doesn't start with a log that was.

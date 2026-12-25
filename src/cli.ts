@@ -1,0 +1,119 @@
+#!/usr/bin/env node
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { HumanReview } from "./client.ts";
+import { DEFAULT_PORT, homeDir, readConfig, writeConfig } from "./config.ts";
+import { Engine } from "./engine.ts";
+import { createService } from "./http.ts";
+import { Log, readLog } from "./log.ts";
+import { Push } from "./push.ts";
+import { loadVerifier } from "./verifier.ts";
+import { Votum } from "./votum.ts";
+
+const HELP = `human-review: hold an action until a person has approved it
+
+  init --owner <name> --origin <https://...> --portunus <path>
+                        Write the config. --port changes the port (${DEFAULT_PORT})
+  serve                 Start the service on 127.0.0.1
+  check-log             Check that nobody changed the log
+
+For a sending app. The token is read from HUMAN_REVIEW_TOKEN, never from an argument.
+  ask < request.json    File a request
+  wait <id> [--timeout <seconds>]
+                        Wait for the answer. Exit code 0 only if it is approved
+  use <id> [--thread-state <state>]
+                        Use the approval, once. Prints the approved content: send exactly that,
+                        because the person may have edited it. Without this, don't send
+  result <id> sent|failed|unknown
+                        Record what happened
+  stop                  Block every send
+  --url <address>       Default: http://127.0.0.1:${DEFAULT_PORT}
+
+Files are in ${homeDir()}. Set HUMAN_REVIEW_HOME to change that.`;
+
+const { positionals: [command, ...args], values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    owner: { type: "string" }, origin: { type: "string" }, portunus: { type: "string" }, port: { type: "string" },
+    url: { type: "string" }, "thread-state": { type: "string" }, timeout: { type: "string" }, help: { type: "boolean", short: "h" },
+  },
+});
+
+const logPath = join(homeDir(), "log.jsonl");
+
+async function run(): Promise<number> {
+  switch (values.help ? "help" : command) {
+    case "init": {
+      if (!values.owner || !values.origin || !values.portunus) throw new Error("init needs --owner, --origin and --portunus.");
+      const path = writeConfig({
+        owner: values.owner, origin: values.origin, port: Number(values.port ?? DEFAULT_PORT),
+        verifier: { command: [values.portunus, "passkey"] },
+      });
+      console.log(`Wrote ${path}. Next: human-review serve`);
+      return 0;
+    }
+    case "serve": return serve();
+    case "check-log": {
+      console.log(`${readLog(logPath).length} events, unchanged.`);
+      return 0;
+    }
+    case "ask": return print(await client().ask(JSON.parse(readFileSync(0, "utf8"))));
+    case "wait": {
+      const status = await client().wait(args[0], values.timeout ? Number(values.timeout) : Infinity);
+      print(status);
+      if (status.state === "approved") console.error(`Approved. Next: human-review use ${status.requestId}`);
+      return status.state === "approved" ? 0 : 4;
+    }
+    case "use": {
+      const latest = await client().wait(args[0], 0);
+      return print({ requestId: latest.requestId, ...await client().use(latest, values["thread-state"]) });
+    }
+    case "result": return print(await client().result(args[0], args[1] as "sent"));
+    case "stop": return print(await client().stop());
+    default:
+      console.log(HELP);
+      return command === undefined || values.help ? 0 : 2;
+  }
+}
+
+function print(value: unknown): number {
+  console.log(JSON.stringify(value, null, 2));
+  return 0;
+}
+
+function client() {
+  const token = process.env.HUMAN_REVIEW_TOKEN;
+  if (!token) throw new Error("Set HUMAN_REVIEW_TOKEN to the app's token.");
+  return new HumanReview({ url: values.url, token });
+}
+
+async function serve(): Promise<number> {
+  const config = readConfig();
+  const verifier = await loadVerifier(config.verifier);
+  const log = new Log(logPath);
+  const core = new Engine(log, config.owner);
+  const push = new Push(homeDir(), config.pushContact ?? "https://github.com/mdostal/human-review");
+  const votum = config.votum && new Votum(config.votum);
+  const server = createService({ core, verifier, push, votum, origin: config.origin });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject).listen(config.port, "127.0.0.1", resolve);
+  }).catch((error) => { log.close(); throw error; });
+  votum?.watch(({ request }) => void push.notify([request.person]));
+  console.log(`Human Review is on 127.0.0.1:${config.port}. Open ${config.origin}`);
+  return new Promise((resolve) => {
+    for (const signal of ["SIGINT", "SIGTERM"] as const) {
+      process.once(signal, () => {
+        server.close();
+        server.closeAllConnections();
+        log.close();
+        resolve(0);
+      });
+    }
+  });
+}
+
+run().then((code) => { process.exitCode = code; }, (error) => {
+  console.error(`human-review: ${error.message}`);
+  process.exitCode = 1;
+});

@@ -1,0 +1,100 @@
+import { spawn } from "node:child_process";
+import { isAbsolute } from "node:path";
+import { pathToFileURL } from "node:url";
+import { Refusal } from "./errors.ts";
+
+/**
+ * Proves that a person approved one exact payload hash. Portunus is the default. To use something else, point
+ * `verifier.command` at another program or `verifier.module` at a file that exports `create(options)`.
+ */
+export type Verifier = {
+  /** The `type` the page puts in each proof. */
+  proofType: string;
+  registerBegin(input: { person: string; code: string }): Promise<{ registrationId: string; publicKey: object }>;
+  registerFinish(input: { person: string; code: string; registrationId: string; label?: string; credential: object }): Promise<{ registered: true }>;
+  challenge(input: { payloadHash: string; person: string }): Promise<{ challengeId: string; publicKey: object }>;
+  /** Resolves only when the proof is good and the device checked the person. Rejects in every other case. */
+  verify(input: { payloadHash: string; person: string; proof: Record<string, unknown> }): Promise<void>;
+};
+export type VerifierConfig = {
+  command?: string[];
+  env?: Record<string, string>;
+  proofType?: string;
+  timeoutSeconds?: number;
+  module?: string;
+  options?: unknown;
+};
+
+export async function loadVerifier(config: VerifierConfig): Promise<Verifier> {
+  if (!config.module) return commandVerifier(config);
+  if (!isAbsolute(config.module)) throw new Error("verifier.module must be an absolute path.");
+  const { create } = await import(pathToFileURL(config.module).href);
+  const verifier = await create(config.options);
+  for (const name of ["registerBegin", "registerFinish", "challenge", "verify"]) {
+    if (typeof verifier?.[name] !== "function") throw new Error(`verifier.module: ${name} is missing.`);
+  }
+  if (typeof verifier.proofType !== "string") throw new Error("verifier.module: proofType is missing.");
+  return verifier;
+}
+
+/** Runs a program with the arguments and JSON of `portunus passkey` (see docs/passkeys.md in Portunus). */
+export function commandVerifier(config: VerifierConfig): Verifier {
+  const { command, env = {}, proofType = "portunus-passkey", timeoutSeconds = 10 } = config;
+  if (!command?.length || !isAbsolute(command[0])) {
+    throw new Error("verifier.command must start with an absolute path, such as /home/you/.local/bin/portunus.");
+  }
+  const run = async (args: string[], input?: object) => {
+    const { code, answer } = await runJson([...command, ...args], env, timeoutSeconds, input);
+    if (code !== 0 || !answer || answer.error) {
+      const reason = String(answer?.error ?? answer?.reason ?? "verifier-failed").slice(0, 60);
+      throw new Refusal("proof-refused", `The passkey check said no: ${reason}.`, 422);
+    }
+    return answer;
+  };
+  return {
+    proofType,
+    registerBegin: (input) => run(["register-begin"], input),
+    registerFinish: (input) => run(["register-finish"], input),
+    challenge: ({ payloadHash, person }) => run(["challenge", "--payload-hash", payloadHash, `--person=${person}`]),
+    async verify({ payloadHash, person, proof }) {
+      const answer = await run(["verify", "--json"], { format: "votum.verify/1", payloadHash, person, proof });
+      const good = answer.verified === true && answer.userVerified === true && answer.payloadHash === payloadHash && answer.person === person;
+      if (!good) throw new Refusal("proof-refused", "The passkey check gave an answer that doesn't fit.", 422);
+    },
+  };
+}
+
+const MAX_OUTPUT = 64 * 1024;
+
+function runJson(command: string[], env: Record<string, string>, timeoutSeconds: number, input?: object): Promise<{ code: number | null; answer: any }> {
+  return new Promise((resolve, reject) => {
+    const failed = () => reject(new Refusal("verifier-unavailable", "The passkey check can't run. Nothing was approved.", 503));
+    // The service's own environment is not passed on, because it could point the program at other keys.
+    const child = spawn(command[0], command.slice(1), {
+      cwd: "/", detached: true, stdio: ["pipe", "pipe", "ignore"],
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, LANG: "C.UTF-8", ...env },
+    });
+    const kill = () => {
+      try {
+        process.kill(-child.pid!, "SIGKILL");
+      } catch {}
+    };
+    const timer = setTimeout(() => { kill(); failed(); }, timeoutSeconds * 1000);
+    let output = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk) => {
+      output += chunk;
+      if (output.length > MAX_OUTPUT) { kill(); failed(); }
+    });
+    child.stdin.on("error", () => {});
+    child.on("error", () => { clearTimeout(timer); failed(); });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      try {
+        resolve({ code, answer: JSON.parse(output) });
+      } catch {
+        failed();
+      }
+    });
+    child.stdin.end(input ? JSON.stringify(input) : "");
+  });
+}

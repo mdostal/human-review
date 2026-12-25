@@ -1,0 +1,11 @@
+{
+  "description": "Agents may read mail and social sites, but not act there.",
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "mcp__.*", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/guard.mjs"], "timeout": 10, "onFailure": "block" }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "mcp__.*", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/guard.mjs"], "timeout": 10 }] }
+    ]
+  }
+}

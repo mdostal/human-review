@@ -1,0 +1,6 @@
+id: hr-8-client-and-example
+title: "Client library, command line, example sending app; the five failures end to end"
+status: done
+depends_on: [hr-3-server]
+requirements: [R4, R13, R16]
+acceptance: "Every listed requirement in .pHive/planning/prd.md has a passing test, refusals first."

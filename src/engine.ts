@@ -1,0 +1,375 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { hashOf, sha256 } from "./canonical.ts";
+import { type Ask, type Content, type Warning, parseContent, parseRequest, refusePlaceholders, warningsFor } from "./content.ts";
+import { Refusal, invalid } from "./errors.ts";
+import type { Log, LogEvent } from "./log.ts";
+import { type Rule, type Settings, firstSettings, kindName, parseSettings, ruleFor } from "./settings.ts";
+import { line, list, object, oneOf, optional, text } from "./validate.ts";
+
+/** What the person signs. It never changes after it is made. */
+export type Request = Ask & {
+  format: "human-review.request/1";
+  requestId: string;
+  app: string;
+  warnings: Warning[];
+  rule: Rule;
+  replaces?: string;
+  editedBy?: string;
+  createdAt: number;
+};
+export type Answer = { person: string; choice: "approve" | "reject"; reason?: string; acknowledged?: Warning[]; at: number };
+export type State = "pending" | "approved" | "denied" | "expired" | "cancelled" | "replaced" | "used";
+export type Entry = {
+  request: Request;
+  requestHash: string;
+  state: State;
+  answers: Answer[];
+  /** Set when a setting decided, not a person. */
+  automatic?: "approve" | "deny";
+  decidedAt?: number;
+  expiresAt?: number;
+  replacedBy?: string;
+  usedAt?: number;
+  result?: { outcome: "sent" | "failed" | "unknown"; note?: string; at: number };
+};
+export type App = { id: string; name: string; kinds: string[]; tokenHash: string };
+
+/** Payloads a person signs. Each purpose has its own shape, so a signature for one is worthless for another. */
+export const payloads = {
+  // Without accepted warnings this is exactly Votum's payload.
+  answer: (p: { requestHash: string; choice: string; reason?: string; person: string; acknowledged?: string[] }) => ({
+    requestHash: p.requestHash, choice: p.choice, reason: p.reason, person: p.person,
+    acknowledged: p.acknowledged?.length ? [...p.acknowledged].sort() : undefined,
+  }),
+  signIn: (person: string, nonce: string) => ({ purpose: "human-review.sign-in/1", person, nonce }),
+  settings: (person: string, settings: Settings, replaces: string) => ({ purpose: "human-review.settings/1", person, settings, replaces }),
+  app: (person: string, name: string, kinds: string[], nonce: string) => ({ purpose: "human-review.app/1", person, name, kinds, nonce }),
+  removeApp: (person: string, appId: string) => ({ purpose: "human-review.remove-app/1", person, appId }),
+  resume: (person: string, stoppedAt: number) => ({ purpose: "human-review.resume/1", person, stoppedAt }),
+};
+
+/** The warnings a person has to accept separately before they can approve. */
+export const mustAccept = (request: Request): Warning[] =>
+  request.warnings.filter((warning) => warning !== "offer" && warning !== "hidden-characters");
+
+/** Who may approve. An offer is always the owner's decision. */
+export const approversOf = (request: Request, settings: Settings): string[] =>
+  request.warnings.includes("offer") ? [settings.owner] : request.rule.approvers.filter((p) => settings.people.includes(p));
+
+const parseAppInput = object<{ name: string; kinds: string[] }>({
+  name: line(60),
+  kinds: list((value, name) => kindName(value, name), 50, 1),
+});
+const parseResult = object({ outcome: oneOf("sent", "failed", "unknown"), note: optional(text(1000)) });
+
+const MAX_PENDING_PER_APP = 200;
+const MAX_PENDING_TEXT_PER_APP = 4 * 1024 * 1024;
+const MAX_ASKS_PER_HOUR = 300;
+/** The service looks every second. A longer gap means the machine slept. */
+const LONGEST_GAP = 30_000;
+const NO_CONVERSATION = "none";
+
+/** Every rule about requests. It holds the state in memory; the log is the only thing it writes. */
+export class Engine {
+  settings: Settings;
+  stopped: { at: number; by: string } | null = null;
+  readonly entries = new Map<string, Entry>();
+  readonly apps = new Map<string, App>();
+  onChange: (entry: Entry | null) => void = () => {};
+  #log: Log;
+  #now: () => number;
+  #events: LogEvent[] = [];
+
+  constructor(log: Log, owner: string, now: () => number = Date.now) {
+    this.#log = log;
+    this.#now = now;
+    this.settings = firstSettings(owner);
+    for (const event of log.events) this.#apply(event);
+    if (this.settings.owner !== owner) {
+      throw new Error(`The log belongs to ${this.settings.owner}, but the config names ${owner} as the owner.`);
+    }
+    this.#look();
+    this.#write("started", {});
+  }
+
+  get healthy() {
+    return this.#log.healthy;
+  }
+
+  get history(): readonly LogEvent[] {
+    return this.#events;
+  }
+
+  // ---- for apps
+
+  appByToken(token: string): App | undefined {
+    const hash = sha256(token);
+    return [...this.apps.values()].find((app) => app.tokenHash === hash);
+  }
+
+  ask(app: App, input: unknown): Entry {
+    const ask = parseRequest(input);
+    ask.kind = kindName(ask.kind);
+    if (!app.kinds.includes(ask.kind)) throw new Refusal("kind-not-allowed", `${app.name} may not ask for ${ask.kind}.`, 403);
+    if (ask.key !== undefined) {
+      const asked = [...this.entries.values()].find((e) => e.request.app === app.id && e.request.key === ask.key);
+      if (asked) {
+        if (hashOf(asked.request.content) !== hashOf(ask.content)) throw new Refusal("key-reused", "This key was used for other content.");
+        return this.current(asked);
+      }
+    }
+    const waiting = [...this.entries.values()].filter((e) => e.request.app === app.id && this.current(e).state === "pending");
+    if (waiting.length >= MAX_PENDING_PER_APP) throw new Refusal("too-many-waiting", "Too many requests are already waiting.", 429);
+    const size = (value: unknown) => JSON.stringify(value).length;
+    if (waiting.reduce((sum, e) => sum + size(e.request), size(ask)) > MAX_PENDING_TEXT_PER_APP) throw new Refusal("too-many-waiting", "The waiting requests hold too much text.", 429);
+    const since = this.#now() - 60 * 60 * 1000;
+    if ([...this.entries.values()].filter((e) => e.request.app === app.id && e.request.createdAt > since).length >= MAX_ASKS_PER_HOUR) {
+      throw new Refusal("too-many", `An app can ask ${MAX_ASKS_PER_HOUR} times an hour.`, 429);
+    }
+    return this.#open({ ...ask, app: app.id });
+  }
+
+  get(id: string, app?: App): Entry {
+    const entry = this.entries.get(id);
+    if (!entry || (app && entry.request.app !== app.id)) throw new Refusal("not-found", "There is no such request.", 404);
+    return this.current(entry);
+  }
+
+  /** Gives permission for one send. The app must send exactly the returned content. */
+  use(app: App, id: string, input: unknown): { content: Content; requestHash: string } {
+    const { requestHash, threadState } = object({ requestHash: line(64), threadState: optional(line(200)) })(input, "use");
+    const entry = this.get(id, app);
+    if (this.stopped) throw new Refusal("stopped", "Everything is stopped.");
+    if (entry.state !== "approved") throw new Refusal(`not-approved`, `The request is ${entry.state}.`);
+    if (requestHash !== entry.requestHash) throw new Refusal("hash-mismatch", "This is not what was approved.");
+    const { content, thread } = entry.request;
+    const before = content.type === "message" ? thread?.state ?? NO_CONVERSATION : undefined;
+    if (before !== undefined && threadState === undefined) {
+      throw invalid(`Read the conversation again and send its threadState, or "${NO_CONVERSATION}" if there still is none.`);
+    }
+    if (before === undefined && threadState !== undefined) throw invalid("Only a message has a threadState.");
+    if (threadState !== before) {
+      this.#write("cancelled", { requestId: id, reason: "thread-changed" });
+      throw new Refusal("thread-changed", "The conversation changed after the request was made.");
+    }
+    this.#write("used", { requestId: id });
+    return { content, requestHash };
+  }
+
+  result(app: App, id: string, input: unknown): Entry {
+    const result = parseResult(input, "result");
+    const entry = this.get(id, app);
+    if (entry.state !== "used") throw new Refusal("not-used", "Only a used approval has a result.");
+    // "unknown" may be settled later. Anything else is final.
+    if (entry.result && entry.result.outcome !== "unknown") throw new Refusal("has-result", "The result is already recorded.");
+    this.#write("result", { requestId: id, ...result });
+    return this.get(id, app);
+  }
+
+  // ---- for people. The caller has checked the proof.
+
+  /** Everything that would refuse an answer, checked before the proof so that a passkey isn't used up for nothing. */
+  checkAnswer(id: string, person: string, input: unknown): ReturnType<typeof payloads.answer> {
+    const answer = object({
+      requestHash: line(64), choice: oneOf("approve", "reject"), reason: optional(text(2000)),
+      acknowledged: optional(list(oneOf<Warning>("unanswered", "placeholder", "failed-check"), 5)),
+    })(input, "answer");
+    const entry = this.get(id);
+    if (entry.state !== "pending") throw new Refusal("not-pending", `The request is ${entry.state}.`);
+    if (answer.requestHash !== entry.requestHash) throw new Refusal("hash-mismatch", "This is not the request you saw. Load it again.");
+    if (entry.answers.some((given) => given.person === person)) throw new Refusal("already-answered", "You already approved this.");
+    if (answer.choice === "reject") {
+      const mayReject = [...entry.request.rule.approvers, this.settings.owner];
+      if (!this.settings.people.includes(person) || !mayReject.includes(person)) throw notYours();
+      if (!answer.reason) throw new Refusal("missing-reason", "Say why, so that the app can do better.", 422);
+    } else {
+      if (this.stopped) throw new Refusal("stopped", "Everything is stopped. Resume first.");
+      if (!approversOf(entry.request, this.settings).includes(person)) throw notYours();
+      const missing = mustAccept(entry.request).filter((warning) => !answer.acknowledged?.includes(warning));
+      if (missing.length) throw new Refusal("warning-not-accepted", `Accept the warning first: ${missing.join(", ")}.`, 422);
+    }
+    return payloads.answer({ ...answer, person });
+  }
+
+  answer(id: string, person: string, input: unknown, proof: unknown): Entry {
+    this.#write("answer", { requestId: id, ...this.checkAnswer(id, person, input), proof });
+    return this.get(id);
+  }
+
+  /** Makes a new version. It starts without approvals, and the old version is over. */
+  edit(id: string, person: string, input: unknown): Entry {
+    const edit = object({ requestHash: line(64), subject: optional(text(500)), body: text(50_000) })(input, "edit");
+    const { state, requestHash, request } = this.get(id);
+    if (state !== "pending") throw new Refusal("not-pending", `The request is ${state}.`);
+    if (edit.requestHash !== requestHash) throw new Refusal("hash-mismatch", "This is not the request you saw. Load it again.");
+    if (request.content.type !== "message") throw invalid("Only a message can be edited.");
+    const content = parseContent({ ...request.content, subject: edit.subject, body: edit.body });
+    refusePlaceholders(content);
+    const { requestId, format, warnings, rule, createdAt, replaces, editedBy, key, ...ask } = request;
+    return this.#open({ ...ask, content }, { replaces: requestId, editedBy: person });
+  }
+
+  stop(by: string) {
+    if (!this.stopped) this.#write("stopped", { by });
+  }
+
+  resume(by: string, proof: unknown) {
+    this.#owner(by);
+    if (this.stopped) this.#write("resumed", { by, proof });
+  }
+
+  checkSettings(by: string, value: unknown): Settings {
+    this.#owner(by);
+    const settings = parseSettings(value);
+    if (settings.owner !== this.settings.owner) throw invalid("The owner is set in the config file.");
+    return settings;
+  }
+
+  changeSettings(by: string, value: unknown, proof: unknown) {
+    this.#write("settings", { by, settings: this.checkSettings(by, value), proof });
+  }
+
+  checkApp(by: string, value: unknown): { name: string; kinds: string[] } {
+    this.#owner(by);
+    const app = parseAppInput(value, "app");
+    if ([...this.apps.values()].some((other) => other.name === app.name)) throw new Refusal("name-taken", "An app has this name.");
+    return app;
+  }
+
+  /** Returns the app's token. Only its hash is kept. */
+  addApp(by: string, value: unknown, proof: unknown): { id: string; token: string } {
+    const app = this.checkApp(by, value);
+    const token = `hr_${randomBytes(32).toString("base64url")}`;
+    const id = randomUUID();
+    this.#write("app-added", { by, app: { id, ...app, tokenHash: sha256(token) }, proof });
+    return { id, token };
+  }
+
+  checkRemoveApp(by: string, id: string) {
+    this.#owner(by);
+    if (!this.apps.has(id)) throw new Refusal("not-found", "There is no such app.", 404);
+    return payloads.removeApp(by, id);
+  }
+
+  removeApp(by: string, id: string, proof: unknown) {
+    this.checkRemoveApp(by, id);
+    this.#write("app-removed", { by, appId: id, proof });
+  }
+
+  #owner(person: string) {
+    if (person !== this.settings.owner) throw new Refusal("owner-only", "Only the owner can do this.", 403);
+  }
+
+  // ---- time
+
+  /** Applies what no answer means. Call it often; it also runs before a request is read. */
+  tick() {
+    this.#look();
+    for (const entry of this.entries.values()) this.current(entry);
+  }
+
+  /** The time a waiting request will be denied or approved by itself, if it will. */
+  automaticAt({ request, state }: Entry): number | null {
+    const { rule } = request;
+    if (state !== "pending" || rule.noAnswer === "wait") return null;
+    if (rule.noAnswer === "deny") return request.createdAt + rule.afterSeconds! * 1000;
+    const today = ruleFor(this.settings, request.kind);
+    // Anyone at the page can edit without a passkey, so an edited text always needs a person.
+    const allowed = !this.stopped && !request.editedBy && request.warnings.length === 0 && today.noAnswer === "approve" && this.apps.has(request.app);
+    // Time in which nobody could say no doesn't count, nor does time before the owner allowed this.
+    const after = Math.max(rule.afterSeconds!, today.afterSeconds ?? 0) * 1000;
+    return allowed ? Math.max(request.createdAt, this.#countsFrom) + after : null;
+  }
+
+  current(entry: Entry): Entry {
+    const now = this.#look();
+    const due = this.automaticAt(entry);
+    if (due !== null && due <= now) {
+      this.#write("automatic", { requestId: entry.request.requestId, choice: entry.request.rule.noAnswer });
+    }
+    if (entry.state === "approved" && now >= entry.expiresAt!) this.#write("expired", { requestId: entry.request.requestId });
+    return entry;
+  }
+
+  // ---- state
+
+  #countsFrom = 0;
+  #lastLook = 0;
+
+  #look(): number {
+    const now = this.#now();
+    if (now - this.#lastLook > LONGEST_GAP) this.#countsFrom = Math.max(this.#countsFrom, now);
+    this.#lastLook = now;
+    return now;
+  }
+
+  #open(ask: Ask & { app: string }, version: { replaces?: string; editedBy?: string } = {}): Entry {
+    const request: Request = {
+      ...ask, ...version,
+      format: "human-review.request/1",
+      requestId: randomUUID(),
+      warnings: warningsFor(ask),
+      rule: ruleFor(this.settings, ask.kind),
+      createdAt: this.#now(),
+    };
+    this.#write("request", { request });
+    return this.get(request.requestId);
+  }
+
+  #write(type: string, fields: object) {
+    const event = this.#log.append(type, this.#now(), fields);
+    this.#apply(event);
+    this.onChange(event.requestId || event.request ? this.entries.get(event.requestId ?? event.request.requestId) ?? null : null);
+  }
+
+  /** The only place that changes state. It runs the same for a new event and for one read at the start. */
+  #apply(event: LogEvent) {
+    this.#events.push(event);
+    const entry = this.entries.get(event.requestId);
+    const decide = (state: State) => Object.assign(entry!, { state, decidedAt: event.at });
+    const approve = () => {
+      decide("approved");
+      entry!.expiresAt = event.at + entry!.request.rule.approvalLastsSeconds * 1000;
+    };
+    switch (event.type) {
+      case "started": break;
+      case "settings": this.settings = event.settings; this.#countsFrom = event.at; break;
+      case "app-added": this.apps.set(event.app.id, event.app); break;
+      case "app-removed": this.apps.delete(event.appId); break;
+      case "stopped": this.stopped = { at: event.at, by: event.by }; break;
+      case "resumed": this.stopped = null; this.#countsFrom = event.at; break;
+      case "request": {
+        const { request } = event;
+        this.entries.set(request.requestId, { request, requestHash: hashOf(request), state: "pending", answers: [] });
+        const old = this.entries.get(request.replaces);
+        if (old) Object.assign(old, { state: "replaced", replacedBy: request.requestId });
+        break;
+      }
+      case "answer": {
+        const { person, choice, reason, acknowledged, at } = event;
+        entry!.answers.push({ person, choice, reason, acknowledged, at });
+        if (choice === "reject") decide("denied");
+        else if (approvalsOf(entry!, this.settings) >= neededFor(entry!.request)) approve();
+        break;
+      }
+      case "automatic":
+        entry!.automatic = event.choice;
+        if (event.choice === "approve") approve(); else decide("denied");
+        break;
+      case "expired": entry!.state = "expired"; break;
+      case "cancelled": entry!.state = "cancelled"; break;
+      case "used": Object.assign(entry!, { state: "used", usedAt: event.at }); break;
+      case "result": entry!.result = { outcome: event.outcome, note: event.note, at: event.at }; break;
+      default: throw new Error(`The log has an unknown event "${event.type}". It may be from a newer version.`);
+    }
+  }
+}
+
+/** Only the owner can approve an offer, so there is nobody else to add a second approval. */
+export const neededFor = (request: Request): number => (request.warnings.includes("offer") ? 1 : request.rule.approvals);
+
+/** Someone who was removed since no longer counts. */
+export const approvalsOf = ({ request, answers }: Entry, settings: Settings): number =>
+  answers.filter(({ choice, person }) => choice === "approve" && approversOf(request, settings).includes(person)).length;
+
+const notYours = () => new Refusal("not-yours", "Someone else has to answer this.", 403);

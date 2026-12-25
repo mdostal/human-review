@@ -1,0 +1,95 @@
+import type { Ask, Content } from "./content.ts";
+
+export type Status = {
+  requestId: string; requestHash: string; kind: string; warnings: string[]; automatic?: "approve" | "deny"; expiresAt?: number;
+  state: "pending" | "approved" | "denied" | "expired" | "cancelled" | "replaced" | "used"; replacedBy?: string; reason?: string; result?: string;
+};
+
+/** Thrown for every answer but a yes. If you catch it, don't send. */
+export class NotApproved extends Error {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** For a sending app. Needs nothing but Node. */
+export class HumanReview {
+  #url: string;
+  #token: string;
+
+  constructor({ url = "http://127.0.0.1:7806", token }: { url?: string; token: string }) {
+    this.#url = url.replace(/\/$/, "");
+    this.#token = token;
+  }
+
+  ask(request: Ask): Promise<Status> {
+    return this.#call("POST", "/v1/requests", request);
+  }
+
+  status(requestId: string, waitSeconds = 0): Promise<Status> {
+    return this.#call("GET", `/v1/requests/${encodeURIComponent(requestId)}?wait=${waitSeconds}`);
+  }
+
+  /** Waits for a person and follows edits. Resolves with whatever was decided; "pending" means the time ran out. */
+  async wait(requestId: string, timeoutSeconds = Infinity): Promise<Status> {
+    const until = Date.now() + timeoutSeconds * 1000;
+    let id = requestId;
+    for (;;) {
+      const status = await this.status(id, Math.max(0, Math.min(25, Math.ceil((until - Date.now()) / 1000))));
+      if (status.state === "replaced") id = status.replacedBy!;
+      else if (status.state !== "pending" || Date.now() >= until) return status;
+    }
+  }
+
+  /**
+   * Uses the approval, sends, and records what happened. `send` gets the approved content and must send exactly that.
+   * If `send` throws, the result is "unknown" and there is no second try, because the message may have gone out.
+   */
+  async sendOnce<T>(status: Status, readThreadState: (() => Promise<string>) | null, send: (content: Content) => Promise<T>): Promise<T> {
+    const threadState = readThreadState ? await readThreadState() : undefined;
+    const path = `/v1/requests/${encodeURIComponent(status.requestId)}`;
+    const { content } = await this.#call("POST", `${path}/use`, { requestHash: status.requestHash, threadState });
+    // A result that can't be recorded never looks like a failed send, because that would invite a second one.
+    const record = (result: object) => this.#call("POST", `${path}/result`, result).catch((error) => console.error(`Human Review has no result for ${status.requestId}: ${error.message}`));
+    let sent: T;
+    try {
+      sent = await send(content);
+    } catch (error: any) {
+      await record({ outcome: "unknown", note: String(error?.message ?? error).slice(0, 500) || undefined });
+      throw error;
+    }
+    await record({ outcome: "sent" });
+    return sent;
+  }
+
+  /** Uses the approval without sending. For the command line; an app is better off with `sendOnce`. */
+  use(status: Status, threadState?: string): Promise<{ content: Content }> {
+    return this.#call("POST", `/v1/requests/${encodeURIComponent(status.requestId)}/use`, { requestHash: status.requestHash, threadState });
+  }
+
+  result(requestId: string, outcome: "sent" | "failed" | "unknown"): Promise<Status> {
+    return this.#call("POST", `/v1/requests/${encodeURIComponent(requestId)}/result`, { outcome });
+  }
+
+  stop(): Promise<{ stopped: true }> {
+    return this.#call("POST", "/v1/stop", {});
+  }
+
+  async #call(method: string, path: string, body?: object): Promise<any> {
+    let response: Response;
+    try {
+      response = await fetch(this.#url + path, {
+        method, redirect: "error", signal: AbortSignal.timeout(75_000),
+        headers: { Authorization: `Bearer ${this.#token}`, ...(body && { "Content-Type": "application/json" }) },
+        body: body && JSON.stringify(body),
+      });
+    } catch {
+      throw new NotApproved("unreachable", "Human Review can't be reached, so nothing may be sent.");
+    }
+    const answer: any = await response.json().catch(() => null);
+    if (!response.ok || !answer) throw new NotApproved(answer?.error?.code ?? "unreachable", answer?.error?.message ?? `Human Review answered ${response.status}.`);
+    return answer;
+  }
+}

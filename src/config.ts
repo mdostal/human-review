@@ -1,0 +1,65 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { integer, line, list, object, optional, text } from "./validate.ts";
+import type { VerifierConfig } from "./verifier.ts";
+
+export type Config = {
+  owner: string;
+  /** The address the page is opened at, such as https://review.example.com. Passkeys belong to its host. */
+  origin: string;
+  port: number;
+  verifier: VerifierConfig;
+  /** Where push services can reach the operator: a mailto: or https: address. */
+  pushContact?: string;
+  votum?: { socket: string; tokenFile: string };
+};
+
+export const homeDir = () => resolve(process.env.HUMAN_REVIEW_HOME ?? join(homedir(), ".human-review"));
+export const DEFAULT_PORT = 7806;
+
+const strings: any = (value: unknown, name: string) => {
+  const entries = Object.entries(object(Object.fromEntries(Object.keys((value as object) ?? {}).map((k) => [k, text(4000)])))(value, name));
+  return Object.fromEntries(entries);
+};
+const parse = object<Config>({
+  owner: line(200),
+  origin: line(300),
+  port: integer(1, 65535),
+  verifier: object({
+    command: optional(list(line(1000), 20, 1)), env: optional(strings), proofType: optional(line(60)),
+    timeoutSeconds: optional(integer(1, 60)), module: optional(line(1000)), options: (value) => value,
+  }),
+  pushContact: optional(line(300)),
+  votum: optional(object({ socket: line(200), tokenFile: line(1000) })),
+});
+
+export function checkConfig(value: unknown): Config {
+  const config = parse(value, "config");
+  const url = new URL(config.origin);
+  if (url.origin !== config.origin) throw new Error(`config.origin must look like ${url.origin}, without a path.`);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && url.hostname === "localhost")) {
+    throw new Error("config.origin must be https, or http://localhost. Passkeys work nowhere else.");
+  }
+  if (config.pushContact && !/^(mailto:|https:)/.test(config.pushContact)) throw new Error("config.pushContact must start with mailto: or https:");
+  return config;
+}
+
+export function readConfig(home = homeDir()): Config {
+  const path = join(home, "config.json");
+  let raw: string;
+  try {
+    raw = readFileSync(path, "utf8");
+  } catch {
+    throw new Error(`There is no config at ${path}. Run: human-review init --owner you@example.com --origin https://...`);
+  }
+  return checkConfig(JSON.parse(raw));
+}
+
+export function writeConfig(config: Config, home = homeDir()): string {
+  checkConfig(config);
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  const path = join(home, "config.json");
+  writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx", mode: 0o600 });
+  return path;
+}

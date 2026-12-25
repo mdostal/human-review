@@ -1,0 +1,619 @@
+const $ = (id) => document.getElementById(id);
+
+/** Builds an element. Text always goes in as text, because every request can hold words an agent wrote. */
+function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key in node && key !== "list" && key !== "form") node[key] = value;
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  node.append(...children.flat(Infinity).filter((child) => child !== undefined && child !== null && child !== false));
+  return node;
+}
+
+const HIDDEN = /(?![\n\r\t])\p{Cc}|[\u00ad\u034f\u061c\u115f\u1160\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0e\ufeff\uffa0\ufff9-\ufffb]|(?<!\p{Emoji})\ufe0f|[\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
+
+/** Text as it is, with characters that would show nothing or turn the text around written out. */
+function plain(text) {
+  const parts = [];
+  let end = 0;
+  for (const { 0: character, index } of String(text).matchAll(HIDDEN)) {
+    const code = character.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
+    parts.push(text.slice(end, index), h("mark", { title: "A hidden character" }, `U+${code}`));
+    end = index + character.length;
+  }
+  return [...parts, String(text).slice(end)];
+}
+
+async function api(method, path, body) {
+  let response;
+  try {
+    response = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
+  } catch {
+    throw Object.assign(new Error("Human Review can't be reached. Nothing was approved."), { code: "offline" });
+  }
+  const answer = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(new Error(answer.error?.message ?? `The server answered ${response.status}.`), { code: answer.error?.code });
+  return answer;
+}
+const post = (path, body = {}) => api("POST", path, body);
+
+// ---- passkeys
+
+const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const base64url = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+async function sign({ challengeId, publicKey, proofType }) {
+  let credential;
+  try {
+    credential = await navigator.credentials.get({ publicKey: {
+      ...publicKey, challenge: bytes(publicKey.challenge),
+      allowCredentials: publicKey.allowCredentials?.map((item) => ({ ...item, id: bytes(item.id) })),
+    } });
+  } catch (error) {
+    throw passkeyProblem(error);
+  }
+  const { clientDataJSON, authenticatorData, signature, userHandle } = credential.response;
+  return {
+    type: proofType, challengeId, credentialId: base64url(credential.rawId), clientDataJSON: base64url(clientDataJSON),
+    authenticatorData: base64url(authenticatorData), signature: base64url(signature), userHandle: userHandle ? base64url(userHandle) : null,
+  };
+}
+
+async function createPasskey(publicKey) {
+  try {
+    const credential = await navigator.credentials.create({ publicKey: {
+      ...publicKey, challenge: bytes(publicKey.challenge), user: { ...publicKey.user, id: bytes(publicKey.user.id) },
+      excludeCredentials: publicKey.excludeCredentials?.map((item) => ({ ...item, id: bytes(item.id) })),
+    } });
+    const { clientDataJSON, attestationObject } = credential.response;
+    return {
+      id: credential.id, rawId: base64url(credential.rawId), type: credential.type,
+      response: { clientDataJSON: base64url(clientDataJSON), attestationObject: base64url(attestationObject), transports: credential.response.getTransports?.() ?? [] },
+    };
+  } catch (error) {
+    throw passkeyProblem(error);
+  }
+}
+
+function passkeyProblem(error) {
+  if (error.name === "NotAllowedError") return new Error("The passkey was cancelled or took too long. Nothing was approved.");
+  if (error.name === "InvalidStateError") return new Error("This device already has a passkey here.");
+  return new Error(`The passkey didn't work: ${error.message}`);
+}
+
+// ---- small pieces
+
+let me = null;
+let render = 0;
+
+function notice(message, kind = "good") {
+  $("notice").replaceChildren(message ? h("p", { className: `notice ${kind}` }, message) : "");
+  if (message && kind === "good") setTimeout(() => { if ($("notice").textContent === message) notice(""); }, 6000);
+}
+
+/** Runs an action once per press, and shows what went wrong next to nothing else. */
+const press = (work) => async (event) => {
+  event.preventDefault?.();
+  const button = event.submitter ?? event.currentTarget;
+  if (button.getAttribute("aria-busy") === "true") return;
+  button.setAttribute("aria-busy", "true");
+  notice("");
+  try {
+    await work(event);
+  } catch (error) {
+    if (error.code === "signed-out") { me = null; go("/"); }
+    notice(error.message, "bad");
+  } finally {
+    button.removeAttribute("aria-busy");
+  }
+};
+
+const when = (time) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(time));
+const time = (at) => h("time", { dateTime: new Date(at).toISOString(), title: when(at) }, ago(at));
+setInterval(() => document.querySelectorAll("time").forEach((node) => { node.textContent = ago(Date.parse(node.dateTime)); }), 10_000);
+function ago(at) {
+  const seconds = Math.round((at - Date.now()) / 1000);
+  const [size, unit] = Math.abs(seconds) < 60 ? [1, "second"] : Math.abs(seconds) < 3600 ? [60, "minute"] : Math.abs(seconds) < 86400 ? [3600, "hour"] : [86400, "day"];
+  return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(Math.trunc(seconds / size), unit);
+}
+const duration = (seconds) => {
+  if (seconds === 0) return "at once";
+  const [size, unit] = seconds % 86400 === 0 ? [86400, "day"] : seconds % 3600 === 0 ? [3600, "hour"] : seconds % 60 === 0 ? [60, "minute"] : [1, "second"];
+  return `${seconds / size} ${unit}${seconds === size ? "" : "s"}`;
+};
+const STATES = {
+  pending: "Waiting", approved: "Approved", denied: "Refused", expired: "Expired", cancelled: "Cancelled", replaced: "Edited", used: "Used",
+};
+const pill = (entry) => {
+  const text = entry.result ? { sent: "Sent", failed: "Failed", unknown: "Result unknown" }[entry.result.outcome] : STATES[entry.state];
+  const tone = entry.result?.outcome === "sent" || ["approved", "used"].includes(entry.state) && !entry.result ? "good" : entry.state === "pending" ? "wait" : "bad";
+  return h("span", { className: `pill ${entry.state === "replaced" ? "" : tone}` }, h("span", { ariaHidden: "true" }, { good: "✓", wait: "●", bad: "✕" }[entry.state === "replaced" ? "" : tone] ?? "→"), ` ${text}`);
+};
+const CHANNELS = { email: "Email", linkedin: "LinkedIn message" };
+const titleOf = ({ content }) => content.type === "message"
+  ? `${CHANNELS[content.channel] ?? content.channel} to ${content.to.join(", ")}` : content.title;
+const field = (label, ...value) => h("div", { className: "field" }, h("dt", {}, label), h("dd", {}, value));
+
+// ---- frame
+
+function frame(route) {
+  if (!me?.person) return $("top").replaceChildren(h("a", { className: "brand", href: "/" }, h("img", { src: "/icon.svg", alt: "", width: 28, height: 28 }), "Human Review"));
+  const link = (href, text) => h("a", { href, ...(route === href.slice(1) && { "aria-current": "page" }) }, text);
+  $("top").replaceChildren(
+    h("a", { className: "brand", href: "/" }, h("img", { src: "/icon.svg", alt: "", width: 28, height: 28 }), h("span", {}, "Human Review")),
+    h("nav", { "aria-label": "Main" }, link("/", "Waiting"), link("/history", "History"), link("/settings", "Settings")),
+    me.stopped ? null : h("button", { className: "stop", type: "button", onclick: press(async () => { me.stopped = (await post("/api/stop")).stopped; notice("Stopped. Nothing can be sent until you resume."); await show(); }), title: "Blocks every send at once, even what you approved" }, "Stop all"),
+  );
+}
+
+const stoppedBanner = () => me.stopped && h("section", { className: "banner bad", "aria-label": "Stopped" },
+  h("p", {}, h("strong", {}, "Everything is stopped. "), `By ${me.stopped.by}, `, time(me.stopped.at), ". Nothing can be sent, not even what you approved."),
+  me.owner ? h("button", { type: "button", onclick: press(async () => {
+    const proof = await sign(await post("/api/resume/challenge"));
+    await post("/api/resume", { proof });
+    me.stopped = null;
+    notice("Resumed.");
+    await show();
+  }) }, "Resume with passkey") : h("p", {}, "Only the owner can resume."));
+
+// ---- sign in and enrol
+
+function signInPage() {
+  const saved = localStorage.getItem("person") ?? "";
+  return h("section", { className: "narrow" },
+    h("h1", {}, "Sign in"),
+    h("p", { className: "lead" }, "Your passkey proves that it's you, here and for every approval."),
+    h("form", { onsubmit: press(async (event) => {
+      const person = new FormData(event.target).get("person").trim();
+      const { nonce, ...challenge } = await post("/api/sign-in/begin", { person });
+      await post("/api/sign-in/finish", { person, nonce, proof: await sign(challenge) });
+      localStorage.setItem("person", person);
+      await start();
+    }) },
+      h("label", {}, "Name", h("input", { name: "person", value: saved, required: true, autocomplete: "username webauthn", autocapitalize: "none", spellcheck: false, placeholder: "you@example.com" })),
+      h("button", { className: "primary" }, "Sign in with passkey")),
+    h("p", {}, h("a", { href: "/enrol" }, "Set up a passkey on this device")));
+}
+
+function enrolPage() {
+  return h("section", { className: "narrow" },
+    h("h1", {}, "Set up a passkey"),
+    h("ol", {},
+      h("li", {}, "On the computer that runs Portunus, run ", h("code", {}, "portunus passkey enroll-code --person <name>"), "."),
+      h("li", {}, "Type the code here within 10 minutes.")),
+    h("form", { onsubmit: press(async (event) => {
+      const { person, code } = Object.fromEntries([...new FormData(event.target)].map(([key, value]) => [key, value.trim()]));
+      const { registrationId, publicKey } = await post("/api/enrol/begin", { person, code });
+      await post("/api/enrol/finish", { person, code, registrationId, credential: await createPasskey(publicKey) });
+      localStorage.setItem("person", person);
+      go("/");
+      notice("This device has a passkey now. Sign in with it.");
+    }) },
+      h("label", {}, "Name, exactly as in the command", h("input", { name: "person", value: localStorage.getItem("person") ?? "", required: true, autocomplete: "username", autocapitalize: "none", spellcheck: false })),
+      h("label", {}, "Code", h("input", { name: "code", required: true, autocomplete: "one-time-code", autocapitalize: "characters", spellcheck: false, className: "mono" })),
+      h("button", { className: "primary" }, "Create passkey")),
+    h("p", {}, h("a", { href: "/" }, "Back to sign in")));
+}
+
+// ---- queue
+
+const itemsOf = ({ waiting, votum }) => [
+  ...waiting.map((entry) => ({ href: `/r/${entry.request.requestId}`, id: entry.request.requestId, title: titleOf(entry.request), kind: entry.request.kind, at: entry.request.createdAt, flagged: entry.request.warnings.length > 0, entry })),
+  ...votum.requests.map((item) => ({ href: `/votum/${item.requestHash}`, id: item.requestHash, title: item.request.title || item.request.what, kind: item.request.subject.action, at: Date.parse(item.request.createdAt), flagged: false, votum: item })),
+];
+
+async function queuePage(id) {
+  const queue = await api("GET", "/api/queue");
+  me.stopped = queue.stopped;
+  const items = itemsOf(queue);
+  document.title = items.length ? `(${items.length}) Human Review` : "Human Review";
+  const problem = queue.votum.problem && h("p", { className: "banner wait" }, `Requests from Votum are missing here. ${queue.votum.problem}`);
+  const index = id ? items.findIndex((item) => item.id === id) : 0;
+  const current = items[index];
+  if (!current) {
+    if (id && !location.pathname.startsWith("/votum/")) return requestPage(id);
+    return [stoppedBanner(), problem, h("section", { className: "empty" },
+      h("img", { src: "/icon.svg", alt: "", width: 56, height: 56 }),
+      h("h1", {}, "Nothing is waiting"),
+      h("p", {}, "When an agent wants to send something, it shows up here."),
+      (!me.push || (me.owner && !me.apps)) && h("section", { className: "card" }, h("h2", {}, "To finish setting up"), h("ul", {},
+        me.owner && !me.apps && h("li", {}, h("a", { href: "/settings" }, "Add the app that wants to send"), ", then ", h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/api.md", target: "_blank", rel: "noopener noreferrer" }, "connect it")),
+        !me.push && h("li", {}, h("a", { href: "/settings" }, "Turn on notifications on this device")))))];
+  }
+  return [stoppedBanner(), problem, h("div", { className: "queue" },
+    h("nav", { className: "rail", "aria-label": "Waiting requests" },
+      h("h2", {}, `${items.length} waiting`),
+      h("ol", {}, items.map((item) => h("li", {}, h("a", { href: item.href, ...(item === current && { "aria-current": "true" }) },
+        h("span", { className: "what" }, plain(item.title)), h("span", { className: "meta" }, item.kind, " · ", time(item.at)), item.flagged && h("span", { className: "pill wait" }, "! Has a warning")))))),
+    h("div", {},
+      items.length > 1 && h("nav", { className: "step", "aria-label": "Requests one by one" },
+        h("a", { href: items.at(index - 1).href, rel: "prev" }, "Previous"), h("span", {}, `${index + 1} of ${items.length}`), h("a", { href: items[(index + 1) % items.length].href, rel: "next" }, "Next")),
+      current.votum ? votumRequest(current.votum) : request(current.entry)))];
+}
+
+async function requestPage(id) {
+  return h("div", { className: "single" }, h("p", {}, h("a", { href: "/history" }, "Back to history")), request(await api("GET", `/api/requests/${id}`)));
+}
+
+// ---- one request
+
+const WARNINGS = {
+  unanswered: "Your last message in this conversation has no answer yet.",
+  offer: "This looks like an offer or names a price. Only the owner can approve it.",
+  placeholder: "This may hold a placeholder that nobody filled in.",
+  "hidden-characters": "This holds hidden characters. They are written out below.",
+  "failed-check": "The app's own check failed. See below.",
+};
+
+const ACCEPT = {
+  unanswered: "Send anyway, although my last message is unanswered",
+  placeholder: "The words in brackets are meant that way",
+  "failed-check": "Approve although a check failed",
+};
+
+function contentOf(content) {
+  if (content.type === "action") {
+    return h("section", { className: "card" }, h("dl", {}, field("Target", plain(content.target)), content.revision && field("Exact version", h("code", {}, plain(content.revision)))),
+      content.text && h("div", { className: "body" }, plain(content.text)));
+  }
+  return h("section", { className: "card", "aria-label": "Message" },
+    h("dl", {}, field("From", plain(content.account)), field("To", plain(content.to.join(", "))), content.subject !== undefined && field("Subject", h("strong", {}, plain(content.subject)))),
+    h("div", { className: "body" }, plain(content.body)),
+    content.attachments?.length > 0 && h("ul", { className: "files" }, content.attachments.map((file) => h("li", {}, plain(file.name), ` (${Math.max(1, Math.round(file.bytes / 1024))} KB) `, h("code", { title: file.sha256 }, file.sha256.slice(0, 12))))));
+}
+
+const threadOf = (thread) => thread && h("section", { className: "thread" }, h("h2", {}, "Conversation so far"),
+  thread.messages.length ? h("ol", {}, thread.messages.map((message) => h("li", { className: message.mine ? "mine" : "" },
+    h("p", { className: "meta" }, h("strong", {}, message.mine ? "You" : plain(message.from)), " · ", plain(message.at)), h("div", {}, plain(message.text)))))
+    : h("p", {}, "The app sent no earlier messages."));
+
+const linksOf = (links = []) => links.length
+  ? h("ul", { className: "links" }, links.map(({ label, url }) => h("li", {}, h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, plain(label)), " ", h("span", { className: "host" }, new URL(url).host), h("span", { className: "address" }, url))))
+  : h("p", { className: "meta" }, "No source linked.");
+
+/** An "Approve" button that first takes you to the end of the text, unless that has been on the screen. */
+function approveButton(content, bar, approve, label = "Approve") {
+  let seen = false;
+  let mounted = false;
+  const look = () => {
+    if (seen || !button.isConnected) return;
+    mounted = true;
+    seen = content.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top + 2;
+    button.textContent = seen ? label : "Read on";
+  };
+  const button = h("button", { className: "primary", type: "button", onclick: press((event) => {
+    look();
+    return seen ? approve(event) : content.scrollIntoView({ block: "end" });
+  }) }, "Read on");
+  new ResizeObserver(look).observe(button);
+  const onScroll = () => (seen || (mounted && !button.isConnected) ? document.removeEventListener("scroll", onScroll) : look());
+  document.addEventListener("scroll", onScroll, { passive: true });
+  return button;
+}
+
+function noAnswerText({ rule }, automaticAt) {
+  if (rule.noAnswer === "wait") return "Until someone answers, it keeps waiting.";
+  if (!automaticAt) return "It would be approved by itself, but an edit, a warning or the stop switch prevents that. It waits for you.";
+  return [`Without an answer it is ${rule.noAnswer === "deny" ? "refused" : "approved"} by itself `, time(automaticAt), "."];
+}
+
+function request(entry) {
+  const { request: r } = entry;
+  const unanswered = r.warnings.includes("unanswered");
+  const path = `/api/requests/${r.requestId}`;
+  const answer = async (choice, extra = {}) => {
+    const body = { requestHash: entry.requestHash, choice, ...extra };
+    const proof = await sign(await post(`${path}/challenge`, body));
+    const after = await post(`${path}/answer`, { ...body, proof });
+    go("/");
+    notice(choice === "reject" ? `Refused. ${entry.app} gets your reason.` : after.state === "approved" ? `Approved. ${entry.app} can use it once, until ${when(after.expiresAt)}.` : `Approved by you. ${after.needed - after.given} more needed.`);
+  };
+  const accepts = entry.mustAccept.map((warning) => h("label", { className: "accept" },
+    h("input", { type: "checkbox", name: warning }), ACCEPT[warning]));
+  const accepted = () => entry.mustAccept.filter((warning, index) => accepts[index].querySelector("input").checked);
+  const thread = threadOf(r.thread);
+  const content = contentOf(r.content);
+  const main = h("article", { className: "request" },
+    h("header", {},
+      h("p", { className: "meta" }, `${entry.app} · ${r.kind} · `, time(r.createdAt)),
+      h("h1", {}, plain(titleOf(r))),
+      entry.state !== "pending" && h("p", {}, pill(entry), entry.replacedBy && [" ", h("a", { href: `/r/${entry.replacedBy}` }, "See the edited version")])),
+    r.warnings.length > 0 && h("ul", { className: "warnings", "aria-label": "Warnings" }, r.warnings.map((warning) => h("li", {}, WARNINGS[warning]))),
+    // The owner should see an unanswered message before the new one.
+    unanswered && thread,
+    content,
+    h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why)),
+      h("dl", {}, r.askedBy && field("Asked by", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")), r.contactType && field("Contact", r.contactType.replace("-", " ")),
+        r.newConversation && field("Conversation", "The app says there is none yet"), r.ifRefused && field("If you refuse", plain(r.ifRefused)),
+        r.editedBy && field("Edited by", r.editedBy),
+        entry.needed > 1 && field("Approvals", `${entry.given} of ${entry.needed}`))),
+    h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links)),
+    r.checks?.length > 0 && h("section", {}, h("h2", {}, r.editedBy ? "The app's checks, from before the edit" : "The app's checks"), h("ul", { className: "checks" }, r.checks.map((check) =>
+      h("li", { className: check.passed ? "good" : "bad" }, h("strong", {}, check.passed ? "Passed: " : "Failed: "), plain(check.name), check.note && [" · ", plain(check.note)])))),
+    !unanswered && thread,
+    decisions(entry));
+  if (!entry.canApprove && !entry.canReject) {
+    return h("div", {}, main, entry.state === "pending" && h("p", { className: "banner wait" }, h("span", {}, `Waiting for ${entry.approvers.join(", ")}. `, noAnswerText(r, entry.automaticAt))));
+  }
+
+  const actions = h("div", { className: "actions" });
+  const buttons = () => actions.replaceChildren(
+    ...(entry.canApprove && !me.stopped ? accepts : []),
+    h("div", { className: "buttons" },
+      entry.canApprove && !me.stopped && approveButton(content, actions, () => answer("approve", entry.mustAccept.length ? { acknowledged: accepted() } : {})),
+      r.content.type === "message" && h("button", { type: "button", onclick: edit }, "Edit"),
+      h("button", { className: "danger", type: "button", onclick: refuse }, "Refuse")),
+    h("p", { className: "meta" }, me.stopped ? "Everything is stopped, so you can only refuse. " : "Your passkey confirms either answer. ", noAnswerText(r, entry.automaticAt),
+      h("span", { className: "keys" }, h("kbd", {}, "a"), " approve ", h("kbd", {}, "r"), " refuse ", h("kbd", {}, "j"), " next ", h("kbd", {}, "k"), " previous")));
+  const refuse = () => {
+    const box = h("textarea", { name: "reason", rows: 2, required: true, maxLength: 2000 });
+    actions.replaceChildren(h("form", { onsubmit: press(() => answer("reject", { reason: box.value.trim() })) },
+      h("label", {}, "Why not? The app gets this answer.", box),
+      h("div", { className: "buttons" }, h("button", { className: "danger" }, "Refuse"), h("button", { type: "button", onclick: buttons }, "Back"))));
+    box.focus();
+  };
+  const edit = () => {
+    const card = main.querySelector(".card");
+    const subject = r.content.subject !== undefined && h("input", { value: r.content.subject, maxLength: 500 });
+    const body = h("textarea", { rows: 12, value: r.content.body, required: true, maxLength: 50000 });
+    const back = () => { form.replaceWith(card); buttons(); };
+    const form = h("form", { className: "card edit", onsubmit: press(async () => {
+      const after = await post(`${path}/edit`, { requestHash: entry.requestHash, body: body.value, ...(subject && { subject: subject.value }) });
+      go(`/r/${after.request.requestId}`);
+      notice("Saved as a new version. Check it, then approve.");
+    }) },
+      subject && h("label", {}, "Subject", subject), h("label", {}, "Message", body),
+      h("div", { className: "buttons" }, h("button", { className: "primary" }, "Save and review"), h("button", { type: "button", onclick: back }, "Back")));
+    card.replaceWith(form);
+    actions.replaceChildren();
+    body.focus();
+  };
+  buttons();
+  return h("div", { className: "answering" }, main, actions);
+}
+
+function decisions(entry) {
+  const { answers, automatic } = entry;
+  const lines = [
+    ...answers.map((answer) => h("li", {}, `${answer.choice === "approve" ? "Approved" : "Refused"} by ${answer.person}, `, time(answer.at), answer.acknowledged?.length && ` (accepted: ${answer.acknowledged.join(", ")})`, answer.reason && [": ", plain(answer.reason)])),
+    automatic && h("li", {}, `${automatic === "approve" ? "Approved" : "Refused"} automatically by your settings, not by a person, `, time(entry.decidedAt)),
+    entry.state === "approved" && h("li", {}, `The app can use it until ${when(entry.expiresAt)}`),
+    entry.usedAt && h("li", {}, "Used by the app, ", time(entry.usedAt)),
+    entry.result && h("li", {}, `Result: ${entry.result.outcome}, `, time(entry.result.at), entry.result.note && [": ", plain(entry.result.note)]),
+  ].filter(Boolean);
+  return lines.length > 0 && h("section", {}, h("h2", {}, "What happened"), h("ul", {}, lines));
+}
+
+/** Votum's own request. Its text is shown whole, and its answer goes back to Votum. */
+function votumRequest({ requestHash, request: r }) {
+  const reason = h("textarea", { rows: 2, maxLength: 2000 });
+  const send = async (choice) => {
+    const body = { choice, ...(reason.value.trim() && { reason: reason.value.trim() }) };
+    const proof = await sign(await post(`/api/votum/${requestHash}/challenge`, body));
+    await post(`/api/votum/${requestHash}/answer`, { ...body, proof });
+    go("/");
+    notice("Votum has your answer.");
+  };
+  const answer = (choice) => press(() => send(choice));
+  const actions = h("div", { className: "actions" });
+  const overrule = r.asks === "overrule";
+  const content = h("section", { className: "card" }, h("dl", {}, field("What", plain(r.what ?? "")), field("Action", h("code", {}, plain(r.subject.action))), field("Target", h("code", {}, plain(r.subject.id))),
+    field("Exact version", h("code", {}, plain(r.subject.revision))), Object.keys(r.subject.attributes ?? {}).length > 0 && field("Details", h("code", {}, plain(JSON.stringify(r.subject.attributes))))),
+    r.body && h("div", { className: "body" }, plain(r.body)));
+  const yes = me.stopped ? "" : approveButton(content, actions, () => send(overrule ? "overrule" : "approve"), overrule ? "Overrule" : "Approve");
+  actions.append(h("label", {}, overrule ? "Reason (needed)" : "Reason (needed to refuse or abstain)", reason),
+    h("div", { className: "buttons" }, yes, overrule ? "" : [
+      h("button", { type: "button", onclick: answer("abstain") }, "Abstain"),
+      h("button", { className: "danger", type: "button", onclick: answer("reject") }, "Refuse")]));
+  return h("div", {}, h("article", { className: "request" },
+    h("header", {}, h("p", { className: "meta" }, `Votum · ${overrule ? "overrule a decision" : "your vote"} · `, time(Date.parse(r.createdAt))), h("h1", {}, plain(r.title || r.what))),
+    r.rules?.mode === "shadow" && h("p", { className: "banner wait" }, "This is a trial run in Votum. Nothing acts on the result."),
+    content,
+    h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why ?? "Not explained")), h("dl", {},
+      r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, r.askedBy.verified ? " (checked by Votum)" : " (not checked)")),
+      r.ifRefused && field("If you refuse", plain(r.ifRefused)), field("Answer until", when(r.expiresAt)))),
+    h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links)),
+    r.findings?.length > 0 && h("section", {}, h("h2", {}, "Findings"), h("ul", {}, r.findings.map((f) => h("li", {}, h("strong", {}, plain(f.title)), ` · ${f.seat}, score ${f.score}`, f.location && [" · ", h("code", {}, plain(f.location))], f.detail && h("p", {}, plain(f.detail))))))), actions);
+}
+
+// ---- history
+
+const EVENTS = { settings: "Settings changed", "app-added": "App added", "app-removed": "App removed", stopped: "Stopped", resumed: "Resumed" };
+
+async function historyPage() {
+  const { requests, events } = await api("GET", "/api/history");
+  const search = h("input", { type: "search", placeholder: "Name, text or kind", oninput: () => fill() });
+  const state = h("select", { onchange: () => fill() }, h("option", { value: "" }, "All"), Object.entries(STATES).map(([value, text]) => h("option", { value }, text)));
+  const rows = h("ul", { className: "history" });
+  const fill = () => {
+    const words = search.value.toLowerCase();
+    const found = requests.filter((entry) => (!state.value || entry.state === state.value) && (!words || JSON.stringify(entry.request).toLowerCase().includes(words)));
+    rows.replaceChildren(...found.map((entry) => h("li", {}, h("a", { href: `/r/${entry.request.requestId}` },
+      h("span", { className: "what" }, plain(titleOf(entry.request))), pill(entry),
+      h("span", { className: "meta" }, `${entry.app} · ${entry.request.kind} · `, time(entry.request.createdAt), entry.automatic ? " · automatic" : entry.answers.length ? ` · ${entry.answers.map((a) => a.person).join(", ")}` : "")))));
+    if (!found.length) rows.append(h("li", { className: "none" }, requests.length ? "Nothing matches." : "Nothing has been asked yet."));
+  };
+  fill();
+  return h("section", { className: "wide" }, h("h1", {}, "History"),
+    h("div", { className: "filters" }, h("label", {}, "Search", search), h("label", {}, "State", state)), rows,
+    events.length > 0 && [h("h2", {}, "Settings, apps and stops"), h("ul", { className: "events" }, events.map((event) => h("li", {}, h("span", { className: "what" }, `${EVENTS[event.type]}${event.app ? `: ${event.app}` : ""}`), h("span", { className: "meta" }, `${event.by} · `, time(event.at)))))]);
+}
+
+// ---- settings
+
+async function settingsPage() {
+  const { settings, hash, apps } = await api("GET", "/api/settings");
+  const save = async (change) => {
+    const next = structuredClone(settings);
+    change(next);
+    const proof = await sign(await post("/api/settings/challenge", { settings: next, replaces: hash }));
+    await post("/api/settings", { settings: next, replaces: hash, proof });
+    notice("Saved.");
+    await show();
+  };
+  const readOnly = !me.owner;
+  return h("section", { className: "wide" }, h("h1", {}, "Settings"),
+    readOnly && h("p", { className: "banner wait" }, "Only the owner can change these."),
+    h("section", {}, h("h2", {}, "This device"), deviceSettings()),
+    h("section", {}, h("h2", {}, "Kinds of approval"), h("p", {}, "A kind is what an app asks for, such as sending a message. Each one has its own rules. A kind that isn't listed uses the default. Changes need your passkey and don't touch requests that already wait."),
+      Object.entries(settings.kinds).map(([kind, rule]) => kindSettings(kind, rule, settings, save, readOnly)),
+      !readOnly && fold("Add a kind", h("form", { className: "inline", onsubmit: press((event) => {
+        const kind = new FormData(event.target).get("kind").trim();
+        if (settings.kinds[kind]) throw new Error("This kind is already listed.");
+        return save((next) => { next.kinds[kind] = structuredClone(next.kinds.default); });
+      }) }, h("label", {}, "New kind", h("input", { name: "kind", required: true, placeholder: "invoice.send", autocapitalize: "none", spellcheck: false })), h("button", {}, "Add")))),
+    h("section", {}, h("h2", {}, "People"), h("ul", { className: "plain" }, settings.people.map((person) => h("li", {}, person, person === settings.owner ? h("span", { className: "meta" }, " (owner)")
+      : !readOnly && h("button", { className: "small", type: "button", onclick: press(() => save((next) => {
+        next.people = next.people.filter((other) => other !== person);
+        for (const rule of Object.values(next.kinds)) rule.approvers = rule.approvers.filter((other) => other !== person);
+      })) }, "Remove")))),
+      !readOnly && fold("Add a person", h("form", { className: "inline", onsubmit: press((event) => save((next) => next.people.push(new FormData(event.target).get("person").trim()))) },
+        h("label", {}, "New person", h("input", { name: "person", required: true, autocapitalize: "none", spellcheck: false, placeholder: "sam@example.com" })), h("button", {}, "Add")))),
+    h("section", {}, h("h2", {}, "Apps"), h("p", {}, "An app files the requests. It can ask only for the kinds you give it."),
+      !apps.length && h("p", { className: "meta" }, "No app is connected yet."),
+      h("ul", { className: "plain" }, apps.map((app) => h("li", {}, h("strong", {}, app.name), " ", h("span", { className: "meta" }, app.kinds.join(", ")),
+        !readOnly && h("button", { className: "small", type: "button", onclick: press(async () => { await post(`/api/apps/${app.id}/remove`, { proof: await sign(await post(`/api/apps/${app.id}/remove/challenge`)) }); notice(`${app.name} is removed.`); await show(); }) }, "Remove")))),
+      !readOnly && fold("Add an app", addApp(settings))),
+    h("p", {}, h("a", { href: "https://github.com/mdostal/human-review/tree/main/guide", target: "_blank", rel: "noopener noreferrer" }, "Help: setup, apps and the agent guard")));
+}
+
+const fold = (title, content) => h("details", { className: "add" }, h("summary", {}, title), content);
+
+function addApp(settings) {
+  const form = h("form", { onsubmit: press(async (event) => {
+    const data = new FormData(event.target);
+    const app = { name: data.get("name").trim(), kinds: data.getAll("kinds") };
+    if (!app.kinds.length) throw new Error("Choose at least one kind.");
+    const { nonce, ...challenge } = await post("/api/apps/challenge", { app });
+    const { token } = await post("/api/apps", { app, nonce, proof: await sign(challenge) });
+    form.replaceWith(h("div", { className: "banner good" }, h("p", {}, h("strong", {}, `Token for ${app.name}. `), "It is shown only now. Keep it where only the app can read it."), h("code", { className: "token" }, token),
+      h("button", { type: "button", onclick: press(async () => { await navigator.clipboard.writeText(token); notice("Copied."); }) }, "Copy")));
+  }) },
+    h("label", {}, "Name", h("input", { name: "name", required: true, maxLength: 60, placeholder: "Mail sender" })),
+    h("fieldset", {}, h("legend", {}, "It may ask for"), Object.keys(settings.kinds).filter((kind) => kind !== "default").map((kind) => h("label", { className: "check" }, h("input", { type: "checkbox", name: "kinds", value: kind }), kind))),
+    h("button", {}, "Add app"));
+  return form;
+}
+
+const KINDS = {
+  default: "Anything else", "message.send": "Send a message", "pull-request.merge": "Merge a pull request",
+  "portunus.password": "Read a password", "portunus.password.dev": "Read a test password",
+};
+
+function kindSettings(kind, rule, settings, save, readOnly) {
+  const summary = `${rule.approvals === 1 ? "1 approval" : `${rule.approvals} approvals`}; no answer: ${rule.noAnswer === "wait" ? "keeps waiting" : `${rule.noAnswer === "deny" ? "refuse" : "approve"} ${rule.afterSeconds === 0 ? "at once" : `after ${duration(rule.afterSeconds)}`}`}`;
+  const choice = (value, text) => h("option", { value, selected: rule.noAnswer === value }, text);
+  const after = h("input", { type: "number", name: "after", min: 0, max: 525600, value: (rule.afterSeconds ?? 1800) / 60, step: "any" });
+  const afterLabel = h("label", { hidden: rule.noAnswer === "wait" }, "After how many minutes", after);
+  return h("details", { className: "kind" }, h("summary", {}, h("strong", {}, KINDS[kind] ?? kind), " ", KINDS[kind] && h("code", {}, kind), h("span", { className: "meta" }, summary),
+    rule.noAnswer === "approve" && h("span", { className: "pill wait" }, "! Needs no person")),
+    h("form", { onsubmit: press((event) => save((next) => {
+      const data = new FormData(event.target);
+      const noAnswer = data.get("noAnswer");
+      next.kinds[kind] = {
+        approvals: Number(data.get("approvals")), approvers: data.getAll("approvers"), noAnswer,
+        ...(noAnswer !== "wait" && { afterSeconds: Math.round(Number(data.get("after")) * 60) }),
+        approvalLastsSeconds: Math.round(Number(data.get("lasts")) * 3600), ask: data.get("push") ? ["push", "queue"] : ["queue"],
+      };
+    })) },
+      h("fieldset", { disabled: readOnly }, h("legend", { className: "hide" }, `Settings for ${kind}`),
+        h("label", {}, "Approvals needed", h("input", { type: "number", name: "approvals", min: 1, max: 20, required: true, value: rule.approvals })),
+        h("fieldset", {}, h("legend", {}, "Who can approve"), settings.people.map((person) => h("label", { className: "check" }, h("input", { type: "checkbox", name: "approvers", value: person, checked: rule.approvers.includes(person) }), person))),
+        h("label", {}, "If nobody answers", h("select", { name: "noAnswer", onchange: (event) => { afterLabel.hidden = event.target.value === "wait"; } },
+          choice("wait", "Keep waiting"), choice("deny", "Refuse"), kind !== "default" && choice("approve", "Approve without a person"))),
+        afterLabel,
+        h("label", {}, "An approval lasts this many hours", h("input", { type: "number", name: "lasts", min: 0.02, max: 720, step: "any", required: true, value: rule.approvalLastsSeconds / 3600 })),
+        h("label", { className: "check" }, h("input", { type: "checkbox", name: "push", checked: rule.ask.includes("push") }), "Also notify phones"),
+        !readOnly && h("div", { className: "buttons" }, h("button", { className: "primary" }, "Save with passkey"),
+          kind !== "default" && h("button", { type: "button", onclick: press(() => save((next) => { delete next.kinds[kind]; })) }, "Use the default")))));
+}
+
+function deviceSettings() {
+  const out = h("button", { type: "button", onclick: press(async () => { await post("/api/sign-out"); me = null; go("/"); await show(); }) }, "Sign out");
+  const who = h("p", {}, `Signed in as ${me.person}.`);
+  if (!("PushManager" in window)) return [who, h("p", {}, "This browser can't show notifications here. On an iPhone, add this page to the Home Screen first and open it from there."), out];
+  return [who, h("div", { className: "buttons" },
+    h("button", { type: "button", onclick: press(async () => {
+      if (await Notification.requestPermission() !== "granted") throw new Error("Notifications are blocked for this page in the browser.");
+      const worker = await navigator.serviceWorker.ready;
+      const subscription = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(me.pushKey) });
+      await post("/api/push", { endpoint: subscription.endpoint });
+      const { delivered } = await post("/api/push/test");
+      me.push = true;
+      notice(delivered ? "Notifications are on. A test is on its way." : "This device is saved, but the test could not be sent.", delivered ? "good" : "bad");
+    }) }, me.push ? "Notify this device too" : "Turn on notifications"), out)];
+}
+
+// ---- routes
+
+let shown = "";
+const go = (path) => { if (location.pathname !== path) history.pushState(null, "", path); void show(); };
+
+async function show({ quiet = false } = {}) {
+  const turn = ++render;
+  shown = location.pathname;
+  const route = shown.slice(1);
+  const [page, id] = route.split("/");
+  let content;
+  try {
+    if (page === "enrol") content = enrolPage();
+    else if (!me?.person) content = signInPage();
+    else if (page === "history") content = await historyPage();
+    else if (page === "settings") content = await settingsPage();
+    else content = await queuePage(id);
+  } catch (error) {
+    if (turn !== render) return;
+    if (error.code === "signed-out") { me = null; return show(); }
+    if (quiet) return notice(error.message, "bad");
+    content = h("section", { className: "empty" }, h("h1", {}, "This didn't load"), h("p", {}, error.message), h("button", { type: "button", onclick: press(() => show()) }, "Try again"));
+  }
+  if (turn !== render) return;
+  const update = () => {
+    frame(page === "r" || page === "votum" ? "" : page);
+    $("main").replaceChildren(...[content].flat().filter(Boolean));
+  };
+  if (quiet || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) update();
+  else await document.startViewTransition(update).updateCallbackDone;
+  if (!quiet) { window.scrollTo(0, 0); $("main").focus({ preventScroll: true }); }
+}
+
+async function start() {
+  me = await api("GET", "/api/me").catch((error) => { notice(error.message, "bad"); return null; });
+  await show();
+}
+
+// Also fires for the skip link, which stays on the page.
+window.addEventListener("popstate", () => { if (location.pathname !== shown) void show(); });
+document.addEventListener("click", (event) => {
+  const link = event.target.closest("a");
+  if (!link) return;
+  notice("");
+  if (link.origin !== location.origin || link.hash || link.target || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  go(link.pathname);
+});
+navigator.serviceWorker?.register("/sw.js").catch(() => {});
+navigator.serviceWorker?.addEventListener("message", () => go("/"));
+
+/** One key to move and answer. The passkey still has to confirm, so a stray key sends nothing. */
+document.addEventListener("keydown", (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.target.closest?.("input, textarea, select")) return;
+  const wanted = { j: '.step [rel="next"]', k: '.step [rel="prev"]', a: ".actions .primary", r: ".actions .danger" }[event.key];
+  const target = wanted && document.querySelector(wanted);
+  if (!target) return;
+  event.preventDefault();
+  target.click();
+});
+
+/** Looks for news, but never while someone is reading a request or typing: what you approve must not change under your finger. */
+async function refresh() {
+  if (document.hidden || !me?.person || location.pathname !== "/" || document.querySelector(".actions, dialog, form")) return;
+  await show({ quiet: true });
+}
+setInterval(refresh, 5000);
+document.addEventListener("visibilitychange", refresh);
+
+await start();

@@ -1,0 +1,8 @@
+id: first-release
+title: "First release: approve outgoing messages with a passkey"
+status: in-progress
+methodology: tdd
+base_branch: main
+requirements: .pHive/planning/prd.md
+architecture: .pHive/planning/architecture.md
+stories: [hr-1-core, hr-2-passkey-adapter, hr-3-server, hr-4-page, hr-5-push, hr-6-votum, hr-7-guard, hr-8-client-and-example, hr-9-ui-ariadne, hr-10-release]

@@ -1,17 +1,16 @@
-# Human Review — Pantheon Level 2 (UI-Only) Review Dashboard
+# Human Review: brand
 # Generated non-interactively from repository README and Pantheon plugin catalog.
 # Assumptions recorded inline:
-#   - Product is an early scaffold (UI-only consumer of mdostal/approval on port :7806).
+#   - Drawn before the first release. The product is a service with a page of its own on port 7806.
 #   - Tone is calm, judicial, high-clarity operator tooling — never alarmist or decorative.
 #   - Palette prioritizes WCAG AA/AAA legibility in both light and dark themes.
 
 product:
   name: "Human Review"
   repo: "mdostal/human-review"
-  category: "Pantheon Level 2 (UI-only) Plugin"
+  category: "Self-hosted approval page and service"
   port: 7806
-  requires_plugins: ["approval"]
-  status: "scaffold"
+  status: "first release"
 
 colors:
   primary:
@@ -91,7 +90,7 @@ personality:
   statement: "Calm, accountable human oversight for automated approval queues—clear enough to audit in seconds, honest about what exists today."
   tone: "deliberate, transparent, architectural, operator-first"
   voice_principles:
-    - "State boundaries plainly: UI-only consumer of the approval engine, no hidden state or invented capabilities."
+    - "State limits plainly: what an approval covers, and what it can't stop."
     - "Lead with the decision context: what is pending, why it paused, and what approving or rejecting changes."
     - "Favor quiet precision over spectacle: legible contrast, structured ledgers, and purposeful motion."
 

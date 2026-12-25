@@ -1,0 +1,6 @@
+id: hr-6-votum
+title: "Show and answer Votum's requests"
+status: done
+depends_on: [hr-3-server]
+requirements: [R21]
+acceptance: "Every listed requirement in .pHive/planning/prd.md has a passing test, refusals first."

@@ -1,0 +1,8 @@
+{
+  "name": "human-review-guard",
+  "version": "0.1.0",
+  "description": "Stops agents from clicking and typing on mail and social sites, and points them to Human Review.",
+  "author": { "name": "Mathew Dostal" },
+  "homepage": "https://github.com/mdostal/human-review",
+  "license": "MIT"
+}

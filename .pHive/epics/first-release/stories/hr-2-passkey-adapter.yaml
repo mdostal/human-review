@@ -1,0 +1,6 @@
+id: hr-2-passkey-adapter
+title: "Passkey adapter with Portunus as default"
+status: done
+depends_on: []
+requirements: [R6, R15, R19]
+acceptance: "Every listed requirement in .pHive/planning/prd.md has a passing test, refusals first."

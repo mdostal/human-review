@@ -1,0 +1,70 @@
+import type { AddressInfo } from "node:net";
+import { createServer } from "node:net";
+import type { TestContext } from "node:test";
+import { create } from "../examples/local-verifier.ts";
+import { Refusal } from "../src/errors.ts";
+import { Engine } from "../src/engine.ts";
+import { createService } from "../src/http.ts";
+import { Log } from "../src/log.ts";
+import { Push, type Send } from "../src/push.ts";
+import type { Verifier } from "../src/verifier.ts";
+import type { Votum } from "../src/votum.ts";
+import { OWNER, SAM, tempDir } from "./helpers.ts";
+
+export const KINDS = ["message.send", "pull-request.merge", "portunus.password", "portunus.password.dev"];
+
+/** Says yes to the proof { ok: payload hash }. It lets the HTTP tests see exactly what was signed. */
+export const fakeVerifier = (): Verifier & { seen: string[] } => {
+  const seen: string[] = [];
+  return {
+    proofType: "fake", seen,
+    registerBegin: async () => ({ registrationId: "r", publicKey: {} }),
+    registerFinish: async () => ({ registered: true }),
+    challenge: async ({ payloadHash }) => { seen.push(payloadHash); return { challengeId: "c", publicKey: { payloadHash } }; },
+    verify: async ({ payloadHash, person, proof }) => {
+      if (proof.ok !== payloadHash || proof.person !== person) throw new Refusal("proof-refused", "no", 422);
+    },
+  };
+};
+
+export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; send?: Send } = {}) {
+  const dir = tempDir(t);
+  const port = await new Promise<number>((resolve) => {
+    const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address() as AddressInfo; probe.close(() => resolve(port)); });
+  });
+  const origin = `http://localhost:${port}`;
+  const log = new Log(`${dir}/log.jsonl`);
+  const core = new Engine(log, OWNER);
+  core.changeSettings(OWNER, { ...core.settings, people: [OWNER, SAM] }, "test");
+  const { token } = core.addApp(OWNER, { name: "Mailer", kinds: KINDS }, "test");
+  const pushed: string[] = [];
+  const push = new Push(dir, "mailto:olive@example.com", over.send ?? (async (url) => { pushed.push(url); return { status: 201 }; }));
+  const verifier = over.verifier?.(origin) ?? fakeVerifier();
+  const server = createService({ core, verifier, push, votum: over.votum, origin });
+  await new Promise<void>((resolve) => { server.listen(port, "127.0.0.1", resolve); });
+  t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); log.close(); });
+
+  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const response = await fetch(origin + path, {
+      method, body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { ...(body !== undefined && { "Content-Type": "application/json" }), ...headers },
+    });
+    const text = await response.text();
+    return { status: response.status, headers: response.headers, body: text.startsWith("{") ? JSON.parse(text) : text };
+  };
+  const app = (method: string, path: string, body?: unknown) => call(method, path, body, { Authorization: `Bearer ${token}` });
+  /** Signs in with the fake verifier and returns a caller with the cookie. */
+  const signIn = async (person = OWNER) => {
+    const page = { Origin: origin };
+    const begun = await call("POST", "/api/sign-in/begin", { person }, page);
+    const done = await call("POST", "/api/sign-in/finish", { person, nonce: begun.body.nonce, proof: { ok: begun.body.publicKey.payloadHash, person } }, page);
+    const cookie = done.headers.get("set-cookie")!.split(";")[0];
+    const asked = (method: string, path: string, body?: unknown) => call(method, path, body, { ...page, Cookie: cookie });
+    const proofFor = async (path: string, body: object) => {
+      const { body: challenge } = await asked("POST", path, body);
+      return { nonce: challenge.nonce, proof: { ok: challenge.publicKey?.payloadHash, person } };
+    };
+    return { call: asked, proofFor };
+  };
+  return { origin, port, core, token, call, app, signIn, verifier, pushed, push, dir };
+}

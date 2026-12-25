@@ -1,0 +1,19 @@
+{
+  "name": "@dostal/human-review",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Holds an agent's outgoing action until a person has approved that exact content with a passkey.",
+  "type": "module",
+  "bin": { "human-review": "src/cli.ts" },
+  "exports": { ".": "./src/client.ts" },
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "test": "node --test \"test/*.test.ts\"",
+    "verify": "npm run -s check && npm test -s",
+    "demo": "node examples/demo.ts"
+  },
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/mdostal/human-review.git" },
+  "homepage": "https://mdostal.github.io/human-review/"
+}
