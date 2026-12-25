@@ -1,0 +1,6 @@
+id: hr-1-core
+title: "Log, settings and request rules"
+status: done
+depends_on: []
+requirements: [R1, R2, R3, R4, R8, R9, R10, R11, R12, R13, R15, R16, R18]
+acceptance: "Every listed requirement in .pHive/planning/prd.md has a passing test, refusals first."

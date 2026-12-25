@@ -1,0 +1,6 @@
+id: hr-3-server
+title: "HTTP API for apps and the page"
+status: done
+depends_on: [hr-1-core, hr-2-passkey-adapter]
+requirements: [R1, R6, R7, R14, R17, R23]
+acceptance: "Every listed requirement in .pHive/planning/prd.md has a passing test, refusals first."

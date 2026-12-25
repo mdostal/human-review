@@ -1,66 +1,79 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" alt="Human Review mark" width="64" height="64">
+  <img src="docs/assets/logo.svg" alt="" width="64" height="64">
 </p>
 
 # Human Review
 
-**Review and sign off on queued agent actions from the Pantheon `approval` plugin in one calm, UI-only dashboard.**
+**Nothing an agent writes goes out under your name until you have seen the exact text and approved it.**
 
-> **Early scaffold (`pages-only`)** — This repository currently contains the Pantheon Level 2 plugin contract, W3C brand tokens, SVG mark, and GitHub Pages showcase. The runtime dashboard implementation is tracked separately.
+An agent or app asks. You see the exact message, the conversation and the reason on your phone or laptop. You approve it with your passkey, and the app may use that approval once, for that exact text.
 
-**[Pages Site](https://mdostal.github.io/human-review/)** · **[Pantheon Tools Hub](https://tools.mdostal.com)**
+**[Site with a demo to try](https://mdostal.github.io/human-review/)** · [Set it up](guide/setup.md) · [Connect an app](guide/api.md) · [More tools](https://tools.mdostal.com)
 
-![Human Review interactive concept preview (fictional sample data)](docs/assets/preview-light.png)
+![The page on a phone and a laptop, showing a made-up request](docs/assets/preview.png)
 
-## What It Is
+## Why
 
-`human-review` is a **Level 2 (UI-only)** Pantheon plugin. It consumes the `approval` engine's capture records (`requires_plugins: ["approval"]`) and renders them for human review:
+Agents can use a signed-in mailbox or social account. Told to "answer my messages", an agent can send seven of them in five minutes, to the wrong people, with offers nobody agreed to. A rule in a prompt doesn't stop that, because the agent decides whether the rule applies.
 
-- **Pending approvals queue** — inspect held agent actions and policy rules before deciding.
-- **Decision history** — browse completed approve and reject verdicts captured upstream.
-- **Audit trail** — trace who decided, when, and against which capture record.
-- **Strict UI-only boundary** — no engine state of its own; persistence, quorum rules, and authorization live in `approval`.
-- **Catalog manifest port:** `:7806`.
+## Try it
 
-## Status: Today vs. Planned
-
-| Area | Status | Notes |
-|---|---|---|
-| Plugin contract, brand tokens & docs | Shipped | Manifest contract (`:7806`, `requires_plugins: ["approval"]`), MIT license, `.pHive/brand/` tokens & logo, and `/docs` GitHub Pages showcase. |
-| Runtime Level 2 dashboard UI | Planned | Live client consuming `mdostal/approval` capture records — tracked separately. |
-
-## Quickstart
-
-Clone the repository and preview the documentation site and concept preview locally:
+You need Node 22.18 or later. There is nothing else to install. The demo uses made-up requests and sends nothing.
 
 ```bash
 git clone https://github.com/mdostal/human-review.git
 cd human-review
-python3 -m http.server 7806 --directory docs
+npm run demo
 ```
 
-Open `http://127.0.0.1:7806/` in your browser.
+Open the address it prints and set up a passkey with the code `DEMO`.
 
-### Pantheon Catalog Manifest Contract
+## What an approval covers
 
-```json
-{
-  "name": "human-review",
-  "level": 2,
-  "ui_only": true,
-  "port": 7806,
-  "requires_plugins": ["approval"]
-}
-```
+- **One exact text.** Change a character and it needs a new approval.
+- **One use.** After that, or when the time is up, it is worth nothing.
+- **One state of the conversation.** If a new message arrives before the send, the approval is cancelled.
+- **What you have read.** On a long text, **Approve** works only after the end was on the screen.
+- **One person.** Every answer needs a passkey with a fingerprint, face or PIN. An agent in your browser can press the button, but it can't confirm.
 
-## Design System & Brand
+If Human Review is down or its log was changed, nothing is approved.
 
-Brand assets and W3C Design Tokens live under [`.pHive/brand/`](.pHive/brand/):
+## Settings for each kind of approval
 
-- [`.pHive/brand/brand-system.yaml`](.pHive/brand/brand-system.yaml) & [`.pHive/brand/brand-guide.html`](.pHive/brand/brand-guide.html)
-- [`.pHive/brand/tokens.json`](.pHive/brand/tokens.json) (wired directly into [`docs/tokens.css`](docs/tokens.css))
-- [`docs/assets/logo.svg`](docs/assets/logo.svg) & [`docs/favicon.svg`](docs/favicon.svg)
+You decide per kind who approves, how many people it takes, and what no answer means. These are the settings it starts with. Changing them needs your passkey.
 
-## License
+| Kind | Approvals | No answer |
+|---|---|---|
+| `message.send` | 1 | Keeps waiting |
+| `pull-request.merge` | 1 | Keeps waiting |
+| `portunus.password` | 1 | Refused after 30 minutes |
+| `portunus.password.dev` | 1 | **Approved at once** |
+| Anything else (`default`) | 1 | Keeps waiting. It can't be set to approve by itself |
+
+An automatic approval is marked as automatic in the history. It never happens for a request with a warning, after an edit, or while everything is stopped.
+
+You also get warnings for a message that is still unanswered, for a price or offer, for a possible placeholder and for hidden characters. **Stop all** blocks every send at once, including approved ones.
+
+## The parts
+
+| Part | What it does |
+|---|---|
+| **Service and page** (`src`, `web`) | Holds the requests, shows them, checks the answers and keeps the log |
+| **Passkey check** | [Portunus](https://github.com/mdostal/portunus) by default. You can [use another one](guide/adapter.md) |
+| **Your sending app** | Files the request and sends only what was approved. See [the API](guide/api.md) and [the example](examples/sending-app.ts) |
+| **[Agent guard](guide/guard.md)** (`guard`) | Stops Claude Code and Codex from clicking and typing on mail and social sites |
+| **Votum** (optional, not public yet) | Rules and votes for larger setups. Its requests show in the same list |
+
+## What isn't there yet
+
+- **The passkey commands aren't in a Portunus release yet.** They are in [pull request 346](https://github.com/mdostal/portunus/pull/346). [Setup](guide/setup.md) shows how to install that version.
+- **It hasn't been tried with a real phone or passkey device.** The tests use a real Chromium with a virtual passkey.
+- **No mail or social app is connected.** You get a client library and an example with a made-up mailbox.
+- **The guard is tested in Claude Code, not in Codex.** It doesn't cover shell commands or tools that control the whole desktop.
+- **Agents that run as your own system user** can change the files of Human Review and Portunus. [SECURITY.md](SECURITY.md) says what that means and what to do.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). The plan and the reasons behind it are in [`.pHive/planning`](.pHive/planning/). Colours and the mark are in [`.pHive/brand`](.pHive/brand/).
 
 [MIT](LICENSE) © 2026 Mathew Dostal

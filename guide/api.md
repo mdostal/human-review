@@ -1,0 +1,87 @@
+# Connect an app
+
+An app does four things: it asks, waits, uses the approval, and says what happened. If any step fails, it doesn't send.
+
+The app needs a token from **Settings** → **Apps**. Keep the token where only the app can read it.
+
+## With the client
+
+`src/client.ts` needs nothing but Node.
+
+```ts
+import { HumanReview } from "/path/to/human-review/src/client.ts";
+
+const review = new HumanReview({ token: process.env.HUMAN_REVIEW_TOKEN });
+
+const asked = await review.ask({
+  key: "reply-481-1",
+  kind: "message.send",
+  why: "Priya has to confirm the number of people by tomorrow.",
+  contactType: "existing-client",
+  content: { type: "message", channel: "email", account: "olive@example.com", to: ["priya@example.com"], subject: "Re: Thursday", body: "Hi Priya, …" },
+  thread: { id: "481", state: "a1", unanswered: false, messages: [{ from: "priya@example.com", at: "Mon 09:12", text: "…", mine: false }] },
+});
+
+const answer = await review.wait(asked.requestId);
+if (answer.state === "approved") {
+  await review.sendOnce(answer, () => readThreadState("481"), (content) => mailbox.send(content));
+}
+```
+
+`sendOnce` uses the approval, calls your function with **the approved content**, and records the result. Send that content and not your draft, because the person may have edited it. [`examples/sending-app.ts`](../examples/sending-app.ts) is a whole app.
+
+## From a shell
+
+```bash
+export HUMAN_REVIEW_TOKEN=…
+human-review ask < request.json      # prints the requestId
+human-review wait <id>               # exit code 0 only if approved
+human-review use <id> --thread-state a1   # prints the content to send, once
+human-review result <id> sent
+```
+
+For anything but a message, leave `--thread-state` out. For a message to someone you have no conversation with, use `--thread-state none`.
+
+## What you send
+
+| Field | |
+|---|---|
+| `kind` | What this is, such as `message.send`. The owner's settings for that kind apply |
+| `content` | A message or an action, see below |
+| `why` | Why this, why now. At least 15 characters |
+| `contactType` | For messages: `existing-client`, `lead`, `peer`, `vendor`, `personal` or `other` |
+| `thread` or `newConversation: true` | For messages: the conversation so far, or that there is none |
+| `key` | Optional. Your own id. Asking again with the same key gives the same request and not a second one |
+| `ifRefused`, `askedBy`, `links`, `checks`, `offer` | Optional. Shown to the person |
+
+A **message** has `channel`, `account`, `to`, `body`, and optionally `subject` and `attachments` (name, SHA-256 and size). Its kind starts with `message`.
+
+An **action** has `title`, `target`, and optionally `revision` and `text`. For a pull request, put the commit in `revision`, so that the approval covers that commit.
+
+`thread.state` is any text that changes whenever the conversation does, such as a hash over the message ids. Read it again just before sending. If it changed, the approval is cancelled.
+
+## Over HTTP
+
+The service answers on `http://127.0.0.1:7806`. Send `Authorization: Bearer <token>`.
+
+| Call | |
+|---|---|
+| `POST /v1/requests` | Asks. Gives `requestId`, `requestHash`, `state` and `warnings` |
+| `GET /v1/requests/<id>?wait=25` | The state now, or as soon as it changes, for up to 60 seconds |
+| `POST /v1/requests/<id>/use` | `{ "requestHash", "threadState" }`. Gives the content to send. Works once |
+| `POST /v1/requests/<id>/result` | `{ "outcome": "sent" }`, or `failed` or `unknown` |
+| `POST /v1/stop` | Stops everything. Only the owner can resume |
+| `GET /health` | 200 if the service can still write its log |
+
+| State | What to do |
+|---|---|
+| `pending` | Wait |
+| `approved` | Use it before `expiresAt` |
+| `replaced` | The person edited it. Follow `replacedBy` |
+| `denied` | Don't send. `reason` says why |
+| `expired`, `cancelled` | Don't send. Ask again if it still makes sense |
+| `used` | You already have your one permission |
+
+Errors look like `{ "error": { "code", "message" } }`. The usual ones when asking are `missing-reason`, `missing-contact-type`, `missing-conversation`, `unfilled-placeholder` and `kind-not-allowed`. An app can ask 300 times an hour and have 200 requests waiting.
+
+If a send fails and you don't know whether it went out, record `unknown`. There is no second permission for the same request.

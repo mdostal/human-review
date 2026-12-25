@@ -1,0 +1,6 @@
+id: hr-10-release
+title: "Open source check, GitHub release, tools site listing"
+status: in-progress
+depends_on: [hr-9-ui-ariadne, hr-7-guard, hr-6-votum, hr-5-push, hr-8-client-and-example]
+requirements: []
+acceptance: "Every listed requirement in .pHive/planning/prd.md has a passing test, refusals first."

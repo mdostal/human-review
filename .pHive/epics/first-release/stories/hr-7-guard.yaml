@@ -1,0 +1,6 @@
+id: hr-7-guard
+title: "Agent guard for Claude Code and Codex"
+status: done
+depends_on: []
+requirements: [R22]
+acceptance: "Every listed requirement in .pHive/planning/prd.md has a passing test, refusals first."

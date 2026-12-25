@@ -1,0 +1,6 @@
+id: hr-9-ui-ariadne
+title: "Ariadne passes over the app and the Pages site"
+status: done
+depends_on: [hr-4-page]
+requirements: [R5]
+acceptance: "Every listed requirement in .pHive/planning/prd.md has a passing test, refusals first."

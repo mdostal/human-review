@@ -1,0 +1,13 @@
+concerns:
+  - id: documentation
+    name: Documentation Updates
+    description: "User-facing behaviour, API or settings changes update README and docs/ in the same change."
+    applies_when: "Story changes behaviour, the API, settings or files"
+    planning_prompt: "Which docs describe the behaviour this story changes?"
+    implementation_checklist: ["Affected docs updated", "No stale references remain"]
+  - id: fail-closed
+    name: Errors never approve
+    description: "Every error, timeout and missing part ends in 'not sent'."
+    applies_when: "Story touches requests, answers, use, settings or the guard"
+    planning_prompt: "How does each new failure end, and which test shows it?"
+    implementation_checklist: ["Refusal test written first", "No default leads to approval"]

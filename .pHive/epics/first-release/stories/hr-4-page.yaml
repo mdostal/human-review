@@ -1,0 +1,6 @@
+id: hr-4-page
+title: "Queue, request, history and settings pages"
+status: done
+depends_on: [hr-3-server]
+requirements: [R5, R7, R9, R14, R17, R18]
+acceptance: "Every listed requirement in .pHive/planning/prd.md has a passing test, refusals first."

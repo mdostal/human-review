@@ -1,0 +1,29 @@
+# Human Review: Hive settings for this repo.
+# Missing keys fall back to the defaults shipped with plugin-hive.
+
+schema_version: "1.2"
+
+paths:
+  state_dir: .pHive
+
+metrics:
+  enabled: true               # opted in at kickoff 2026-12-23
+
+execution:
+  default_methodology: tdd    # refusal cases first (KICKOFF.md)
+
+developer:
+  pr_style: single-commit
+  commit_granularity: medium
+  review_depth: standard
+  notes: null
+
+planning:
+  collaborative_review: true
+
+meta_team:
+  github_forwarding: false
+
+task_tracking:
+  adapter: multica
+  gate_mode: warning

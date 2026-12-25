@@ -1,0 +1,56 @@
+project_name: "human-review"
+type: brownfield
+discovered: "2026-12-23T21:30:00-06:00"
+source: "KICKOFF.md, README.md, operator's kickoff answers, open work in Votum and Portunus"
+
+project_type: consumer-app
+has_ui: true
+
+ship_target:
+  kind: github-release
+  notes: "No releases yet. The Pages site in docs/ is published separately."
+
+# Chosen at kickoff, not detected.
+tech_stack:
+  languages: [typescript, javascript, html, css]
+  frameworks: []
+  build_tools: []             # none: Node runs .ts directly by stripping types, as in Votum
+  package_managers: [npm]
+  versions:
+    node: ">=22"
+  notes: >
+    Plain HTML/CSS/JS on the existing brand tokens, node:test for tests, few runtime
+    dependencies. Passkey checks go through Portunus.
+
+integrations:
+  cli_tools:
+    frame0: detected
+    multica: detected
+    gh: detected
+    linearis: missing
+    codex: missing
+    maestro: missing
+  mcp_servers:
+    portunus: detected
+    mnemosyne: "configured, timed out on 2026-12-23"
+    posthog: "configured, needs sign-in"
+    firecrawl: missing
+    context7: missing
+    firebase: missing
+    mobile-mcp: missing
+  vaults:
+    obsidian: missing
+
+north_star:
+  goal: >
+    Stop an action until a person has decided on that exact content, with simple settings per
+    kind of approval for who must answer, how they are asked and what happens if nobody does.
+  audience: "One owner first, approving on a phone or laptop. Teams with several approvers later."
+  expected_scale: "One owner, one host. Teams later may need two or more approvals per request."
+  pain_points: >
+    Agents with signed-in browser tabs can send many messages in minutes, make offers nobody
+    agreed to and follow up on unanswered email. The owner finds out from the replies.
+  success: >
+    The five failures in KICKOFF.md pass as end-to-end tests, an agent cannot approve its own
+    request, and approving a normal message on a phone takes under 15 seconds.
+  avoid: "Growing into Votum. Rules here stay light: who, how, how long, and what no answer means."

@@ -1,0 +1,88 @@
+import { invalid } from "./errors.ts";
+import { integer, line, list, object, oneOf, optional } from "./validate.ts";
+
+export type Rule = {
+  approvals: number;
+  approvers: string[];
+  noAnswer: "wait" | "deny" | "approve";
+  /** When `noAnswer` applies. Missing for "wait". */
+  afterSeconds?: number;
+  approvalLastsSeconds: number;
+  ask: ("push" | "queue")[];
+};
+export type Settings = { owner: string; people: string[]; kinds: Record<string, Rule> };
+
+const DAY = 24 * 60 * 60;
+const YEAR = 365 * DAY;
+export const DEFAULT_KIND = "default";
+
+const KIND = /^[a-z0-9]+([.-][a-z0-9]+)*$/;
+export function kindName(value: unknown, name = "kind"): string {
+  const kind = line(80)(value, name);
+  if (!KIND.test(kind)) throw invalid(`${name} must be lowercase words joined by dots or dashes, such as message.send.`);
+  return kind;
+}
+
+const parseRule = object<Rule>({
+  approvals: integer(1, 20),
+  approvers: list(line(200), 50, 1),
+  noAnswer: oneOf("wait", "deny", "approve"),
+  afterSeconds: optional(integer(0, YEAR)),
+  approvalLastsSeconds: integer(60, 30 * DAY),
+  ask: list(oneOf("push", "queue"), 2, 1),
+});
+
+export function parseSettings(value: unknown): Settings {
+  const input = object({
+    owner: line(200),
+    people: list(line(200), 50, 1),
+    kinds: (kinds) => kinds,
+  })(value, "settings");
+  if (typeof input.kinds !== "object" || input.kinds === null || Array.isArray(input.kinds)) {
+    throw invalid("settings.kinds must be an object.");
+  }
+  if (new Set(input.people).size !== input.people.length) throw invalid("A person is listed twice.");
+  if (!input.people.includes(input.owner)) throw invalid("The owner must be one of the people.");
+  if (!Object.hasOwn(input.kinds, DEFAULT_KIND)) throw invalid('Settings for the kind "default" are missing.');
+
+  const kinds: Record<string, Rule> = {};
+  for (const [kind, raw] of Object.entries(input.kinds)) {
+    const name = `settings for ${kindName(kind)}`;
+    const rule = parseRule(raw, name);
+    const approvers = new Set(rule.approvers);
+    if (approvers.size !== rule.approvers.length) throw invalid(`${name}: an approver is listed twice.`);
+    for (const person of approvers) {
+      if (!input.people.includes(person)) throw invalid(`${name}: ${person} is not one of the people.`);
+    }
+    if (rule.approvals > approvers.size) throw invalid(`${name}: ${rule.approvals} approvals need as many approvers.`);
+    if (rule.noAnswer === "wait") {
+      if (rule.afterSeconds !== undefined) throw invalid(`${name}: "wait" takes no time.`);
+    } else if (rule.afterSeconds === undefined) {
+      throw invalid(`${name}: say after how long to ${rule.noAnswer}.`);
+    }
+    if (rule.noAnswer === "deny" && rule.afterSeconds! < 60) throw invalid(`${name}: allow at least a minute to answer.`);
+    if (kind === DEFAULT_KIND && rule.noAnswer === "approve") {
+      throw invalid("The default kind can't approve by itself, because it also covers kinds nobody has thought about.");
+    }
+    kinds[kind] = rule;
+  }
+  return { owner: input.owner, people: input.people, kinds };
+}
+
+export function firstSettings(owner: string): Settings {
+  const rule: Rule = { approvals: 1, approvers: [owner], noAnswer: "wait", approvalLastsSeconds: DAY, ask: ["push", "queue"] };
+  return parseSettings({
+    owner,
+    people: [owner],
+    kinds: {
+      default: rule,
+      "message.send": rule,
+      "pull-request.merge": rule,
+      "portunus.password": { ...rule, noAnswer: "deny", afterSeconds: 30 * 60 },
+      "portunus.password.dev": { ...rule, noAnswer: "approve", afterSeconds: 0 },
+    },
+  });
+}
+
+export const ruleFor = (settings: Settings, kind: string): Rule =>
+  Object.hasOwn(settings.kinds, kind) ? settings.kinds[kind] : settings.kinds[DEFAULT_KIND];
