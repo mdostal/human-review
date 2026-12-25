@@ -1,6 +1,6 @@
 id: first-release
 title: "First release: approve outgoing messages with a passkey"
-status: in-progress
+status: done
 methodology: tdd
 base_branch: main
 requirements: .pHive/planning/prd.md
