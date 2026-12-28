@@ -91,11 +91,11 @@ export class Votum {
   }
 
   /** One page of what Votum was ever asked, newest first. `next` leads to the page after it. */
-  async history(before?: string): Promise<{ items: VotumPast[]; next: string | null }> {
+  async history(before?: string): Promise<{ items: VotumPast[]; next: string | null; stoppedAt?: number }> {
     const query = new URLSearchParams({ limit: String(HISTORY_PAGE), ...(before && { before }) });
-    const { items, next } = await this.#call("GET", `/v1/history?${query}`).catch(tooOld("has no history to show"));
+    const { items, next, stopped } = await this.#call("GET", `/v1/history?${query}`).catch(tooOld("has no history to show"));
     if (!Array.isArray(items)) throw unavailable("gave an unexpected answer");
-    return { items: items.map(pastOf), next: next ?? null };
+    return { items: items.map(pastOf), next: next ?? null, stoppedAt: stopped ? Date.parse(stopped.at) : undefined };
   }
 
   /** Every use is refused from then on. Only Votum's command line can resume. */

@@ -268,10 +268,10 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
     { method: "GET", path: "/api/history", who: "person", run: async ({ person, query }) => {
       const wanted: Wanted = { search: (query.get("search") ?? "").slice(0, 200), state: query.get("state") ?? "", before: query.get("before") };
       const appName = (id: string) => core.apps.get(id)?.name ?? "removed app";
-      const { rows, problem, next } = await historyPage(all(), votum, person, core.settings.owner, wanted, appName);
+      const { rows, problem, votumStoppedAt, next } = await historyPage(all(), votum, person, core.settings.owner, wanted, appName);
       return {
         rows: rows.map((row) => "own" in row ? ownRow(row.own, appName(row.own.request.app)) : votumRow(row.votum)),
-        problem, next, events: wanted.before ? [] : otherEvents(core),
+        problem, votumStoppedAt, next, events: wanted.before ? [] : otherEvents(core),
       };
     } },
     { method: "POST", path: "/api/stop", who: "person", run: async ({ person }) => { await stopAll(person); return stops(); } },

@@ -99,7 +99,7 @@ The token needs the scope `relay`.
 
 - **Requests** show in the same list, and your signed answer goes back to Votum. A message is shown whole, like Human Review's own. You can't edit it here: refuse it and say what to change. A request in a format that this version doesn't know is shown without buttons.
 - **History** shows Votum's requests together with the own ones, marked "Votum". The owner sees all of them, other people only what they were asked. If Votum is down or too old for this, a notice says that its items are missing.
-- **Stop all** stops Votum too, also when an app calls it. If that fails, the page says so in red and you can try again. Resuming Human Review doesn't resume Votum: only Votum's own command line can.
+- **Stop all** stops Votum too, also when an app calls it. If that fails, the page says so in red and you can try again. Resuming Human Review doesn't resume Votum: only `votum resume` can, on Votum's computer. Until then the history says that Votum is stopped.
 - **Notifications** come once for each request, also for one that arrived while Human Review was off. The first start with this version can repeat one for a request that already waits.
 
 ## Files

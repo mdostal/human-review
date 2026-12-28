@@ -16,7 +16,7 @@ export async function fakeVotum(t: TestContext) {
   writeFileSync(tokenFile, "made-up", { mode: 0o600 });
   const items: any[] = [];
   const kit = {
-    items, calls: [] as { path: string; body: any }[], old: false, down: false, pageSize: 50,
+    items, calls: [] as { path: string; body: any }[], old: false, down: false, stopped: null as { at: string; by: string } | null, pageSize: 50,
     config: { socket, tokenFile }, votum: new Votum({ socket, tokenFile }), seen: join(dir, "votum-seen.json"),
     /** Files a request, newest last. */
     add(request: any, past: object = {}) {
@@ -38,12 +38,15 @@ export async function fakeVotum(t: TestContext) {
       return { recorded: true };
     }
     if (kit.old) return;
-    if (url.pathname === "/v1/stop") return { stopped: true };
+    if (url.pathname === "/v1/stop") {
+      kit.stopped ??= { at: new Date().toISOString(), by: "token made-up" };
+      return { stopped: true };
+    }
     if (url.pathname === "/v1/history") {
       const newest = [...items].reverse();
       const start = Number(url.searchParams.get("before") ?? 0);
       const size = Math.min(kit.pageSize, Number(url.searchParams.get("limit")));
-      return { items: newest.slice(start, start + size), next: start + size < newest.length ? String(start + size) : null };
+      return { items: newest.slice(start, start + size), next: start + size < newest.length ? String(start + size) : null, stopped: kit.stopped };
     }
   };
   const server = createServer(async (request, response) => {

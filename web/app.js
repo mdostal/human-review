@@ -165,12 +165,12 @@ const stoppedBanner = () => me.stopped && h("section", { className: "banner bad"
     ? h("p", {}, h("strong", {}, me.votumStop.problem ? "Votum is NOT stopped. " : "Votum may not be stopped. "),
       `Messages approved through Votum may still be sent. ${me.votumStop.problem ?? "Human Review was restarted since."} Human Review itself is stopped: by ${me.stopped.by}, `, time(me.stopped.at), ".")
     : h("p", {}, h("strong", {}, "Everything is stopped. "), `By ${me.stopped.by}, `, time(me.stopped.at), ". Nothing can be sent, not even what you approved.",
-      me.votumStop && " Votum is stopped too. Only its own command line can resume it."),
+      me.votumStop && " Votum is stopped too. Only the command votum resume starts it again."),
   votumRuns() && h("button", { className: "danger", type: "button", onclick: press(stopAll) }, "Stop Votum again"),
   me.owner ? h("button", { type: "button", onclick: press(async () => {
     const proof = await sign(await post("/api/resume/challenge"));
     await post("/api/resume", { proof });
-    notice(!me.votumStop ? "Resumed." : votumRuns() ? "Resumed." : "Human Review is resumed. Votum stays stopped until you resume it on its command line.");
+    notice(!me.votumStop ? "Resumed." : votumRuns() ? "Resumed." : "Human Review is resumed. Votum stays stopped until you run votum resume on its computer.");
     me.stopped = null;
     await show();
   }) }, "Resume with passkey") : h("p", {}, "Only the owner can resume."));
@@ -471,6 +471,7 @@ const REFUSED_USES = {
   "shadow-mode": "it was only a trial run", "not-approved": "it was not approved", "already-used": "it was used already", "thread-changed": "the conversation had changed",
   "approval-expired": "the approval was too old", stopped: "Votum was stopped",
 };
+const LAPSED = { expired: "it was not used in time", cancelled: "the conversation changed, or Votum decided otherwise", replaced: "there is a newer request" };
 const VOTED = { approve: "Approved", reject: "Refused", abstain: "Abstained", overrule: "Overruled" };
 
 /** Everything Votum knows about one request, also after it was answered. */
@@ -480,6 +481,7 @@ async function votumPage(hash) {
   const lines = [
     decision ? h("li", {}, `${VOTED[decision.choice] ?? decision.choice} by ${decision.person}, `, moment(decision.at), decision.acknowledged?.length > 0 && ` (accepted: ${decision.acknowledged.join(", ")})`, decision.reason && [": ", plain(decision.reason)])
       : h("li", {}, item.state === "pending" ? `Waiting for ${r.person}` : `${r.person} was asked and did not answer`),
+    decision?.choice === "approve" && LAPSED[item.state] && h("li", {}, `The approval no longer counts: ${LAPSED[item.state]}.`),
     usedAt && h("li", {}, "Used by the app, ", moment(usedAt)),
     result && h("li", {}, `Result: ${result.outcome}, `, moment(result.at), result.note && [": ", plain(result.note)], result.reference && [" · ", h("code", {}, plain(result.reference))]),
     refusedUses.map((refused) => h("li", {}, "The app tried to use it, ", moment(refused.at), `. Refused, because ${REFUSED_USES[refused.code] ?? refused.code}.`)),
@@ -523,9 +525,10 @@ async function historyPage() {
     return page;
   };
   const refill = () => fill().catch((error) => notice(error.message, "bad"));
-  const { events } = await fill();
+  const { events, votumStoppedAt } = await fill();
   return h("section", { className: "wide" }, h("h1", {}, "History"),
-    h("div", { className: "filters" }, h("label", {}, "Search", search), h("label", {}, "State", state)), missing, rows, more,
+    h("div", { className: "filters" }, h("label", {}, "Search", search), h("label", {}, "State", state)),
+    votumStoppedAt && !me.stopped && h("p", { className: "banner bad" }, h("span", {}, "Votum has been stopped since ", moment(votumStoppedAt), ". No message approved through it can be sent until you run ", h("code", {}, "votum resume"), " on its computer.")), missing, rows, more,
     events.length > 0 && [h("h2", {}, "Settings, apps and stops"), h("ul", { className: "events" }, events.map((event) => h("li", {}, h("span", { className: "what" }, `${EVENTS[event.type]}${event.app ? `: ${event.app}` : ""}`), h("span", { className: "meta" }, `${event.by} · `, time(event.at)))))]);
 }
 

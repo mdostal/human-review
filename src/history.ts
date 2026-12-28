@@ -19,6 +19,7 @@ export async function historyPage(entries: Entry[], votum: Votum | undefined, pe
   const words = wanted.search.trim().toLowerCase();
   const rows: Row[] = [];
   let problem = place.without;
+  let votumStoppedAt: number | undefined;
 
   const own = [...entries].reverse();
   let ownNext = place.own ? own.findIndex((entry) => entry.request.requestId === place.own) + 1 : 0;
@@ -36,6 +37,7 @@ export async function historyPage(entries: Entry[], votum: Votum | undefined, pe
         try {
           loaded = next ?? undefined;
           const answer = await votum!.history(loaded);
+          votumStoppedAt = answer.stoppedAt;
           [items, itemNext, next, more] = [answer.items, 0, answer.next, answer.next !== null && answer.next !== loaded];
         } catch (error: any) {
           [problem, more] = [error.message, false];
@@ -59,7 +61,7 @@ export async function historyPage(entries: Entry[], votum: Votum | undefined, pe
     const state = "own" in row ? row.own.state : row.votum.state;
     const found = (!wanted.state || state === wanted.state) && (!words || textOf(row, appName).includes(words));
     // One more than a page shows whether there is another.
-    if (found && rows.length === PAGE) return { rows, problem, next: writePlace({ ...place, without: problem }) };
+    if (found && rows.length === PAGE) return { rows, problem, votumStoppedAt, next: writePlace({ ...place, without: problem }) };
     if (found) rows.push(row);
     if ("own" in row) {
       place.own = row.own.request.requestId;
@@ -70,7 +72,7 @@ export async function historyPage(entries: Entry[], votum: Votum | undefined, pe
       itemNext += 1;
     }
   }
-  return { rows, problem, next: null };
+  return { rows, problem, votumStoppedAt, next: null };
 }
 
 export async function findPast(votum: Votum, requestHash: string): Promise<VotumPast | undefined> {

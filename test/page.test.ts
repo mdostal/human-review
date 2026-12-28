@@ -228,4 +228,7 @@ test("Stop all says plainly that Votum was not stopped", { skip }, async (t) => 
   await browser.sees("Votum is stopped too.");
   await browser.click("Resume with passkey");
   await browser.sees("Votum stays stopped");
+  await browser.click("Waiting");
+  await browser.click("History");
+  await browser.sees("Votum has been stopped since");
 });

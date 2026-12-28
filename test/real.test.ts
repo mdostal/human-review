@@ -1,12 +1,16 @@
 // The page in a real browser, with the real Portunus and the real Votum.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { type AddressInfo, createServer } from "node:net";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { hashOf } from "../src/canonical.ts";
+import { payloads } from "../src/engine.ts";
 import { commandVerifier } from "../src/verifier.ts";
 import { Votum } from "../src/votum.ts";
 import { openBrowser, skipWithoutBrowser } from "./browser.ts";
+import { fakeVotum } from "./fake-votum.ts";
 import { OWNER, message, tempDir } from "./helpers.ts";
 import { service } from "./service.ts";
 
@@ -48,26 +52,56 @@ test("Portunus: enrol, sign in and approve", { skip: withPortunus }, async (t) =
   assert.equal(core.get(body.requestId).state, "approved");
 });
 
-test("R21, Votum: its request shows in the queue, and the signed vote is recorded there", { skip: withVotum }, async (t) => {
-  const store = join(tempDir(t), "votum/ledger.jsonl");
-  mkdirSync(join(store, ".."), { mode: 0o700 });
+/** A Votum of its own, running, with its command line and a caller for an app. `live` lets approved messages be sent. */
+async function startVotum(t: TestContext, { live = false } = {}) {
+  const dir = join(tempDir(t), "votum");
+  mkdirSync(dir, { mode: 0o700 });
+  const store = join(dir, "ledger.jsonl");
   const cli = join(VOTUM_SRC!, "src/cli/votum.ts");
-  const env = { ...process.env, VOTUM_STORE: store };
-  const votum = (...args: string[]) => {
+  const env: Record<string, string | undefined> = { ...process.env, VOTUM_STORE: store };
+  if (live) {
+    env.VOTUM_POLICIES = join(dir, "policies");
+    mkdirSync(env.VOTUM_POLICIES, { mode: 0o700 });
+    const shipped = JSON.parse(readFileSync(join(VOTUM_SRC!, "policies/message-send.json"), "utf8"));
+    const policy = { ...shipped, mode: "live", seats: [{ ...shipped.seats[0], voter: OWNER }], overruleBy: [OWNER] };
+    writeFileSync(join(env.VOTUM_POLICIES, "message-send.json"), JSON.stringify(policy));
+  }
+  const run = (...args: string[]) => {
     const { status, stdout, stderr } = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env });
     assert.equal(status, 0, stderr);
     return stdout.trim();
   };
-  votum("open", "--action", "portunus.access", "--subject-id", "cafe-mail", "--revision", "1", "--id", "b1");
-  votum("human", "request", "b1", "--seat", "owner", "--person", OWNER, "--why", "The menu mail needs the mailbox login", "--what", "Read the mailbox password once");
-  const tokenFile = join(store, "../relay.token");
-  writeFileSync(tokenFile, votum("token", "issue", "--scope", "relay"), { mode: 0o600 });
-  const server = spawn(process.execPath, [cli, "serve", "--port", String(20000 + (process.pid % 20000))], { env, stdio: ["ignore", "pipe", "inherit"] });
-  t.after(() => server.kill());
-  await new Promise((resolve) => server.stdout.once("data", resolve));
+  const start = async () => {
+    const tokenFile = join(dir, "relay.token");
+    writeFileSync(tokenFile, run("token", "issue", "--scope", "relay"), { mode: 0o600 });
+    const port = await freePort();
+    const server = spawn(process.execPath, [cli, "serve", "--port", String(port)], { env, stdio: ["ignore", "pipe", "inherit"] });
+    t.after(() => server.kill());
+    await new Promise((resolve) => server.stdout.once("data", resolve));
+    const token = run("token", "issue", "--scope", "opener");
+    const app = async (method: string, path: string, body?: object) => {
+      const answer = await fetch(`http://127.0.0.1:${port}${path}`, {
+        method, body: body && JSON.stringify(body), headers: { Authorization: `Bearer ${token}`, ...(body && { "Content-Type": "application/json" }) },
+      });
+      return { status: answer.status, body: await answer.json() as any };
+    };
+    return { app, relay: new Votum({ socket: `${store}.service/votum.sock`, tokenFile }) };
+  };
+  const trust = (portunusEnv: object) => writeFileSync(join(dir, "verifiers.json"),
+    JSON.stringify({ "portunus-passkey": { command: [python, "-m", "portunus", "passkey", "verify", "--json"], env: portunusEnv, timeoutSeconds: 30 } }), { mode: 0o600 });
+  return { run, start, trust };
+}
 
-  const { browser, env: portunusEnv, core } = await setUp(t, new Votum({ socket: `${store}.service/votum.sock`, tokenFile }));
-  writeFileSync(join(store, "../verifiers.json"), JSON.stringify({ "portunus-passkey": { command: [python, "-m", "portunus", "passkey", "verify", "--json"], env: portunusEnv, timeoutSeconds: 30 } }), { mode: 0o600 });
+const freePort = () => new Promise<number>((resolve) => {
+  const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address() as AddressInfo; probe.close(() => resolve(port)); });
+});
+
+test("R21, Votum: its request shows in the queue, and the signed vote is recorded there", { skip: withVotum }, async (t) => {
+  const { run, start, trust } = await startVotum(t);
+  run("open", "--action", "portunus.access", "--subject-id", "cafe-mail", "--revision", "1", "--id", "b1");
+  run("human", "request", "b1", "--seat", "owner", "--person", OWNER, "--why", "The menu mail needs the mailbox login", "--what", "Read the mailbox password once");
+  const { browser, env, core } = await setUp(t, (await start()).relay);
+  trust(env);
   await browser.sees("Read the mailbox password once");
   core.stop(OWNER);
   await browser.approve();
@@ -75,11 +109,102 @@ test("R21, Votum: its request shows in the queue, and the signed vote is recorde
   core.resume(OWNER, "test");
   await browser.approve();
   await browser.sees("Votum has your answer.");
-  const [vote] = JSON.parse(votum("result", "b1", "--json")).votes;
+  const [vote] = JSON.parse(run("result", "b1", "--json")).votes;
   assert.deepEqual([vote.voter, vote.identity.proof], [OWNER, "person"]);
   await browser.sees("Nothing is waiting");
+});
+
+const withMessages = withVotum || (existsSync(join(VOTUM_SRC!, "policies/message-send.json")) ? false : "this Votum has no messages yet");
+
+test("Votum: a message from the app's question to its result, the history, and Stop all", { skip: withMessages }, async (t) => {
+  const { run, start, trust } = await startVotum(t, { live: true });
+  const { app, relay } = await start();
+  const { browser, env, app: ownApp, reload } = await setUp(t, relay);
+  trust(env);
+  await browser.sees("Nothing is waiting");
+
+  /** What a sending app does: open, then ask the person. */
+  const ask = async (ballotId: string, to: string, over: object = {}) => {
+    const thread = { id: `t-${ballotId}`, state: "s1", unanswered: true, messages: [{ from: OWNER, at: "2026-01-05", text: "Did you see my note?", mine: true }] };
+    const opened = await app("POST", "/v1/ballots", {
+      ballotId, subject: { action: "message.send", id: `email:${to}` }, contactType: "existing-client", about: { why: "They asked for the menu on Tuesday." }, thread,
+      message: { channel: "email", account: OWNER, to: [to], cc: ["sam@example.com"], subject: "The menu", body: `Hello,\n\nthe menu for ${ballotId} is attached.`, attachments: [{ name: "menu.pdf", sha256: "d".repeat(64), size: 20480 }] },
+      ...over,
+    });
+    assert.equal(opened.status, 201, JSON.stringify(opened.body));
+    const asked = await app("POST", `/v1/ballots/${ballotId}/human-requests`, { seat: "owner", person: OWNER });
+    assert.equal(asked.status, 201, JSON.stringify(asked.body));
+    const { subjectHash } = asked.body.request;
+    return { use: (threadState = "s1") => app("POST", `/v1/ballots/${ballotId}/use`, { subjectHash, threadState }), ballotId };
+  };
+  const approve = async () => {
+    await browser.until(`!!document.querySelector("[name=unanswered]")`);
+    await browser.run(`document.querySelector("[name=unanswered]").click()`);
+    await browser.approve();
+    await browser.sees("Votum has your answer.");
+  };
+
+  const first = await ask("mail-1", "priya@example.com");
+  assert.equal((await first.use()).body.error.code, "not-approved");
+  await reload();
+  for (const text of ["Email to priya@example.com", "sam@example.com", "the menu for mail-1 is attached", "menu.pdf (20 KB)", "has no answer yet", "Did you see my note?"]) await browser.sees(text);
+  await browser.approve();
+  await browser.sees("Accept the warning first");
+  await approve();
+  const used = await first.use();
+  assert.deepEqual([used.status, used.body.message.body], [200, "Hello,\n\nthe menu for mail-1 is attached."]);
+  assert.equal((await first.use()).body.error.code, "already-used");
+  assert.equal((await app("POST", "/v1/ballots/mail-1/result", { outcome: "sent", reference: "mail-77" })).status, 200);
+
+  await ask("mail-2", "ben@example.com", { thread: undefined, newConversation: true });
+  await reload();
+  await browser.sees("The app says there is none yet");
+  await browser.type(".actions textarea", "Ben is a friend, not a customer");
+  await browser.click("Refuse");
+  await browser.sees("Votum has your answer.");
+
+  const moved = await ask("mail-3", "lena@example.com");
+  await reload();
+  await approve();
+  assert.equal((await moved.use("s2")).body.error.code, "thread-changed");
+
+  await ownApp("POST", "/v1/requests", message({ content: { to: ["kim@example.com"] } }));
   await browser.click("History");
-  await browser.until(`/Items from Votum are missing|portunus.access/.test(document.querySelector("main").innerText)`, "Votum's items, or a notice with a version that has no history");
+  await browser.sees("Email to kim@example.com");
+  assert.deepEqual(await browser.run(`[...document.querySelectorAll(".history li")].map((row) => [row.querySelector(".what").innerText, row.querySelector(".pill").innerText.replace(/^\\W+/, ""), !!row.querySelector(".tag")])`), [
+    ["Email to kim@example.com", "Waiting", false], ["Email to lena@example.com", "Cancelled", true], ["Email to ben@example.com", "Refused", true], ["Email to priya@example.com", "Sent", true],
+  ]);
+  const open = async (to: string) => { await browser.run(`[...document.querySelectorAll(".history a")].find((a) => a.innerText.includes("${to}")).click()`); };
+  await open("lena@example.com");
+  await browser.sees("Refused, because the conversation had changed.");
+  await browser.sees("The approval no longer counts");
+  await browser.click("Back to history");
+  await browser.sees("Email to kim@example.com");
+  await open("priya@example.com");
+  for (const text of [`Approved by ${OWNER}`, "accepted: unanswered", "Used by the app", "Result: sent", "mail-77", "it was used already", "message-send version 1, live"]) await browser.sees(text);
+
+  const last = await ask("mail-4", "mia@example.com");
+  await reload();
+  await browser.click("Next");
+  await browser.sees("the menu for mail-4 is attached");
+  await approve();
   await browser.click("Stop all");
-  await browser.until(`/Votum is stopped too|Votum is NOT stopped/.test(document.body.innerText)`);
+  await browser.sees("Votum is stopped too.");
+  assert.equal((await last.use()).body.error.code, "stopped");
+  await browser.click("Resume with passkey");
+  await browser.sees("Votum stays stopped");
+  assert.equal((await last.use()).body.error.code, "stopped", "Human Review can't resume Votum");
+  await browser.click("History");
+  await browser.sees("Votum has been stopped since");
+  run("resume");
+  assert.equal((await last.use()).status, 200);
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Votum's test vectors: every request can be shown, and the payloads give the same hash", { skip: withMessages }, async (t) => {
+  const { requests, payloads: signed } = JSON.parse(readFileSync(join(VOTUM_SRC!, "docs/contracts/message-send.vectors.json"), "utf8"));
+  const fake = await fakeVotum(t);
+  for (const { request, requestHash } of requests) assert.equal(fake.add(request).requestHash, requestHash);
+  assert.deepEqual((await fake.votum.list()).map(({ requestHash, problem }) => [requestHash, problem]), requests.map(({ requestHash }: any) => [requestHash, undefined]));
+  for (const { payload, payloadHash } of signed) assert.equal(hashOf(payloads.answer(payload)), payloadHash);
 });
