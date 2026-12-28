@@ -95,7 +95,12 @@ Votum adds rules and votes for larger setups. It isn't public yet. If you run it
 "votum": { "socket": "/run/user/1000/votum/votum.sock", "tokenFile": "/home/you/.votum/human-review.token" }
 ```
 
-Its requests then show in the same list and your signed answer goes back to Votum. **Stop all** doesn't reach an approval that Votum has already recorded.
+The token needs the scope `relay`.
+
+- **Requests** show in the same list, and your signed answer goes back to Votum. A message is shown whole, like Human Review's own. You can't edit it here: refuse it and say what to change. A request in a format that this version doesn't know is shown without buttons.
+- **History** shows Votum's requests together with the own ones, marked "Votum". The owner sees all of them, other people only what they were asked. If Votum is down or too old for this, a notice says that its items are missing.
+- **Stop all** stops Votum too, also when an app calls it. If that fails, the page says so in red and you can try again. Resuming Human Review doesn't resume Votum: only Votum's own command line can.
+- **Notifications** come once for each request, also for one that arrived while Human Review was off. The first start with this version can repeat one for a request that already waits.
 
 ## Files
 
@@ -105,6 +110,7 @@ Everything is in `~/.human-review`, or in the folder that `HUMAN_REVIEW_HOME` na
 |---|---|
 | `config.json` | The owner, the address, the port and how passkeys are checked |
 | `log.jsonl` | Every request, answer, use and setting, **with the full text of the messages**. Back it up, and don't share it |
+| `votum-seen.json` | Which of Votum's requests you were notified about, as hashes |
 | `push.json` | The devices that get notifications, and the key for that |
 
 `human-review check-log` tells you whether the log was changed. The service doesn't start with a log that was.

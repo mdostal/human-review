@@ -78,4 +78,8 @@ test("R21, Votum: its request shows in the queue, and the signed vote is recorde
   const [vote] = JSON.parse(votum("result", "b1", "--json")).votes;
   assert.deepEqual([vote.voter, vote.identity.proof], [OWNER, "person"]);
   await browser.sees("Nothing is waiting");
+  await browser.click("History");
+  await browser.until(`/Items from Votum are missing|portunus.access/.test(document.querySelector("main").innerText)`, "Votum's items, or a notice with a version that has no history");
+  await browser.click("Stop all");
+  await browser.until(`/Votum is stopped too|Votum is NOT stopped/.test(document.body.innerText)`);
 });

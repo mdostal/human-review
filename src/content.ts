@@ -140,7 +140,7 @@ export function warningsFor(ask: Ask): Warning[] {
   return warnings;
 }
 
-function everyText(value: unknown): string[] {
+export function everyText(value: unknown): string[] {
   if (typeof value === "string") return [value];
   return value && typeof value === "object" ? Object.values(value).flatMap(everyText) : [];
 }

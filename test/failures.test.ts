@@ -78,8 +78,8 @@ test("5: every request, decision and send is in one list", async (t) => {
   approve(requestId);
   await app.sendWhenApproved(requestId, "priya@example.com");
   await app.ask(draft({ to: "ben@example.com" }));
-  const { requests } = (await (await signIn()).call("GET", "/api/history")).body;
-  assert.deepEqual(requests.map((entry: any) => [entry.request.content.to[0], entry.state, entry.answers[0]?.person, entry.result?.outcome]),
+  const { rows } = (await (await signIn()).call("GET", "/api/history")).body;
+  assert.deepEqual(rows.map((row: any) => [row.content.to[0], row.state, row.people[0], row.result?.outcome]),
     [["ben@example.com", "pending", undefined, undefined], ["priya@example.com", "used", OWNER, "sent"]]);
   assert.equal(mailbox.sent.length, 1);
 });

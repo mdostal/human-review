@@ -5,10 +5,11 @@ import { join } from "node:path";
 import { hashOf, sha256 } from "./canonical.ts";
 import { type App, type Engine, type Entry, approvalsOf, approversOf, mustAccept, neededFor, payloads } from "./engine.ts";
 import { Refusal, invalid } from "./errors.ts";
+import { type Wanted, findPast, historyPage } from "./history.ts";
 import type { Push } from "./push.ts";
-import { line, object, oneOf, optional, text } from "./validate.ts";
+import { line, list, object, oneOf, optional, text } from "./validate.ts";
 import type { Verifier } from "./verifier.ts";
-import type { Votum } from "./votum.ts";
+import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "./votum.ts";
 
 export type Parts = { core: Engine; verifier: Verifier; push: Push; votum?: Votum; origin: string; now?: () => number };
 
@@ -126,17 +127,34 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
   });
 
   const signIn = object({ person: line(200) });
-  const votumAnswer = object({ choice: oneOf("approve", "reject", "abstain", "overrule"), reason: optional(text(2000)) });
+  const votumAnswer = object({ choice: oneOf("approve", "reject", "abstain", "overrule"), reason: optional(text(2000)), acknowledged: optional(list(line(60), 20)) });
+  const viewVotum = (item: VotumRequest) => ({ ...item, mustAccept: item.problem ? [] : votumMustAccept(item.request) });
+  /** What came of stopping Votum as well. Unknown after a restart. */
+  let votumStop: { stopped: boolean; problem?: string } | undefined;
+  /** Votum is asked even if Human Review's own log fails. */
+  const stopAll = async (by: string) => {
+    votumStop = undefined;
+    try {
+      core.stop(by);
+    } finally {
+      if (votum) votumStop = await votum.stop().then(() => ({ stopped: true }), (error) => ({ stopped: false, problem: error.message }));
+    }
+    return { stopped: core.stopped, votum: votumStop };
+  };
+  const stops = () => ({ stopped: core.stopped, votumStop: votum && core.stopped ? votumStop ?? { stopped: false } : undefined });
   const checkVotum = async (requestHash: string, person: string, input: unknown) => {
     if (!votum) throw new Refusal("not-found", "Votum isn't connected.", 404);
     const answer = votumAnswer(input, "answer");
-    const { request } = await votum.find(requestHash);
+    const { request, problem } = await votum.find(requestHash);
+    if (problem) throw new Refusal("unknown-format", problem);
     if (request.person !== person) throw new Refusal("not-yours", "Votum asks someone else.", 403);
     if (core.stopped && answer.choice !== "reject" && answer.choice !== "abstain") {
       throw new Refusal("stopped", "Everything is stopped. Resume first.");
     }
     if (answer.choice !== "approve" && !answer.reason) throw new Refusal("missing-reason", "Say why.", 422);
-    return { requestHash, choice: answer.choice, reason: answer.reason, person };
+    const missing = ["approve", "overrule"].includes(answer.choice) ? votumMustAccept(request).filter((warning) => !answer.acknowledged?.includes(warning)) : [];
+    if (missing.length) throw new Refusal("warning-not-accepted", `Accept the warning first: ${missing.join(", ")}.`, 422);
+    return payloads.answer({ ...answer, requestHash, person });
   };
   const split = ({ proof, ...rest }: any = {}) => ({ proof, rest });
 
@@ -168,12 +186,15 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
     } },
     { method: "POST", path: "/v1/requests/:/use", who: "app", run: ({ app, id, body }) => core.use(app, id, body) },
     { method: "POST", path: "/v1/requests/:/result", who: "app", run: ({ app, id, body }) => forApp(core.result(app, id, body)) },
-    { method: "POST", path: "/v1/stop", who: "app", run: ({ app }) => { core.stop(`app ${app.name}`); return { stopped: true }; } },
+    { method: "POST", path: "/v1/stop", who: "app", run: async ({ app }) => {
+      const { votum } = await stopAll(`app ${app.name}`);
+      return { stopped: true, votum };
+    } },
 
     { method: "GET", path: "/api/me", who: "anyone", run: ({ request }) => {
       const person = personOf(request);
       return person
-        ? { person, owner: person === core.settings.owner, stopped: core.stopped, pushKey: push.publicKey, push: push.has(person), apps: core.apps.size, votum: !!votum }
+        ? { person, owner: person === core.settings.owner, ...stops(), pushKey: push.publicKey, push: push.has(person), apps: core.apps.size, votum: !!votum }
         : { person: null };
     } },
     { method: "POST", path: "/api/enrol/begin", who: "anyone", run: ({ body }) => {
@@ -214,10 +235,10 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
       // The soonest deadline first, then the oldest.
       waiting.sort((a, b) => (a.automaticAt ?? Infinity) - (b.automaticAt ?? Infinity) || a.request.createdAt - b.request.createdAt);
       const fromVotum = votum ? await votum.list().then(
-        (requests) => ({ requests: requests.filter(({ request }) => request.person === person) }),
+        (requests) => ({ requests: requests.filter(({ request }) => request.person === person).map(viewVotum) }),
         (error) => ({ requests: [], problem: error.message }),
       ) : { requests: [] };
-      return { stopped: core.stopped, waiting, votum: fromVotum };
+      return { ...stops(), waiting, votum: fromVotum };
     } },
     { method: "GET", path: "/api/requests/:", who: "person", run: ({ id, person }) => view(core.get(id), person) },
     { method: "POST", path: "/api/requests/:/challenge", who: "person", run: ({ id, person, body }) => challengeFor(core.checkAnswer(id, person, body), person) },
@@ -230,6 +251,11 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
       if (!view(core.get(id), person).canReject) throw new Refusal("not-yours", "Someone else has to answer this.", 403);
       return view(core.edit(id, person, body), person);
     } },
+    { method: "GET", path: "/api/votum/:", who: "person", run: async ({ id, person }) => {
+      const item = votum && await findPast(votum, id);
+      if (!item || (person !== core.settings.owner && item.request.person !== person)) throw new Refusal("not-found", "Votum has no such request.", 404);
+      return viewVotum(item);
+    } },
     { method: "POST", path: "/api/votum/:/challenge", who: "person", run: async ({ id, person, body }) => challengeFor(await checkVotum(id, person, body), person) },
     { method: "POST", path: "/api/votum/:/answer", who: "person", run: async ({ id, person, body }) => {
       const { proof, rest } = split(body);
@@ -239,8 +265,16 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
       return { recorded };
     } },
 
-    { method: "GET", path: "/api/history", who: "person", run: () => ({ requests: all().reverse().slice(0, 500).map((entry) => view(entry)), events: otherEvents(core) }) },
-    { method: "POST", path: "/api/stop", who: "person", run: ({ person }) => { core.stop(person); return { stopped: core.stopped }; } },
+    { method: "GET", path: "/api/history", who: "person", run: async ({ person, query }) => {
+      const wanted: Wanted = { search: (query.get("search") ?? "").slice(0, 200), state: query.get("state") ?? "", before: query.get("before") };
+      const appName = (id: string) => core.apps.get(id)?.name ?? "removed app";
+      const { rows, problem, next } = await historyPage(all(), votum, person, core.settings.owner, wanted, appName);
+      return {
+        rows: rows.map((row) => "own" in row ? ownRow(row.own, appName(row.own.request.app)) : votumRow(row.votum)),
+        problem, next, events: wanted.before ? [] : otherEvents(core),
+      };
+    } },
+    { method: "POST", path: "/api/stop", who: "person", run: async ({ person }) => { await stopAll(person); return stops(); } },
     { method: "POST", path: "/api/resume/challenge", who: "person", run: ({ person }) => challengeFor(resumePayload(core, person), person) },
     { method: "POST", path: "/api/resume", who: "person", run: async ({ person, body }) => {
       const payload = resumePayload(core, person);
@@ -368,6 +402,18 @@ const settingsPayload = (core: Engine, person: string, body: any) => {
   if (body.replaces !== hashOf(core.settings)) throw new Refusal("changed-meanwhile", "The settings changed meanwhile. Load the page again.");
   return payloads.settings(person, settings, body.replaces);
 };
+
+/** A line in the history. The text itself comes with the request's own page. */
+const headOf = ({ type, channel, to, title }: any) => ({ type, channel, to, title });
+const ownRow = ({ request, state, result, automatic, answers }: Entry, app: string) => ({
+  href: `/r/${request.requestId}`, app, kind: request.kind, at: request.createdAt, content: headOf(request.content),
+  state, result, automatic, people: answers.map(({ person }) => person),
+});
+const votumRow = ({ requestHash, request, state, result, decision, problem }: VotumPast) => ({
+  href: `/votum/${requestHash}`, app: "Votum", votum: true, kind: request.subject?.action ?? "unknown", at: Date.parse(request.createdAt),
+  content: request.message && !problem ? headOf({ type: "message", ...request.message }) : headOf({ title: request.title || request.what || problem }),
+  state, result, people: decision ? [decision.person] : [],
+});
 
 /** What happened besides requests. Tokens and proofs stay out. */
 const otherEvents = (core: Engine) =>

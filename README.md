@@ -62,7 +62,7 @@ You also get warnings for a message that is still unanswered, for a price or off
 | **Passkey check** | [Portunus](https://github.com/mdostal/portunus) by default. You can [use another one](guide/adapter.md) |
 | **Your sending app** | Files the request and sends only what was approved. See [the API](guide/api.md) and [the example](examples/sending-app.ts) |
 | **[Agent guard](guide/guard.md)** (`guard`) | Stops Claude Code and Codex from clicking and typing on mail and social sites |
-| **Votum** (optional, not public yet) | Rules and votes for larger setups. Its requests show in the same list |
+| **Votum** (optional, not public yet) | Rules and votes for larger setups. Its requests show in the same list and the same history, and **Stop all** stops it too |
 
 ## What isn't there yet
 

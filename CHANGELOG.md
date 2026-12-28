@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Votum's messages** are shown whole, with the conversation, the warnings and the same steps as Human Review's own.
+- **History** holds Votum's requests too, page by page, with search over all of it and a full page for each.
+- **Stop all** stops Votum too, and says so when that failed.
+- **Notifications** also for Votum's requests that arrived while Human Review was off.
+- Fixed: the word "null" at the top of the page while everything is stopped.
+
 ## 0.1.0 (2026-12-24)
 
 The first release.

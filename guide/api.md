@@ -70,7 +70,7 @@ The service answers on `http://127.0.0.1:7806`. Send `Authorization: Bearer <tok
 | `GET /v1/requests/<id>?wait=25` | The state now, or as soon as it changes, for up to 60 seconds |
 | `POST /v1/requests/<id>/use` | `{ "requestHash", "threadState" }`. Gives the content to send. Works once |
 | `POST /v1/requests/<id>/result` | `{ "outcome": "sent" }`, or `failed` or `unknown` |
-| `POST /v1/stop` | Stops everything. Only the owner can resume |
+| `POST /v1/stop` | Stops everything, and Votum if it is connected. Only the owner can resume. `votum.stopped` is `false` if Votum could not be stopped |
 | `GET /health` | 200 if the service can still write its log |
 
 | State | What to do |
