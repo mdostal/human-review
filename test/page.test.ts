@@ -43,9 +43,15 @@ test("R5: a long message has to be on the screen to its end before Approve works
   const asked = await ask({ ...long, content: { ...long.content, body: `Hi Priya,\n${"One more line of the menu.\n".repeat(80)}And we give you half off.` } });
   await load();
   await browser.sees("Read on");
-  await browser.run(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }))`);
-  await browser.until(`document.querySelector(".actions .primary").innerText === "Approve"`);
-  assert.equal(state(asked), "pending", "the first press only scrolled");
+  const label = () => browser.run(`document.querySelector(".actions .primary").innerText`);
+  let presses = 0;
+  for (; await label() === "Read on" && presses < 30; presses += 1) {
+    await browser.run(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }))`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(await label(), "Approve");
+  assert.ok(presses > 1, "one screen at a time");
+  assert.equal(state(asked), "pending", "these presses only scrolled");
   await browser.click("Approve");
   await browser.sees("Approved.");
   assert.equal(state(asked), "approved");
@@ -154,13 +160,19 @@ test("Votum's message on a phone: whole, the unanswered one first, read to the e
   const { browser, load } = await signedIn(t, { mobile: true, votum: fake.votum });
   const item = fake.add(votumMessage({
     warnings: ["unanswered"], thread: conversation,
+    body: "You are asked to decide for the seat owner.\n\nEarlier rounds of this, so check that you don't send it twice:\n- Round 1 was already sent.\n\nChecks that fail now, whatever others reported:\n- dlp: fail. <b>Names a client</b>",
     message: { cc: ["sam@example.com"], body: `Hi Priya,\n${"One more line of the menu.\n".repeat(80)}The end.`, attachments: [{ name: "menu.pdf", sha256: "d".repeat(64), size: 20480 }] },
   }));
   await load();
   for (const text of ["Email to priya@example.com", "sam@example.com", OWNER, "The menu", "The end.", "menu.pdf (20 KB)", "has no answer yet", "What Votum records"]) await browser.sees(text);
-  assert.ok(await browser.run(`document.body.innerText.indexOf("Did you see my note?") < document.body.innerText.indexOf("One more line")`));
+  await browser.sees("Round 1 was already sent.\n\nChecks that fail now, whatever others reported:\n- dlp: fail. <b>Names a client</b>");
+  const order = await browser.run(`["Round 1 was already sent", "Did you see my note?", "One more line"].map((text) => document.body.innerText.indexOf(text))`);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "Votum's words come first, then the conversation, then the message");
+  assert.equal(await browser.run(`!!document.querySelector("main .says").closest("details")`), false, "they are not folded away");
   assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
   await browser.until(`document.querySelector(".actions .primary").innerText === "Read on"`);
+  const step = await browser.run(`(() => { const bar = document.querySelector(".actions"), top = bar.getBoundingClientRect().top; bar.querySelector(".primary").click(); return [scrollY, top]; })()`);
+  assert.ok(step[0] > 0 && step[0] < step[1], `"Read on" skips nothing: it moved ${step[0]} of ${step[1]}`);
   await browser.approve();
   await browser.sees("Accept the warning first");
   assert.equal(item.state, "pending");

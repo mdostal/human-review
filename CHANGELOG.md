@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **Votum's messages** are shown whole, with the conversation, the warnings and the same steps as Human Review's own.
+- **What Votum says**, such as that an earlier round may have been sent already, stands above the message.
+- **Read on** moves one screen at a time, so nothing on the way to the end is skipped.
 - **History** holds Votum's requests too, page by page, with search over all of it and a full page for each.
 - **Stop all** stops Votum too, and says so when that failed.
 - **Notifications** also for Votum's requests that arrived while Human Review was off.

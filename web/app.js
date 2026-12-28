@@ -306,7 +306,10 @@ function approveButton(content, bar, approve, label = "Approve") {
   };
   const button = h("button", { className: "primary", type: "button", onclick: press((event) => {
     look();
-    return seen ? approve(event) : window.scrollBy(0, content.getBoundingClientRect().bottom - bar.getBoundingClientRect().top + 8);
+    if (seen) return approve(event);
+    // At most one screen at a time, so that nothing above the end is skipped.
+    const screen = bar.getBoundingClientRect().top;
+    window.scrollBy(0, Math.min(content.getBoundingClientRect().bottom - screen + 8, Math.max(screen - 40, 80)));
   }) }, "Read on");
   new ResizeObserver(look).observe(button);
   const onScroll = () => (seen || (mounted && !button.isConnected) ? document.removeEventListener("scroll", onScroll) : look());
@@ -425,6 +428,8 @@ function votumArticle(item, about, ...more) {
   const article = h("article", { className: "request" }, head,
     r.rules?.mode === "shadow" && h("p", { className: "banner wait" }, "This is a trial run in Votum. Nothing acts on the result."),
     warnings.length > 0 && h("ul", { className: "warnings", "aria-label": "Warnings" }, warnings.map((warning) => h("li", {}, VOTUM_WARNINGS[warning] ?? plain(warning)))),
+    // Before the message, because it can say that this may have been sent already.
+    r.message && r.body && h("section", { className: "says" }, h("h2", {}, "What Votum says"), h("p", { className: "lines" }, plain(r.body))),
     unanswered && thread,
     content,
     h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why ?? "Not explained")), h("dl", {},
@@ -435,7 +440,7 @@ function votumArticle(item, about, ...more) {
     h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links)),
     r.findings?.length > 0 && h("section", {}, h("h2", {}, "Findings"), h("ul", {}, r.findings.map((f) => h("li", {}, h("strong", {}, plain(f.title)), ` · ${f.seat}, score ${f.score}`, f.location && [" · ", h("code", {}, plain(f.location))], f.detail && h("p", {}, plain(f.detail)))))),
     !unanswered && thread,
-    r.message && h("section", {}, h("h2", {}, "What Votum records"), h("dl", {}, record), r.body && h("p", { className: "lines" }, plain(r.body))),
+    r.message && h("section", {}, h("h2", {}, "What Votum records"), h("dl", {}, record)),
     more);
   return { article, content };
 }

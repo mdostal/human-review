@@ -78,6 +78,7 @@ main { padding: var(--hr-space-4); max-width: 1200px; margin: 0 auto; }
 .card.edit { border-color: var(--hr-primary); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--hr-text-lg); border-top: 1px solid var(--hr-border); padding-top: var(--hr-space-4); max-width: 70ch; }
 .lines { white-space: pre-wrap; }
+.says { border: 1px solid var(--hr-border); border-left: 4px solid var(--hr-pending); border-radius: var(--hr-radius-md); background: var(--hr-card); padding: var(--hr-space-3) var(--hr-space-4); }
 dl { display: grid; gap: var(--hr-space-2); }
 .field { display: grid; grid-template-columns: minmax(72px, 128px) 1fr; gap: var(--hr-space-3); }
 dt { color: var(--hr-muted); font-size: var(--hr-text-sm); line-height: 1.7; }

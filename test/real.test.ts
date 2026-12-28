@@ -201,6 +201,11 @@ test("Votum: a message from the app's question to its result, the history, and S
   await browser.sees("Votum has been stopped since");
   run("resume");
   assert.equal((await last.use()).status, 200);
+  await ask("mail-5", "mia@example.com");
+  await reload();
+  await browser.click("Next");
+  await browser.sees("the menu for mail-5 is attached");
+  await browser.sees("may have been sent already. The app never said what came of it.");
   assert.deepEqual(browser.errors, []);
 });
 
