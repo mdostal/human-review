@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { HIDDEN, warningsFor } from "../src/content.ts";
@@ -48,9 +48,14 @@ test("Votum: a check that failed since stops an approval with a clear message, b
 test("Votum: what can't be shown in full is listed, but can't be answered", async (t) => {
   const fake = await fakeVotum(t);
   const { signIn } = await service(t, { votum: fake.votum });
-  const good = fake.add(votumRequest());
+  const good = fake.add(votumRequest({ findings: [{ seat: "owner", voter: "a", title: "Odd", score: 10, detail: "Two\nlines", location: "a.ts:1" }], seat: null, asks: "overrule" }));
   const bad = [
     votumRequest({ format: "votum.human-request/9" }), votumMessage({ note: "nobody would see this" }), votumMessage({ message: { bcc: ["sam@example.com"] } }),
+    ...[votumMessage, votumRequest].flatMap((make) => [
+      make({ extra: 1 }), make({ askedBy: { name: "menu-agent", verified: false, note: "x" } }), make({ links: [{ label: "Mail", url: "https://mail.example.com", note: "x" }] }),
+      make({ findings: [{ seat: "owner", voter: "a", title: "Odd", score: 10, note: "x" }] }), make({ subject: { action: "a", id: "b", revision: "1", note: "x" } }),
+      make({ rules: { policy: { id: "p", version: 1, hash: "a".repeat(64), note: "x" }, mode: "live", round: 1 } }), make({ rules: { policy: { id: "p", version: 1, hash: "a".repeat(64) }, mode: "live", round: 1, note: "x" } }),
+    ]),
     votumMessage({ thread: undefined }), votumMessage({ message: { to: [] } }), votumMessage({ warnings: undefined }),
   ].map((request) => fake.add(request));
   bad.push(fake.add(votumMessage(), { requestHash: "b".repeat(64) }));
@@ -61,6 +66,25 @@ test("Votum: what can't be shown in full is listed, but can't be answered", asyn
   for (const { requestHash } of bad) {
     for (const choice of ["approve", "reject"]) assert.deepEqual(code(await olive.call("POST", `/api/votum/${requestHash}/challenge`, { choice, reason: "x" })), [409, "unknown-format"]);
   }
+});
+
+test("Votum: an answer that it doesn't confirm may count, and one that never reached it doesn't", async (t) => {
+  const fake = await fakeVotum(t);
+  const { signIn } = await service(t, { votum: fake.votum });
+  const olive = await signIn();
+  const answer = async (before: () => void) => {
+    const path = `/api/votum/${fake.add(votumMessage()).requestHash}`;
+    const { proof } = await olive.proofFor(`${path}/challenge`, { choice: "approve" });
+    const decide = fake.votum.decide;
+    fake.votum.decide = async (decision) => { fake.votum.decide = decide; before(); return decide.call(fake.votum, decision); };
+    const { status, body } = await olive.call("POST", `${path}/answer`, { choice: "approve", proof });
+    Object.assign(fake, { loses: false, down: false });
+    return [status, body.error.code];
+  };
+  assert.deepEqual(await answer(() => { fake.loses = true; }), [502, "outcome-unknown"]);
+  assert.equal(fake.items[0].state, "approved");
+  assert.deepEqual(await answer(() => { fake.down = true; }), [502, "outcome-unknown"]);
+  assert.deepEqual(await answer(() => { rmSync(fake.config.socket); }), [502, "votum-not-reached"]);
 });
 
 const all = async (person: any, query: Record<string, string> = {}) => {
@@ -158,7 +182,14 @@ test("Stop all: Votum stops too, a failure is said plainly, and it can be tried 
   fake.old = false;
   assert.deepEqual((await olive.call("POST", "/api/stop", {})).body.votumStop, { stopped: true });
   assert.deepEqual((await app("POST", "/v1/stop", {})).body, { stopped: true, votum: { stopped: true } });
+  assert.deepEqual((await olive.call("GET", "/api/stops")).body.votumStop, { stopped: true });
+  fake.stopped = null;
+  assert.deepEqual((await olive.call("GET", "/api/queue")).body.votumStop, { stopped: false }, "votum resume shows");
+  fake.down = true;
+  assert.equal((await olive.call("GET", "/api/stops")).body.votumStop.stopped, null, "nobody knows");
+  fake.down = false;
   core.resume(OWNER, "test");
+  assert.equal((await olive.call("GET", "/api/stops")).body.votumStop, undefined);
   const before = fake.calls.length;
   appendFileSync(`${dir}/log.jsonl`, "x");
   assert.equal((await olive.call("POST", "/api/stop", {})).status, 500);

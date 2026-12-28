@@ -129,19 +129,26 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
   const signIn = object({ person: line(200) });
   const votumAnswer = object({ choice: oneOf("approve", "reject", "abstain", "overrule"), reason: optional(text(2000)), acknowledged: optional(list(line(60), 20)) });
   const viewVotum = (item: VotumRequest) => ({ ...item, mustAccept: item.problem ? [] : votumMustAccept(item.request) });
-  /** What came of stopping Votum as well. Unknown after a restart. */
-  let votumStop: { stopped: boolean; problem?: string } | undefined;
+  /** Why Votum couldn't be stopped, until it says itself whether it is. */
+  let stopFailed: string | undefined;
   /** Votum is asked even if Human Review's own log fails. */
   const stopAll = async (by: string) => {
-    votumStop = undefined;
+    stopFailed = undefined;
+    let votumStop: { stopped: boolean; problem?: string } | undefined;
     try {
       core.stop(by);
     } finally {
-      if (votum) votumStop = await votum.stop().then(() => ({ stopped: true }), (error) => ({ stopped: false, problem: error.message }));
+      if (votum) votumStop = await votum.stop().then(() => ({ stopped: true }), (error) => ({ stopped: false, problem: stopFailed = error.message }));
     }
-    return { stopped: core.stopped, votum: votumStop };
+    return { stopped: core.stopped, votumStop };
   };
-  const stops = () => ({ stopped: core.stopped, votumStop: votum && core.stopped ? votumStop ?? { stopped: false } : undefined });
+  /** While Human Review is stopped, also whether Votum is. `null` means that nobody knows. */
+  const stops = (votumStop?: { stopped: boolean | null; problem?: string }) => ({ stopped: core.stopped, votumStop: votum && core.stopped ? votumStop : undefined });
+  const unknownStop = (problem?: string) => ({ stopped: stopFailed ? false : null, problem: stopFailed ?? problem });
+  const askStops = async () => stops(votum && core.stopped ? await votum.isStopped().then((stopped) => {
+    stopFailed = undefined;
+    return { stopped };
+  }, (error) => unknownStop(error.message)) : undefined);
   const checkVotum = async (requestHash: string, person: string, input: unknown) => {
     if (!votum) throw new Refusal("not-found", "Votum isn't connected.", 404);
     const answer = votumAnswer(input, "answer");
@@ -187,14 +194,14 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
     { method: "POST", path: "/v1/requests/:/use", who: "app", run: ({ app, id, body }) => core.use(app, id, body) },
     { method: "POST", path: "/v1/requests/:/result", who: "app", run: ({ app, id, body }) => forApp(core.result(app, id, body)) },
     { method: "POST", path: "/v1/stop", who: "app", run: async ({ app }) => {
-      const { votum } = await stopAll(`app ${app.name}`);
-      return { stopped: true, votum };
+      const { votumStop } = await stopAll(`app ${app.name}`);
+      return { stopped: true, votum: votumStop };
     } },
 
     { method: "GET", path: "/api/me", who: "anyone", run: ({ request }) => {
       const person = personOf(request);
       return person
-        ? { person, owner: person === core.settings.owner, ...stops(), pushKey: push.publicKey, push: push.has(person), apps: core.apps.size, votum: !!votum }
+        ? { person, owner: person === core.settings.owner, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), apps: core.apps.size, votum: !!votum }
         : { person: null };
     } },
     { method: "POST", path: "/api/enrol/begin", who: "anyone", run: ({ body }) => {
@@ -234,12 +241,13 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
       const waiting = all().filter((entry) => entry.state === "pending").map((entry) => view(entry, person));
       // The soonest deadline first, then the oldest.
       waiting.sort((a, b) => (a.automaticAt ?? Infinity) - (b.automaticAt ?? Infinity) || a.request.createdAt - b.request.createdAt);
-      const fromVotum = votum ? await votum.list().then(
+      const [state, fromVotum] = await Promise.all([askStops(), votum ? votum.list().then(
         (requests) => ({ requests: requests.filter(({ request }) => request.person === person).map(viewVotum) }),
         (error) => ({ requests: [], problem: error.message }),
-      ) : { requests: [] };
-      return { ...stops(), waiting, votum: fromVotum };
+      ) : { requests: [] }]);
+      return { ...state, waiting, votum: fromVotum };
     } },
+    { method: "GET", path: "/api/stops", who: "person", run: askStops },
     { method: "GET", path: "/api/requests/:", who: "person", run: ({ id, person }) => view(core.get(id), person) },
     { method: "POST", path: "/api/requests/:/challenge", who: "person", run: ({ id, person, body }) => challengeFor(core.checkAnswer(id, person, body), person) },
     { method: "POST", path: "/api/requests/:/answer", who: "person", run: async ({ id, person, body }) => {
@@ -260,9 +268,8 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
     { method: "POST", path: "/api/votum/:/answer", who: "person", run: async ({ id, person, body }) => {
       const { proof, rest } = split(body);
       const decision = await checkVotum(id, person, rest);
-      const { recorded } = await votum!.decide({ ...decision, proof });
-      if (recorded !== true) throw new Refusal("not-recorded", "Votum did not record the answer.", 502);
-      return { recorded };
+      await votum!.decide({ ...decision, proof });
+      return { recorded: true };
     } },
 
     { method: "GET", path: "/api/history", who: "person", run: async ({ person, query }) => {
@@ -274,7 +281,7 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
         problem, votumStoppedAt, next, events: wanted.before ? [] : otherEvents(core),
       };
     } },
-    { method: "POST", path: "/api/stop", who: "person", run: async ({ person }) => { await stopAll(person); return stops(); } },
+    { method: "POST", path: "/api/stop", who: "person", run: ({ person }) => stopAll(person) },
     { method: "POST", path: "/api/resume/challenge", who: "person", run: ({ person }) => challengeFor(resumePayload(core, person), person) },
     { method: "POST", path: "/api/resume", who: "person", run: async ({ person, body }) => {
       const payload = resumePayload(core, person);

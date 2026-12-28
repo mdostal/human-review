@@ -3,7 +3,7 @@ import { request } from "node:http";
 import { dirname } from "node:path";
 import { hashOf } from "./canonical.ts";
 import { Refusal, invalid } from "./errors.ts";
-import { boolean, integer, line, list, object, optional, sha256Hex, text } from "./validate.ts";
+import { boolean, integer, line, list, object, oneOf, optional, sha256Hex, text, webLink } from "./validate.ts";
 
 /** `problem` says why this one can't be answered here. It is still shown, so that nobody waits for it in vain. */
 export type VotumRequest = { requestHash: string; request: Record<string, any>; problem?: string };
@@ -31,10 +31,21 @@ const parseThread = object({
   id: line(500), state: line(200), unanswered: boolean,
   messages: list(object({ from: line(320), at: line(40), text: text(40_000), mine: boolean }), 1000),
 });
-const MESSAGE_FIELDS = new Set([
-  "format", "requestId", "asks", "ballotId", "seat", "person", "subject", "subjectHash", "contentHash", "title", "why", "what", "ifRefused", "askedBy", "links",
-  "body", "findings", "rules", "createdAt", "expiresAt", "message", "thread", "newConversation", "contactType", "warnings",
-]);
+const words = text(Infinity, 0);
+const number = integer(0, Number.MAX_SAFE_INTEGER);
+/** Older requests have no why, what, askedBy and links. */
+const FIELDS = {
+  format: words, requestId: words, asks: oneOf("vote", "overrule"), ballotId: words, seat: (value: unknown, name: string) => value === null ? null : words(value, name), person: words,
+  subject: object({ action: words, id: words, revision: words, title: optional(words), attributes: optional((value) => value) }), subjectHash: sha256Hex, contentHash: sha256Hex,
+  title: words, why: optional(words), what: optional(words), ifRefused: optional(words), askedBy: optional(object({ name: words, verified: boolean })),
+  links: optional(list(object({ label: words, url: webLink }), 100)), body: words,
+  findings: list(object({ seat: words, voter: words, title: words, score: number, detail: optional(words), location: optional(words) }), Infinity),
+  rules: object({ policy: object({ id: words, version: number, hash: sha256Hex }), mode: oneOf("live", "shadow"), round: number, deadlineAt: optional(words) }), createdAt: words, expiresAt: words,
+};
+const parseFirst = object(FIELDS);
+const parseSecond = object({
+  ...FIELDS, message: parseMessage, thread: optional(parseThread), newConversation: optional(boolean), contactType: optional(words), warnings: list(line(60), 20),
+});
 
 /** The warnings a person has to accept before they can approve, as for Human Review's own messages. */
 export const votumMustAccept = (request: Record<string, any>): string[] =>
@@ -43,16 +54,11 @@ export const votumMustAccept = (request: Record<string, any>): string[] =>
 function problemOf(requestHash: string, request: any): string | undefined {
   if (!FORMATS.includes(request?.format)) return `Votum sent a request in a format that this version doesn't know (${String(request?.format).slice(0, 60)}). Update Human Review to answer it.`;
   if (hashOf(request) !== requestHash) return "Votum sent a request that doesn't fit its hash.";
-  if (request.format !== MESSAGE) return;
   try {
-    const unknown = Object.keys(request).find((key) => !MESSAGE_FIELDS.has(key));
-    if (unknown) throw invalid(`The request has an unknown field "${unknown.slice(0, 40)}".`);
-    parseMessage(request.message, "message");
-    optional(parseThread)(request.thread, "thread");
-    if (!request.thread === !request.newConversation) throw invalid("The request doesn't say whether there is a conversation.");
-    list(line(60), 20)(request.warnings, "warnings");
+    if (request.format !== MESSAGE) parseFirst(request, "request");
+    else if (!parseSecond(request, "request").thread === !request.newConversation) throw invalid("The request doesn't say whether there is a conversation.");
   } catch (error: any) {
-    return `Votum sent a message that can't be shown in full. ${error.message}`;
+    return `Votum sent a request that can't be shown in full. ${error.message}`;
   }
 }
 
@@ -88,6 +94,13 @@ export class Votum {
     const found = (await this.list()).find((item) => item.requestHash === requestHash);
     if (!found) throw new Refusal("not-found", "Votum no longer waits for this answer.", 404);
     return found;
+  }
+
+  /** Whether it is stopped now, in its own words. */
+  async isStopped(): Promise<boolean> {
+    const { stopped } = await this.#call("GET", "/v1/history?limit=1", undefined, 5000).catch(tooOld("can't say whether it is stopped"));
+    if (stopped === undefined) throw unavailable("gave an unexpected answer");
+    return stopped !== null;
   }
 
   /** One page of what Votum was ever asked, newest first. `next` leads to the page after it. */
@@ -129,11 +142,17 @@ export class Votum {
     return () => clearInterval(timer);
   }
 
-  decide(decision: object) {
-    return this.#call("POST", "/v1/human-decisions", { format: "votum.human-decision/1", decidedAt: new Date().toISOString(), ...decision }).catch((error) => {
-      if (error.code !== "check-failed") throw error;
-      throw new Refusal("check-failed", "Not approved. A check failed since you were asked, so the app has to ask again with a new request. You can still refuse this one.");
+  async decide(decision: object) {
+    const answer = await this.#call("POST", "/v1/human-decisions", { format: "votum.human-decision/1", decidedAt: new Date().toISOString(), ...decision }).catch((error) => {
+      if (error.code === "check-failed") {
+        throw new Refusal("check-failed", "Not approved. A check failed since you were asked, so the app has to ask again with a new request. You can still refuse this one.");
+      }
+      if (error.status < 500 || error.code === NOT_REACHED) throw error;
     });
+    // Votum had the answer in its hands, so it may count.
+    if (answer?.recorded !== true) {
+      throw new Refusal("outcome-unknown", "Votum didn't confirm your answer, so it isn't known whether it counts. Look in History before you answer again.", 502);
+    }
   }
 
   #call(method: string, path: string, body?: object, timeout = 15_000): Promise<any> {
@@ -148,7 +167,7 @@ export class Votum {
           text += chunk;
           if (text.length > 32 * 1024 * 1024) call.destroy();
         });
-        answer.on("error", () => reject(unavailable("stopped answering")));
+        answer.on("error", () => reject(unavailable("gave no whole answer")));
         answer.on("end", () => {
           try {
             const json = JSON.parse(text);
@@ -160,7 +179,9 @@ export class Votum {
         });
       });
       call.on("timeout", () => call.destroy());
-      call.on("error", () => reject(unavailable("can't be reached")));
+      let connected = false;
+      call.on("socket", (socket) => socket.once("connect", () => { connected = true; }));
+      call.on("error", () => reject(connected ? unavailable("gave no answer") : unavailable("can't be reached", NOT_REACHED)));
       call.end(body && JSON.stringify(body));
     });
   }
@@ -173,11 +194,13 @@ export class Votum {
       const uid = process.getuid!();
       if (folder.isDirectory() && folder.uid === uid && (folder.mode & 0o077) === 0 && socket.isSocket() && socket.uid === uid) return;
     } catch {}
-    throw unavailable("has no private socket at the configured place");
+    throw unavailable("has no private socket at the configured place", NOT_REACHED);
   }
 }
 
-const unavailable = (what: string) => new Refusal("votum-unavailable", `Votum ${what}.`, 502);
+/** Nothing was sent to it. */
+const NOT_REACHED = "votum-not-reached";
+const unavailable = (what: string, code = "votum-unavailable") => new Refusal(code, `Votum ${what}.`, 502);
 
 /** A Votum from before this call existed answers 404. */
 const tooOld = (what: string) => (error: any): never => {

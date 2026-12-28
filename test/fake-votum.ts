@@ -16,7 +16,7 @@ export async function fakeVotum(t: TestContext) {
   writeFileSync(tokenFile, "made-up", { mode: 0o600 });
   const items: any[] = [];
   const kit = {
-    items, calls: [] as { path: string; body: any }[], old: false, down: false, checkFailed: false, stopped: null as { at: string; by: string } | null, pageSize: 50,
+    items, calls: [] as { path: string; body: any }[], old: false, down: false, slow: 0, loses: false, checkFailed: false, stopped: null as { at: string; by: string } | null, pageSize: 50,
     config: { socket, tokenFile }, votum: new Votum({ socket, tokenFile }), seen: join(dir, "votum-seen.json"),
     /** Files a request, newest last. */
     add(request: any, past: object = {}) {
@@ -55,7 +55,9 @@ export async function fakeVotum(t: TestContext) {
     for await (const chunk of request) text += chunk;
     const body = text ? JSON.parse(text) : undefined;
     kit.calls.push({ path: `${request.method} ${request.url}`, body });
+    if (request.method === "GET" && kit.slow) await new Promise((resolve) => setTimeout(resolve, kit.slow));
     const found = kit.down ? undefined : answer(request.method!, new URL(request.url!, "http://localhost"), body);
+    if (kit.loses) return request.destroy();
     const status = kit.down ? 500 : found?.error ? 409 : found ? 200 : 404;
     response.writeHead(status, { "Content-Type": "application/json" });
     response.end(JSON.stringify(found ?? { error: { code: "made-up", message: kit.down ? "It is broken." : "There is no such call." } }));

@@ -245,3 +245,168 @@ test("Stop all says plainly that Votum was not stopped", { skip }, async (t) => 
   await browser.click("History");
   await browser.sees("Votum has been stopped since");
 });
+
+test("a slow Votum holds back neither the page and Stop all, nor what came of the stop", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load, ask } = await signedIn(t, { votum: fake.votum });
+  await ask(message());
+  Object.assign(fake, { slow: 7000, old: true });
+  const soon = async (text: string) => {
+    const start = Date.now();
+    await browser.sees(text);
+    assert.ok(Date.now() - start < 3000, `"${text}" came after ${Date.now() - start} ms`);
+  };
+  await load();
+  await soon("Stop all");
+  await soon("Loading…");
+  await browser.sees("the menu is attached");
+  await browser.click("Stop all");
+  await soon("Votum is NOT stopped.");
+  await soon("Stop Votum again");
+  await browser.sees("the menu is attached");
+  await browser.sees("Votum is NOT stopped.");
+  assert.deepEqual(browser.errors, []);
+});
+
+const long = (lines: number, name: string) => Array.from({ length: lines }, (_, i) => `${name} ${i} of the menu.`).join("\n");
+/** Every line of what is signed that has been whole on the screen so far. The page can't know that it is watched. */
+const watch = `(() => {
+  window.lines ??= new Set();
+  const all = new Set();
+  const top = Math.max(0, document.querySelector("#notice").getBoundingClientRect().bottom), bottom = Math.min(innerHeight, document.querySelector(".actions").getBoundingClientRect().top);
+  document.querySelectorAll(".warnings, .says, .thread, .card").forEach((part, p) => {
+    const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+    for (let n = 0; texts.nextNode(); n++) {
+      const range = document.createRange();
+      range.selectNodeContents(texts.currentNode);
+      [...range.getClientRects()].forEach((box, i) => {
+        all.add([p, n, i].join());
+        if (box.top >= top && box.bottom <= bottom) lines.add([p, n, i].join());
+      });
+    }
+  });
+  return { label: document.querySelector(".actions .primary").innerText, missing: [...all].filter((line) => !lines.has(line)).length, all: all.size, room: bottom - top };
+})()`;
+const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
+
+test("Read on: at every size, Approve comes only after each line of what is signed was on the screen", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { votum: fake.votum });
+  for (const warnings of [[], ["unanswered", "placeholder", "failed-check"]]) {
+    fake.items.length = 0;
+    fake.add(votumMessage({ warnings, body: long(12, "Votum's line"), message: { body: long(50, "Line") }, thread: { ...conversation, id: "thread-481", unanswered: warnings.length > 0, messages: [{ from: "priya@example.com", at: "Monday", text: long(15, "Earlier"), mine: false }] } }));
+    for (const [width, height, mobile] of [[1280, 900], [390, 844, true], [844, 390, true], [667, 375, true], [640, 360], [667, 320, true], [320, 256]] as [number, number, boolean?][]) {
+      const size = `${width}x${height} with ${warnings.length} warnings`;
+      await browser.resize(width, height, mobile);
+      await load();
+      await browser.sees("thread-481");
+      await settle();
+      let now = await browser.run(watch);
+      for (let i = 0; now.label === "Read on" && i < 100; i += 1) {
+        await browser.run(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }))`);
+        await settle();
+        now = await browser.run(watch);
+      }
+      assert.deepEqual([now.label, now.missing], ["Approve", 0], `${size}: ${now.missing} of ${now.all} lines never seen`);
+      assert.ok(await browser.run(`(() => { const bar = document.querySelector(".actions"); return getComputedStyle(bar).position === "static" || bar.offsetHeight <= innerHeight / 2; })()`), `${size}: the bar leaves room`);
+      assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, `${size}: nothing sticks out sideways`);
+    }
+  }
+  assert.equal(fake.items[0].state, "pending", "reading answers nothing");
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Read on: a jump to the end leaves the middle unread, and a short message needs no step", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { votum: fake.votum });
+  const label = () => browser.run(`document.querySelector(".actions .primary").innerText`);
+  fake.add(votumMessage({ message: { body: long(80, "Line") } }));
+  for (const [width, height, mobile] of [[1280, 900], [390, 844, true]] as [number, number, boolean?][]) {
+    await browser.resize(width, height, mobile);
+    await load();
+    await browser.sees("Line 79 of");
+    await settle();
+    await browser.run("window.scrollTo(0, 1e6)");
+    await settle();
+    assert.equal(await label(), "Read on");
+    const end = await browser.run("scrollY");
+    await browser.click("Read on");
+    assert.ok(await browser.run("scrollY") < end, "it goes back to the first line that was skipped");
+    await browser.approve.call({ ...browser, click: async () => {} });
+  }
+  fake.items.length = 0;
+  fake.add(votumMessage());
+  await browser.resize(1280, 900);
+  await load();
+  await browser.sees("Can you send the menu?");
+  await settle();
+  assert.equal(await label(), "Approve", "all of it is on the screen at once");
+  await browser.resize(1000, 500);
+  fake.items.length = 0;
+  fake.add(votumMessage({ warnings: ["hidden-characters"], thread: { ...conversation, unanswered: false, messages: [{ from: "p", at: "x", text: long(12, "Earlier"), mine: false }] } }));
+  await load();
+  await browser.sees("Earlier 11");
+  await settle();
+  assert.equal(await label(), "Read on", "the conversation is still below");
+});
+
+test("Votum resumed while Human Review is stopped: the page says so and can stop it again", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { votum: fake.votum });
+  await browser.click("Stop all");
+  await browser.sees("Votum is stopped too.");
+  fake.stopped = null;
+  await browser.sees("Votum is NOT stopped.");
+  assert.doesNotMatch(await browser.run("document.body.innerText"), /Votum is stopped too|Everything is stopped/);
+  fake.down = true;
+  await load();
+  await browser.sees("Votum may not be stopped.");
+  fake.down = false;
+  for (const page of ["History", "Settings"]) {
+    await browser.click(page);
+    await browser.sees("Votum is NOT stopped.");
+  }
+  await browser.click("Stop Votum again");
+  await browser.sees("Votum is stopped too.");
+  assert.ok(fake.stopped);
+});
+
+test("Votum's or Human Review's lost confirmation: the page doesn't say that nothing was approved", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load, ask, state } = await signedIn(t, { votum: fake.votum });
+  const unknown = async () => {
+    await browser.approve();
+    await browser.sees("it isn't known whether");
+    assert.match(await browser.run(`document.querySelector("#notice").innerText`), /^(?!.*Nothing was approved).*Look in History/s);
+  };
+  const lost = fake.add(votumMessage());
+  await load();
+  await browser.until(`!!document.querySelector(".actions")`);
+  fake.votum.decide = ((decide) => async (decision: object) => { fake.loses = true; await decide.call(fake.votum, decision).finally(() => { fake.loses = false; }); })(fake.votum.decide);
+  await unknown();
+  assert.equal(lost.state, "approved");
+
+  const asked = await ask(message());
+  await load();
+  await browser.sees("Email to priya@example.com");
+  await browser.run(`window.fetch = ((real) => async (path, options) => { const answer = await real(path, options); if (path.endsWith("/answer")) throw new TypeError("lost"); return answer; })(window.fetch)`);
+  await unknown();
+  assert.equal(state(asked), "approved");
+
+  await ask(message());
+  await load();
+  await browser.until(`!!document.querySelector(".actions")`);
+  await browser.run(`window.fetch = async () => { throw new TypeError("offline"); }`);
+  await browser.approve();
+  await browser.sees("can't be reached. Nothing was approved.");
+});
+
+test("Votum's recipients stand one by one, and an attachment's whole hash is there", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { mobile: true, votum: fake.votum });
+  const sha256 = "0123456789abcdef".repeat(4);
+  fake.add(votumMessage({ message: { to: ["priya@example.com, ben@example.com", "sam@example.com"], attachments: [{ name: "menu.pdf", sha256, size: 2048 }] } }));
+  await load();
+  await browser.sees(sha256);
+  assert.deepEqual(await browser.run(`[...document.querySelectorAll(".card .one")].map((one) => one.innerText)`), ["priya@example.com, ben@example.com", "sam@example.com"]);
+});

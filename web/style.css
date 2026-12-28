@@ -77,6 +77,9 @@ main { padding: var(--hr-space-4); max-width: 1200px; margin: 0 auto; }
 .card { background: var(--hr-card); border: 1px solid var(--hr-border); border-radius: var(--hr-radius-md); padding: var(--hr-space-4); gap: var(--hr-space-4) !important; }
 .card.edit { border-color: var(--hr-primary); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--hr-text-lg); border-top: 1px solid var(--hr-border); padding-top: var(--hr-space-4); max-width: 70ch; }
+.one { display: block; width: fit-content; max-width: 100%; padding: 0 8px; border: 1px solid var(--hr-border); border-radius: var(--hr-radius-sm); }
+.one + .one { margin-top: 4px; }
+.files li + li { margin-top: var(--hr-space-2); }
 .lines { white-space: pre-wrap; }
 .says { border: 1px solid var(--hr-border); border-left: 4px solid var(--hr-pending); border-radius: var(--hr-radius-md); background: var(--hr-card); padding: var(--hr-space-3) var(--hr-space-4); }
 dl { display: grid; gap: var(--hr-space-2); }
@@ -97,6 +100,8 @@ dd { margin: 0; min-width: 0; }
 .checks .good strong { color: var(--hr-approved); }
 .checks .bad strong { color: var(--hr-rejected); }
 .actions { position: sticky; bottom: 0; margin: var(--hr-space-6) calc(var(--hr-space-4) * -1) 0; padding: var(--hr-space-3) var(--hr-space-4) calc(var(--hr-space-3) + env(safe-area-inset-bottom)); display: grid; gap: var(--hr-space-2); background: var(--hr-canvas); border-top: 1px solid var(--hr-border); }
+.actions.after-text { position: static; }
+html:has(.after-text) { scroll-padding-bottom: 0; }
 .actions:empty { display: none; }
 .actions .buttons > * { flex: 1; }
 .actions .primary { flex: 2; }
@@ -135,7 +140,8 @@ section.wide > button { justify-self: center; }
 
 @media (max-width: 639px) {
   body { display: grid; grid-template-rows: auto auto 1fr; }
-  main { width: 100%; display: grid; }
+  main { width: 100%; display: flex; flex-direction: column; }
+  main > :last-child { flex-grow: 1; }
   .queue, .queue > div, .single, .answering { display: grid; }
   .queue > div, .single { grid-template-rows: auto 1fr; }
   .answering { grid-template-rows: 1fr auto; }

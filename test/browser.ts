@@ -70,6 +70,7 @@ export async function openBrowser(t: TestContext, { mobile = false, passkey = tr
     call, run, until, errors,
     /** The person's finger: with false, the device asks and gets no answer. */
     verified: (yes: boolean) => call("WebAuthn.setUserVerified", { authenticatorId: device, isUserVerified: yes }),
+    resize: (width: number, height: number, mobile = false) => call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile }),
     open: (url: string) => call("Page.navigate", { url }),
     sees: (text: string) => until(`document.body.innerText.includes(${JSON.stringify(text)})`, `seeing "${text}"`),
     /** Finds and clicks in one step, because the page can change in between. */

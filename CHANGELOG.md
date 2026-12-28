@@ -4,11 +4,15 @@
 
 - **Votum's messages** are shown whole, with the conversation, the warnings and the same steps as Human Review's own.
 - **What Votum says**, such as that an earlier round may have been sent already, stands above the message.
-- **Read on** moves one screen at a time, so nothing on the way to the end is skipped.
+- **Read on** goes to the next part you haven't seen. **Approve** comes only after every line of the warnings, what Votum says, the conversation and the message has been on the screen, also on low screens and after a jump to the end.
+- **The conversation** stands next to the message, with its id.
+- **Recipients** stand one by one, and an attachment's hash is shown whole.
 - **History** holds Votum's requests too, page by page, with search over all of it and a full page for each.
-- **Stop all** stops Votum too, and says so when that failed.
+- **Stop all** stops Votum too, says so when that failed, and shows when Votum was resumed since. It works while the list still loads.
+- **A lost answer:** when nobody confirmed your answer, the page says that it isn't known whether it counts.
 - **Notifications** also for Votum's requests that arrived while Human Review was off.
 - **Hidden characters:** thousands more are found and written out, such as unassigned ones that show nothing.
+- Fixed: a Votum that took over 5 seconds left the page empty.
 - Fixed: the word "null" at the top of the page while everything is stopped.
 
 ## 0.1.0 (2026-12-24)

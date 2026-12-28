@@ -30,14 +30,21 @@ function plain(text) {
 
 async function api(method, path, body) {
   let response;
+  let answer;
   try {
     response = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
+    answer = await response.json();
   } catch {
-    throw Object.assign(new Error("Human Review can't be reached. Nothing was approved."), { code: "offline" });
+    throw Object.assign(new Error(lost(method, path)), { code: "offline" });
   }
-  const answer = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(answer.error?.message ?? `The server answered ${response.status}.`), { code: answer.error?.code });
+  if (!response.ok) throw Object.assign(new Error(answer.error?.message ?? lost(method, path)), { code: answer.error?.code });
   return answer;
+}
+/** What to say without an answer: a change may have been made all the same. */
+function lost(method, path) {
+  if (method === "GET" || /\/(challenge|begin)$/.test(path)) return "Human Review can't be reached. Nothing was approved.";
+  const next = path.endsWith("/answer") ? "Look in History before you answer again." : "Load the page again to see.";
+  return `Human Review didn't confirm this, so it isn't known whether it was done. ${next}`;
 }
 const post = (path, body = {}) => api("POST", path, body);
 
@@ -138,7 +145,7 @@ const pill = (entry) => {
 };
 const CHANNELS = { email: "Email", linkedin: "LinkedIn message" };
 const titleOf = ({ content }) => content.type === "message"
-  ? `${CHANNELS[content.channel] ?? content.channel} to ${content.to.join(", ")}` : content.title;
+  ? `${CHANNELS[content.channel] ?? content.channel} to ${content.to[0]}${content.to.length > 1 ? ` and ${content.to.length - 1} more` : ""}` : content.title;
 const field = (label, ...value) => h("div", { className: "field" }, h("dt", {}, label), h("dd", {}, value));
 
 // ---- frame
@@ -154,17 +161,26 @@ function frame(route) {
 }
 
 async function stopAll() {
-  Object.assign(me, { votumStop: undefined }, await post("/api/stop"));
-  if (!votumRuns()) notice("Stopped. Nothing can be sent until you resume.");
+  notice("Stopping…");
+  setStops(await post("/api/stop"));
+  notice(votumRuns() ? "" : "Stopped. Nothing can be sent until you resume.");
   await show();
 }
 
+const setStops = ({ stopped, votumStop }) => Object.assign(me, { stopped, votumStop });
+/** Not from a page that has been left: what it says may be from before a stop. */
+const stopsFrom = async (answer, turn = render) => {
+  const state = await answer;
+  if (turn === render) setStops(state);
+  return state;
+};
+/** Also if nobody knows. */
 const votumRuns = () => me.votumStop && !me.votumStop.stopped;
 
 const stoppedBanner = () => me.stopped && h("section", { className: "banner bad", "aria-label": "Stopped" },
   votumRuns()
-    ? h("p", {}, h("strong", {}, me.votumStop.problem ? "Votum is NOT stopped. " : "Votum may not be stopped. "),
-      `Messages approved through Votum may still be sent. ${me.votumStop.problem ?? "Human Review was restarted since."} Human Review itself is stopped: by ${me.stopped.by}, `, time(me.stopped.at), ".")
+    ? h("p", {}, h("strong", {}, me.votumStop.stopped === false ? "Votum is NOT stopped. " : "Votum may not be stopped. "),
+      `Messages approved through Votum may still be sent. ${me.votumStop.problem ? `${me.votumStop.problem} ` : ""}Human Review itself is stopped: by ${me.stopped.by}, `, time(me.stopped.at), ".")
     : h("p", {}, h("strong", {}, "Everything is stopped. "), `By ${me.stopped.by}, `, time(me.stopped.at), ". Nothing can be sent, not even what you approved.",
       me.votumStop && " Votum is stopped too. Only the command votum resume starts it again."),
   votumRuns() && h("button", { className: "danger", type: "button", onclick: press(stopAll) }, "Stop Votum again"),
@@ -223,8 +239,7 @@ const itemsOf = ({ waiting, votum }) => [
 ];
 
 async function queuePage(id) {
-  const queue = await api("GET", "/api/queue");
-  Object.assign(me, { stopped: queue.stopped, votumStop: queue.votumStop });
+  const queue = await stopsFrom(api("GET", "/api/queue"));
   const items = itemsOf(queue);
   document.title = items.length ? `(${items.length}) Human Review` : "Human Review";
   const problem = queue.votum.problem && h("p", { className: "banner wait" }, `Requests from Votum are missing here. ${queue.votum.problem}`);
@@ -265,6 +280,9 @@ const WARNINGS = {
   "failed-check": "The app's own check failed. See below.",
 };
 
+const warningsOf = (warnings = [], words = WARNINGS) => warnings.length > 0
+  && h("ul", { className: "warnings", "aria-label": "Warnings" }, warnings.map((warning) => h("li", {}, words[warning] ?? plain(warning))));
+
 /** Votum's own policy says who may approve an offer. */
 const VOTUM_WARNINGS = { ...WARNINGS, offer: "This looks like an offer or names a price." };
 
@@ -274,18 +292,21 @@ const ACCEPT = {
   "failed-check": "Approve although a check failed",
 };
 
+/** Each on its own line, because one odd entry could look like two. */
+const people = (list) => list.map((person) => h("span", { className: "one" }, plain(person)));
+
 function contentOf(content) {
   if (content.type === "action") {
     return h("section", { className: "card" }, h("dl", {}, field("Target", plain(content.target)), content.revision && field("Exact version", h("code", {}, plain(content.revision)))),
       content.text && h("div", { className: "body" }, plain(content.text)));
   }
   return h("section", { className: "card", "aria-label": "Message" },
-    h("dl", {}, field("From", plain(content.account)), field("To", plain(content.to.join(", "))), content.cc?.length > 0 && field("Copy to", plain(content.cc.join(", "))), content.subject !== undefined && field("Subject", h("strong", {}, plain(content.subject)))),
+    h("dl", {}, field("From", plain(content.account)), field("To", people(content.to)), content.cc?.length > 0 && field("Copy to", people(content.cc)), content.subject !== undefined && field("Subject", h("strong", {}, plain(content.subject)))),
     h("div", { className: "body" }, plain(content.body)),
-    content.attachments?.length > 0 && h("ul", { className: "files" }, content.attachments.map((file) => h("li", {}, plain(file.name), ` (${Math.max(1, Math.round((file.bytes ?? file.size) / 1024))} KB) `, h("code", { title: file.sha256 }, file.sha256.slice(0, 12))))));
+    content.attachments?.length > 0 && h("ul", { className: "files" }, content.attachments.map((file) => h("li", {}, plain(file.name), ` (${Math.max(1, Math.round((file.bytes ?? file.size) / 1024))} KB) `, h("code", { className: "address" }, file.sha256)))));
 }
 
-const threadOf = (thread) => thread && h("section", { className: "thread" }, h("h2", {}, "Conversation so far"),
+const threadOf = (thread) => thread && h("section", { className: "thread" }, h("h2", {}, "Conversation so far"), h("p", { className: "meta" }, "The message goes into ", h("code", {}, plain(thread.id))),
   thread.messages.length ? h("ol", {}, thread.messages.map((message) => h("li", { className: message.mine ? "mine" : "" },
     h("p", { className: "meta" }, h("strong", {}, message.mine ? "You" : plain(message.from)), " · ", plain(message.at)), h("div", {}, plain(message.text)))))
     : h("p", {}, "The app sent no earlier messages."));
@@ -294,26 +315,62 @@ const linksOf = (links = []) => links.length
   ? h("ul", { className: "links" }, links.map(({ label, url }) => h("li", {}, h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, plain(label)), " ", h("span", { className: "host" }, new URL(url).host), h("span", { className: "address" }, url))))
   : h("p", { className: "meta" }, "No source linked.");
 
-/** An "Approve" button that first takes you to the end of the text, unless that has been on the screen. */
-function approveButton(content, bar, approve, label = "Approve") {
-  let seen = false;
-  let mounted = false;
+/** Runs `work` now and whenever something may have moved, for as long as the node is on the page. */
+function whileShown(node, work) {
+  let shown = false;
+  const run = () => {
+    if (node.isConnected) {
+      shown = true;
+      work();
+    } else if (shown) {
+      sizes.disconnect();
+      for (const type of ["scroll", "resize"]) window.removeEventListener(type, run);
+    }
+  };
+  const sizes = new ResizeObserver(run);
+  sizes.observe(node);
+  sizes.observe(document.body);
+  for (const type of ["scroll", "resize"]) window.addEventListener(type, run, { passive: true });
+}
+
+/** The answers. They stay on the screen, unless that would leave less than half of it for the text. */
+function actionBar() {
+  const bar = h("div", { className: "actions" });
+  whileShown(bar, () => bar.classList.toggle("after-text", bar.offsetHeight > innerHeight / 2));
+  return bar;
+}
+
+/** An "Approve" button that says "Read on", and goes to what is still unread, until every line of these parts has been on the screen. */
+function approveButton(parts, bar, approve, label = "Approve") {
+  parts = parts.filter(Boolean);
+  const unread = new Map();
+  let done = false;
   const look = () => {
-    if (seen || !button.isConnected) return;
-    mounted = true;
-    seen = content.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top + 2;
-    button.textContent = seen ? label : "Read on";
+    if (done || !parts.every((part) => part.isConnected)) return;
+    const { offsetTop, height } = window.visualViewport;
+    const top = Math.max(offsetTop, $("notice").getBoundingClientRect().bottom);
+    const bottom = Math.min(offsetTop + height, bar.getBoundingClientRect().top);
+    for (const part of parts) {
+      const box = part.getBoundingClientRect();
+      const before = unread.get(part);
+      // Its lines are elsewhere now, for example because the phone was turned.
+      const gaps = before && Math.abs(before.height - box.height) < 1 ? before.gaps : [[0, box.height]];
+      unread.set(part, { height: box.height, gaps: gaps
+        .flatMap(([from, to]) => [[from, Math.min(to, top - box.top)], [Math.max(from, bottom - box.top), to]])
+        .filter(([from, to]) => to - from > 2) });
+    }
+    done = parts.every((part) => !unread.get(part).gaps.length);
+    if (done) button.textContent = label;
   };
   const button = h("button", { className: "primary", type: "button", onclick: press((event) => {
+    if (done) return approve(event);
     look();
-    if (seen) return approve(event);
-    // At most one screen at a time, so that nothing above the end is skipped.
-    const screen = bar.getBoundingClientRect().top;
-    window.scrollBy(0, Math.min(content.getBoundingClientRect().bottom - screen + 8, Math.max(screen - 40, 80)));
+    if (done) return;
+    const part = parts.find((part) => unread.get(part).gaps.length);
+    const line = part.getBoundingClientRect().top + unread.get(part).gaps[0][0];
+    window.scrollBy(0, line - $("notice").offsetHeight - 40);
   }) }, "Read on");
-  new ResizeObserver(look).observe(button);
-  const onScroll = () => (seen || (mounted && !button.isConnected) ? document.removeEventListener("scroll", onScroll) : look());
-  document.addEventListener("scroll", onScroll, { passive: true });
+  whileShown(bar, look);
   return button;
 }
 
@@ -339,34 +396,38 @@ function request(entry) {
   const accepted = () => entry.mustAccept.filter((warning, index) => accepts[index].querySelector("input").checked);
   const thread = threadOf(r.thread);
   const content = contentOf(r.content);
+  const warnings = warningsOf(r.warnings);
+  const checks = r.checks?.length > 0 && h("section", {}, h("h2", {}, r.editedBy ? "The app's checks, from before the edit" : "The app's checks"), h("ul", { className: "checks" }, r.checks.map((check) =>
+    h("li", { className: check.passed ? "good" : "bad" }, h("strong", {}, check.passed ? "Passed: " : "Failed: "), plain(check.name), check.note && [" · ", plain(check.note)]))));
   const main = h("article", { className: "request" },
     h("header", {},
       h("p", { className: "meta" }, `${entry.app} · ${r.kind} · `, time(r.createdAt)),
       h("h1", {}, plain(titleOf(r))),
       entry.state !== "pending" && h("p", {}, pill(entry), entry.replacedBy && [" ", h("a", { href: `/r/${entry.replacedBy}` }, "See the edited version")])),
-    r.warnings.length > 0 && h("ul", { className: "warnings", "aria-label": "Warnings" }, r.warnings.map((warning) => h("li", {}, WARNINGS[warning]))),
+    warnings,
     // The owner should see an unanswered message before the new one.
     unanswered && thread,
     content,
+    !unanswered && thread,
     h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why)),
       h("dl", {}, r.askedBy && field("Asked by", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")), r.contactType && field("Contact", r.contactType.replace("-", " ")),
         r.newConversation && field("Conversation", "The app says there is none yet"), r.ifRefused && field("If you refuse", plain(r.ifRefused)),
         r.editedBy && field("Edited by", r.editedBy),
         entry.needed > 1 && field("Approvals", `${entry.given} of ${entry.needed}`))),
     h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links)),
-    r.checks?.length > 0 && h("section", {}, h("h2", {}, r.editedBy ? "The app's checks, from before the edit" : "The app's checks"), h("ul", { className: "checks" }, r.checks.map((check) =>
-      h("li", { className: check.passed ? "good" : "bad" }, h("strong", {}, check.passed ? "Passed: " : "Failed: "), plain(check.name), check.note && [" · ", plain(check.note)])))),
-    !unanswered && thread,
+    checks,
     decisions(entry));
   if (!entry.canApprove && !entry.canReject) {
     return h("div", {}, main, entry.state === "pending" && h("p", { className: "banner wait" }, h("span", {}, `Waiting for ${entry.approvers.join(", ")}. `, noAnswerText(r, entry.automaticAt))));
   }
 
-  const actions = h("div", { className: "actions" });
+  const actions = actionBar();
+  const yes = entry.canApprove && !me.stopped
+    && approveButton([warnings, ...(unanswered ? [thread, content] : [content, thread]), r.warnings.includes("failed-check") && checks], actions, () => answer("approve", entry.mustAccept.length ? { acknowledged: accepted() } : {}));
   const buttons = () => actions.replaceChildren(
-    ...(entry.canApprove && !me.stopped ? accepts : []),
+    ...(yes ? accepts : []),
     h("div", { className: "buttons" },
-      entry.canApprove && !me.stopped && approveButton(content, actions, () => answer("approve", entry.mustAccept.length ? { acknowledged: accepted() } : {})),
+      yes,
       r.content.type === "message" && h("button", { type: "button", onclick: edit }, "Edit"),
       h("button", { className: "danger", type: "button", onclick: refuse }, "Refuse")),
     h("p", { className: "meta" }, me.stopped ? "Everything is stopped, so you can only refuse. " : "Your passkey confirms either answer. ", noAnswerText(r, entry.automaticAt),
@@ -412,37 +473,39 @@ function decisions(entry) {
 
 const votumTitle = ({ request: r, problem }) => !problem && r.message ? titleOf({ content: { type: "message", ...r.message } }) : r.title || r.what || "A request that can't be shown";
 
-/** Votum's own request, with its text shown whole. Returns the part to read to the end as `content`. */
+/** Votum's own request, with its text shown whole. Returns the parts to read before an approval as well. */
 function votumArticle(item, about, ...more) {
   const { request: r } = item;
   const head = h("header", {}, h("p", { className: "meta" }, about, " · ", time(Date.parse(r.createdAt) || Date.now())), h("h1", {}, plain(votumTitle(item))), item.state && item.state !== "pending" && h("p", {}, pill({ ...item, votum: true })));
   if (item.problem) return { article: h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here.`), more) };
 
-  const record = [field("What", plain(r.what ?? "")), field("Action", h("code", {}, plain(r.subject.action))), field("Target", h("code", {}, plain(r.subject.id))),
+  const record = [r.message && field("Title", plain(r.title)), field("What", plain(r.what ?? "")), field("Action", h("code", {}, plain(r.subject.action))), field("Target", h("code", {}, plain(r.subject.id))),
     field("Exact version", h("code", {}, plain(r.subject.revision))), Object.keys(r.subject.attributes ?? {}).length > 0 && field("Details", h("code", {}, plain(JSON.stringify(r.subject.attributes))))];
   const content = r.message ? contentOf({ type: "message", ...r.message })
     : h("section", { className: "card" }, h("dl", {}, record), r.body && h("div", { className: "body" }, plain(r.body)));
-  const warnings = r.warnings ?? [];
+  const warnings = warningsOf(r.warnings, VOTUM_WARNINGS);
+  const says = r.message && r.body && h("section", { className: "says" }, h("h2", {}, "What Votum says"), h("p", { className: "lines" }, plain(r.body)));
   const thread = threadOf(r.thread);
-  const unanswered = warnings.includes("unanswered") || r.thread?.unanswered;
+  const unanswered = r.warnings?.includes("unanswered") || r.thread?.unanswered;
+  const findings = r.findings.length > 0 && h("section", {}, h("h2", {}, "Findings"), h("ul", {}, r.findings.map((f) => h("li", {}, h("strong", {}, plain(f.title)), " · ", plain(`${f.seat} (${f.voter})`), `, score ${f.score}`, f.location && [" · ", h("code", {}, plain(f.location))], f.detail && h("p", {}, plain(f.detail))))));
   const article = h("article", { className: "request" }, head,
     r.rules?.mode === "shadow" && h("p", { className: "banner wait" }, "This is a trial run in Votum. Nothing acts on the result."),
-    warnings.length > 0 && h("ul", { className: "warnings", "aria-label": "Warnings" }, warnings.map((warning) => h("li", {}, VOTUM_WARNINGS[warning] ?? plain(warning)))),
+    warnings,
     // Before the message, because it can say that this may have been sent already.
-    r.message && r.body && h("section", { className: "says" }, h("h2", {}, "What Votum says"), h("p", { className: "lines" }, plain(r.body))),
+    says,
     unanswered && thread,
     content,
+    !unanswered && thread,
+    findings,
     h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why ?? "Not explained")), h("dl", {},
       r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, r.askedBy.verified ? " (checked by Votum)" : " (not checked)")),
       r.contactType && field("Contact", plain(r.contactType.replace("-", " "))),
       r.newConversation && field("Conversation", "The app says there is none yet"),
       r.ifRefused && field("If you refuse", plain(r.ifRefused)), field("Answer until", when(r.expiresAt)))),
     h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links)),
-    r.findings?.length > 0 && h("section", {}, h("h2", {}, "Findings"), h("ul", {}, r.findings.map((f) => h("li", {}, h("strong", {}, plain(f.title)), ` · ${f.seat}, score ${f.score}`, f.location && [" · ", h("code", {}, plain(f.location))], f.detail && h("p", {}, plain(f.detail)))))),
-    !unanswered && thread,
     r.message && h("section", {}, h("h2", {}, "What Votum records"), h("dl", {}, record)),
     more);
-  return { article, content };
+  return { article, parts: [warnings, says, ...(unanswered ? [thread, content] : [content, thread]), findings] };
 }
 
 /** A request that waits for this person. The answer goes back to Votum. */
@@ -461,9 +524,9 @@ function votumRequest(item) {
     notice("Votum has your answer.");
   };
   const answer = (choice) => press(() => send(choice));
-  const actions = h("div", { className: "actions" });
-  const { article, content } = votumArticle(item, `Votum · ${overrule ? "overrule a decision" : "your vote"}`);
-  const yes = me.stopped ? "" : approveButton(content, actions, () => send(overrule ? "overrule" : "approve"), overrule ? "Overrule" : "Approve");
+  const actions = actionBar();
+  const { article, parts } = votumArticle(item, `Votum · ${overrule ? "overrule a decision" : "your vote"}`);
+  const yes = me.stopped ? "" : approveButton(parts, actions, () => send(overrule ? "overrule" : "approve"), overrule ? "Overrule" : "Approve");
   actions.append(...(me.stopped ? [] : accepts), h("label", {}, overrule ? "Reason (needed)" : "Reason (needed to refuse or abstain)", reason),
     h("div", { className: "buttons" }, yes, overrule ? "" : [
       h("button", { type: "button", onclick: answer("abstain") }, "Abstain"),
@@ -531,7 +594,7 @@ async function historyPage() {
     return page;
   };
   const refill = () => fill().catch((error) => notice(error.message, "bad"));
-  const { events, votumStoppedAt } = await fill();
+  const [{ events, votumStoppedAt }] = await Promise.all([fill(), stopsFrom(api("GET", "/api/stops"))]);
   return h("section", { className: "wide" }, h("h1", {}, "History"),
     h("div", { className: "filters" }, h("label", {}, "Search", search), h("label", {}, "State", state)),
     votumStoppedAt && !me.stopped && h("p", { className: "banner bad" }, h("span", {}, "Votum has been stopped since ", moment(votumStoppedAt), ". No message approved through it can be sent until you run ", h("code", {}, "votum resume"), " on its computer.")), missing, rows, more,
@@ -541,7 +604,7 @@ async function historyPage() {
 // ---- settings
 
 async function settingsPage() {
-  const { settings, hash, apps } = await api("GET", "/api/settings");
+  const [{ settings, hash, apps }] = await Promise.all([api("GET", "/api/settings"), stopsFrom(api("GET", "/api/stops"))]);
   const save = async (change) => {
     const next = structuredClone(settings);
     change(next);
@@ -648,11 +711,29 @@ function deviceSettings() {
 let shown = "";
 const go = (path) => { if (location.pathname !== path) history.pushState(null, "", path); void show(); };
 
-async function show({ quiet = false } = {}) {
+let loading = 0;
+
+async function show(options) {
+  loading += 1;
+  try {
+    await load(options);
+  } finally {
+    loading -= 1;
+  }
+}
+
+async function load({ quiet = false } = {}) {
   const turn = ++render;
   shown = location.pathname;
   const route = shown.slice(1);
   const [page, id] = route.split("/");
+  const top = () => frame(page === "r" || page === "votum" ? "" : page);
+  const put = (...content) => $("main").replaceChildren(...content.flat(Infinity).filter(Boolean));
+  // Votum can take long. "Stop all" and what came of it don't wait for it.
+  if (!quiet) top();
+  const slow = !quiet && me?.person && page !== "enrol" && setTimeout(() => {
+    if (turn === render && me?.person) put(stoppedBanner(), h("p", { className: "meta", role: "status" }, "Loading…"));
+  }, 300);
   let content;
   try {
     if (page === "enrol") content = enrolPage();
@@ -666,11 +747,13 @@ async function show({ quiet = false } = {}) {
     if (error.code === "signed-out") { me = null; return show(); }
     if (quiet) return notice(error.message, "bad");
     content = h("section", { className: "empty" }, h("h1", {}, "This didn't load"), h("p", {}, error.message), h("button", { type: "button", onclick: press(() => show()) }, "Try again"));
+  } finally {
+    clearTimeout(slow);
   }
   if (turn !== render) return;
   const update = () => {
-    frame(page === "r" || page === "votum" ? "" : page);
-    $("main").replaceChildren(...[content].flat(Infinity).filter(Boolean));
+    top();
+    put(content);
   };
   if (quiet || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) update();
   else await document.startViewTransition(update).updateCallbackDone;
@@ -707,7 +790,7 @@ document.addEventListener("keydown", (event) => {
 
 /** Looks for news, but never while someone is reading a request or typing: what you approve must not change under your finger. */
 async function refresh() {
-  if (document.hidden || !me?.person || location.pathname !== "/" || document.querySelector(".actions, dialog, form")) return;
+  if (loading || document.hidden || !me?.person || location.pathname !== "/" || document.querySelector(".actions, dialog, form")) return;
   await show({ quiet: true });
 }
 setInterval(refresh, 5000);
