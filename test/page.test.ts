@@ -61,7 +61,7 @@ test("R23: an agent that drives this browser can click everything, but gets no a
   assert.equal(state(asked), "pending");
   const before = JSON.stringify(core.settings);
   await browser.click("Settings");
-  await browser.click("message.send1 approval; no answer: keeps waiting").catch(() => browser.run(`document.querySelectorAll("details")[1].open = true`));
+  await browser.sees("Kinds of approval");
   await browser.run(`document.querySelectorAll("details")[1].open = true`);
   await browser.click("Save with passkey");
   await browser.sees("cancelled or took too long");
@@ -187,7 +187,7 @@ test("the history holds Votum's items too: search, filter, older ones and a full
   const at = new Date().toISOString();
   fake.add(votumMessage({ warnings: ["unanswered"], thread: conversation }), {
     state: "used", decision: { choice: "approve", person: OWNER, at, reason: "Priya waits for it", acknowledged: ["unanswered"] }, use: { at }, result: { outcome: "sent", reference: "mail-77", at },
-    refusedUses: [{ code: "already-used", at }],
+    refusedUses: [{ code: "check-failed", at }, { code: "already-used", at }],
   });
   await ask(message({ content: { to: ["ben@example.com"] } }));
   await load();
@@ -203,7 +203,7 @@ test("the history holds Votum's items too: search, filter, older ones and a full
   await browser.run(`(() => { const s = document.querySelector("select"); s.value = "used"; s.dispatchEvent(new Event("change")); })()`);
   await browser.until(`${rows} === 1 && document.querySelector(".history").innerText.includes("Sent")`);
   await browser.run(`document.querySelector(".history a").click()`);
-  for (const text of ["Hi Priya, the menu is attached.", `Approved by ${OWNER}`, "Priya waits for it", "accepted: unanswered", "Used by the app", "Result: sent", "mail-77", "it was used already", "message-send version 1, live"]) await browser.sees(text);
+  for (const text of ["Hi Priya, the menu is attached.", `Approved by ${OWNER}`, "Priya waits for it", "accepted: unanswered", "Used by the app", "Result: sent", "mail-77", "it was used already", "a check failed that nobody accepted", "message-send version 1, live"]) await browser.sees(text);
   assert.equal(await browser.run(`document.querySelectorAll(".actions").length`), 0, "nothing to answer any more");
 
   fake.old = true;

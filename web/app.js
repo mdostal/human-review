@@ -469,7 +469,7 @@ function votumRequest(item) {
 /** Why Votum refused to let the app send. */
 const REFUSED_USES = {
   "shadow-mode": "it was only a trial run", "not-approved": "it was not approved", "already-used": "it was used already", "thread-changed": "the conversation had changed",
-  "approval-expired": "the approval was too old", stopped: "Votum was stopped",
+  "approval-expired": "the approval was too old", stopped: "Votum was stopped", "check-failed": "a check failed that nobody accepted",
 };
 const LAPSED = { expired: "it was not used in time", cancelled: "the conversation changed, or Votum decided otherwise", replaced: "there is a newer request" };
 const VOTED = { approve: "Approved", reject: "Refused", abstain: "Abstained", overrule: "Overruled" };

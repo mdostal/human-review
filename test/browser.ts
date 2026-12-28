@@ -58,7 +58,8 @@ export async function openBrowser(t: TestContext, { mobile = false, passkey = tr
     return result.value;
   };
   const until = async (expression: string, what = expression) => {
-    for (let tries = 0; tries < 100; tries += 1) {
+    // Long, because the real Portunus starts a program for each step. Only a failure waits this long.
+    for (const end = Date.now() + 20_000; Date.now() < end;) {
       if (await run(expression).catch(() => false)) return;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
