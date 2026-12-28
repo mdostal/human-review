@@ -134,12 +134,13 @@ test("R14, R17: stop, resume, change a setting and add an app from the page", { 
 test("R5: what an agent writes is shown as text, with hidden characters and the real host of links", { skip }, async (t) => {
   const { browser, ask, load } = await signedIn(t);
   await ask(action("pull-request.merge", {
-    content: { type: "action", title: "<img src=x onerror=alert(1)>", target: "example/cafe#12", text: "safe" + String.fromCharCode(0x202e) + "live" },
+    content: { type: "action", title: "<img src=x onerror=alert(1)>", target: "example/cafe#12", text: "safe" + String.fromCodePoint(0x202e, 0xe00f0) + "live" },
     links: [{ label: "Our bank", url: "https://evil.example/login" }],
   }));
   await load();
   await browser.sees("<img src=x onerror=alert(1)>");
   await browser.sees("U+202E");
+  await browser.sees("U+E00F0");
   await browser.sees("evil.example");
   await browser.sees("holds hidden characters");
   assert.equal(await browser.run(`document.querySelectorAll("main img").length`), 0);

@@ -72,11 +72,12 @@ export async function openBrowser(t: TestContext, { mobile = false, passkey = tr
     verified: (yes: boolean) => call("WebAuthn.setUserVerified", { authenticatorId: device, isUserVerified: yes }),
     open: (url: string) => call("Page.navigate", { url }),
     sees: (text: string) => until(`document.body.innerText.includes(${JSON.stringify(text)})`, `seeing "${text}"`),
-    async click(text: string) { await until(`!!${button(text)}`, `a button "${text}"`); await run(`${button(text)}.click()`); },
+    /** Finds and clicks in one step, because the page can change in between. */
+    click: (text: string) => until(`((found) => found && (found.click(), true))(${button(text)})`, `a button "${text}"`),
     /** Approves like a person: first to the end of the text, if the page asks for that. */
     async approve() {
       await until(`/^(Approve|Read on)$/.test(document.querySelector(".actions .primary")?.innerText)`);
-      if (await run(`document.querySelector(".actions .primary").innerText !== "Approve"`)) await this.click("Read on");
+      await run(`((next) => next.innerText === "Read on" && next.click())(document.querySelector(".actions .primary"))`);
       await this.click("Approve");
     },
     async type(name: string, value: string) {

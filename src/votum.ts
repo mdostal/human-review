@@ -130,7 +130,10 @@ export class Votum {
   }
 
   decide(decision: object) {
-    return this.#call("POST", "/v1/human-decisions", { format: "votum.human-decision/1", decidedAt: new Date().toISOString(), ...decision });
+    return this.#call("POST", "/v1/human-decisions", { format: "votum.human-decision/1", decidedAt: new Date().toISOString(), ...decision }).catch((error) => {
+      if (error.code !== "check-failed") throw error;
+      throw new Refusal("check-failed", "Not approved. A check failed since you were asked, so the app has to ask again with a new request. You can still refuse this one.");
+    });
   }
 
   #call(method: string, path: string, body?: object, timeout = 15_000): Promise<any> {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { HIDDEN, warningsFor } from "../src/content.ts";
 import { hashOf } from "../src/canonical.ts";
 import { Votum } from "../src/votum.ts";
 import { fakeVotum, votumMessage, votumRequest } from "./fake-votum.ts";
@@ -29,6 +30,19 @@ test("Votum: a warning must be accepted, and the accepted ones are signed and pa
   const plain = fake.add(votumRequest());
   await olive.proofFor(`/api/votum/${plain.requestHash}/challenge`, { choice: "approve" });
   assert.equal((verifier as any).seen.at(-1), hashOf({ requestHash: plain.requestHash, choice: "approve", person: OWNER }), "the first format is signed as before");
+});
+
+test("Votum: a check that failed since stops an approval with a clear message, but not a refusal", async (t) => {
+  const fake = await fakeVotum(t);
+  const { signIn } = await service(t, { votum: fake.votum });
+  const path = `/api/votum/${fake.add(votumMessage()).requestHash}`;
+  const olive = await signIn();
+  fake.checkFailed = true;
+  const answer = async (body: object) => olive.call("POST", `${path}/answer`, { ...body, proof: (await olive.proofFor(`${path}/challenge`, body)).proof });
+  const refused = await answer({ choice: "approve" });
+  assert.deepEqual(code(refused), [409, "check-failed"]);
+  assert.match(refused.body.error.message, /A check failed since you were asked.*new request/);
+  assert.equal((await answer({ choice: "reject", reason: "The check failed" })).body.recorded, true);
 });
 
 test("Votum: what can't be shown in full is listed, but can't be answered", async (t) => {
@@ -173,4 +187,13 @@ test("one push for each request of Votum, also for one that came while Human Rev
   await during(() => { fake.down = false; });
   assert.deepEqual(pushed, [first, second, whileOff]);
   assert.doesNotMatch(readFileSync(fake.seen, "utf8"), /priya|menu/i);
+});
+
+test("hidden characters: the service, the page and Votum find the same ones", () => {
+  const { pattern, flags, cases } = JSON.parse(readFileSync(new URL("hidden-characters.json", import.meta.url), "utf8"));
+  assert.deepEqual([HIDDEN.source, HIDDEN.flags], [pattern, flags]);
+  assert.ok(readFileSync(new URL("../web/app.js", import.meta.url), "utf8").includes(`const HIDDEN = /${pattern}/gu;`), "the page writes out what the service warns about");
+  for (const { text, warns, what } of cases) {
+    assert.equal(warningsFor(message({ content: { body: text } }) as any).includes("hidden-characters"), warns, what);
+  }
 });

@@ -135,7 +135,7 @@ test("Votum: a message from the app's question to its result, the history, and S
     const asked = await app("POST", `/v1/ballots/${ballotId}/human-requests`, { seat: "owner", person: OWNER });
     assert.equal(asked.status, 201, JSON.stringify(asked.body));
     const { subjectHash } = asked.body.request;
-    return { use: (threadState = "s1") => app("POST", `/v1/ballots/${ballotId}/use`, { subjectHash, threadState }), ballotId };
+    return { subjectHash, use: (threadState = "s1") => app("POST", `/v1/ballots/${ballotId}/use`, { subjectHash, threadState }), ballotId };
   };
   const approve = async () => {
     await browser.until(`!!document.querySelector("[name=unanswered]")`);
@@ -156,9 +156,12 @@ test("Votum: a message from the app's question to its result, the history, and S
   assert.equal((await first.use()).body.error.code, "already-used");
   assert.equal((await app("POST", "/v1/ballots/mail-1/result", { outcome: "sent", reference: "mail-77" })).status, 200);
 
-  await ask("mail-2", "ben@example.com", { thread: undefined, newConversation: true });
+  const { subjectHash } = await ask("mail-2", "ben@example.com", { thread: undefined, newConversation: true });
   await reload();
   await browser.sees("The app says there is none yet");
+  assert.equal((await app("POST", "/v1/ballots/mail-2/evidence", { subjectHash, kind: "spelling", status: "fail" })).status, 200);
+  await browser.approve();
+  await browser.sees("A check failed since you were asked");
   await browser.type(".actions textarea", "Ben is a friend, not a customer");
   await browser.click("Refuse");
   await browser.sees("Votum has your answer.");
@@ -202,7 +205,8 @@ test("Votum: a message from the app's question to its result, the history, and S
 });
 
 test("Votum's test vectors: every request can be shown, and the payloads give the same hash", { skip: withMessages }, async (t) => {
-  const { requests, payloads: signed } = JSON.parse(readFileSync(join(VOTUM_SRC!, "docs/contracts/message-send.vectors.json"), "utf8"));
+  const { requests, payloads: signed, hiddenCharacters } = JSON.parse(readFileSync(join(VOTUM_SRC!, "docs/contracts/message-send.vectors.json"), "utf8"));
+  assert.deepEqual(JSON.parse(readFileSync(new URL("hidden-characters.json", import.meta.url), "utf8")), hiddenCharacters);
   const fake = await fakeVotum(t);
   for (const { request, requestHash } of requests) assert.equal(fake.add(request).requestHash, requestHash);
   assert.deepEqual((await fake.votum.list()).map(({ requestHash, problem }) => [requestHash, problem]), requests.map(({ requestHash }: any) => [requestHash, undefined]));

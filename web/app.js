@@ -13,7 +13,8 @@ function h(tag, props = {}, ...children) {
   return node;
 }
 
-const HIDDEN = /(?![\n\r\t])\p{Cc}|[\u00ad\u034f\u061c\u115f\u1160\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0e\ufeff\uffa0\ufff9-\ufffb]|(?<!\p{Emoji})\ufe0f|[\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
+/** The same pattern as in src/content.ts. */
+const HIDDEN = /(?![\n\r\t\u0600-\u0605\u06DD\u070F\u0890\u0891\u08E2\u{110BD}\u{110CD}]|(?<=\p{Extended_Pictographic})[\uFE0E\uFE0F]|(?<=[0-9#*])\uFE0F\u20E3|(?<=\p{Extended_Pictographic}\uFE0F?|\p{Emoji_Modifier})\u200D\p{Extended_Pictographic})[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\u{16FE4}\u{1D159}]/gu;
 
 /** Text as it is, with characters that would show nothing or turn the text around written out. */
 function plain(text) {
