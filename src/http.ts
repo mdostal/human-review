@@ -25,6 +25,7 @@ const MAX_WAIT_SECONDS = 60;
 /** A proof check that takes longer is a failed proof, so a stuck verifier can't hold a channel. */
 const PROOF_CHECK_LASTS = 30 * 1000;
 const MAX_WAITS_PER_APP = 10;
+const PAUSE_SECONDS = 10;
 const MAX_NONCES_PER_PERSON = 20;
 const MAX_STRANGERS_AT_ONCE = 6;
 const WEB = join(import.meta.dirname, "../web");
@@ -120,7 +121,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     return {
       ...entry, app: core.apps.get(request.app)?.name ?? "removed app", contentHash: hashOf(request.content),
       needed: neededFor(request, core.settings), given: approvalsOf(entry, core.settings), mustAccept: mustAccept(request), approvers: approversOf(request, core.settings),
-      automaticAt: core.automaticAt(entry),
+      automaticAt: core.automaticAt(entry), needsPerson: core.needsPerson(request),
       // Someone was removed since, so the approvals it needs can't come together any more.
       stuck: entry.state === "pending" && approversOf(request, core.settings).length < neededFor(request, core.settings),
       canApprove: entry.state === "pending" && !answered && !!person && approversOf(request, core.settings).includes(person),
@@ -246,6 +247,8 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
   };
   /** Channel and person pairs whose proof is being checked. One at a time, so many tries at once can't pass the block. */
   const checking = new Set<string>();
+  /** Until when a pair waits after a check that couldn't run. Such tries aren't counted, so this keeps them from filling the log. */
+  const pauses = new Map<string, number>();
 
   const routes: Route[] = [
     // The service is up only if it can still write its log.
@@ -311,6 +314,9 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       // Before the challenge is used up, so the channel can send the same answer again once the check ends.
       const busy = challenges.personOf(input.nonce, channel.id);
       if (busy !== undefined && checking.has(`${channel.id}\n${busy}`)) throw new Refusal("busy", "A proof for this person is being checked on this channel. Wait for its answer, then send this again.", 429);
+      if (busy !== undefined && (pauses.get(`${channel.id}\n${busy}`) ?? 0) > now()) {
+        throw new Refusal("verifier-unavailable", "The check can't run right now. Send this again in a few seconds, or answer on the page.", 503, { retryAfterSeconds: PAUSE_SECONDS });
+      }
       const made = challenges.take(input.nonce, channel.id, id, core.lastStoppedAt);
       if (input.requestHash !== made.payload.requestHash || input.choice !== made.payload.choice) {
         throw new Refusal("changed", "This isn't the answer the challenge was for. Ask for a new one.", 422);
@@ -340,8 +346,10 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
             clearTimeout(timer);
           }
         } catch (error) {
-          if (error instanceof Refusal && error.extra?.checked === false) core.proofNotChecked(channel.id, person, id);
-          else failedProof(channel, person, id, error instanceof Refusal ? error.message : "The proof check failed.");
+          if (error instanceof Refusal && error.extra?.checked === false) {
+            pauses.set(key, now() + PAUSE_SECONDS * 1000);
+            core.proofNotChecked(channel.id, person, id);
+          } else failedProof(channel, person, id, error instanceof Refusal ? error.message : "The proof check failed.");
           throw error;
         }
         try {

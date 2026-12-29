@@ -5,4 +5,4 @@ methodology: tdd
 version_bump: none
 base_branch: main
 source: "triage t-001"
-stories: [own-fields-and-money, log-check, mcp-and-recipe, money-second-look]
+stories: [own-fields-and-money, log-check, mcp-and-recipe, money-second-look, offers-in-messages]

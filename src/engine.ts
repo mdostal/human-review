@@ -72,14 +72,11 @@ export const mustAccept = (request: Request): Warning[] =>
   request.warnings.filter((warning) => warning !== "offer" && warning !== "hidden-characters");
 
 const isOffer = ({ warnings }: Request) => warnings.includes("offer");
-/** Money in anything but a message: the setting's rule holds, and the owner has to approve as well. So an app can't use it to get around an approver. */
-const ownerToo = (request: Request) => isOffer(request) && request.content.type !== "message";
 
-/** Who may approve. An offer in a message is the owner's decision alone. */
+/** Who may approve. For an offer the setting's rule holds and the owner has to approve as well, so nobody gets around an approver by calling something an offer. */
 export const approversOf = (request: Request, settings: Settings): string[] => {
-  if (isOffer(request) && !ownerToo(request)) return [settings.owner];
   const approvers = request.rule.approvers.filter((p) => settings.people.includes(p));
-  if (!ownerToo(request)) return approvers;
+  if (!isOffer(request)) return approvers;
   return neededFor(request, settings) === 1 ? [settings.owner] : [...new Set([settings.owner, ...approvers])];
 };
 
@@ -409,12 +406,26 @@ export class Engine {
     if (state !== "pending" || rule.noAnswer === "wait") return null;
     if (rule.noAnswer === "deny") return request.createdAt + rule.afterSeconds! * 1000;
     const today = ruleFor(this.settings, request.kind);
-    // Anyone at the page can edit without a passkey, so an edited text always needs a person.
-    const allowed = !this.stopped && !request.editedBy && request.warnings.length === 0 && today.noAnswer === "approve" && this.apps.has(request.app)
-      && (rule.approveNumbers && today.approveNumbers || !mayHoldAmount(request.content));
     // Time in which nobody could say no doesn't count, nor does time before the owner allowed this.
     const after = Math.max(rule.afterSeconds!, today.afterSeconds ?? 0) * 1000;
-    return allowed ? Math.max(request.createdAt, this.#countsFrom) + after : null;
+    return this.needsPerson(request).length ? null : Math.max(request.createdAt, this.#countsFrom) + after;
+  }
+
+  /** Why a request of a kind that approves by itself waits for a person all the same. */
+  needsPerson(request: Request): string[] {
+    const { rule } = request;
+    if (rule.noAnswer !== "approve") return [];
+    const today = ruleFor(this.settings, request.kind);
+    const why = {
+      stopped: !!this.stopped,
+      // Anyone at the page can edit without a passkey.
+      edited: !!request.editedBy,
+      warning: request.warnings.length > 0,
+      setting: today.noAnswer !== "approve",
+      app: !this.apps.has(request.app),
+      amount: !(rule.approveNumbers && today.approveNumbers) && mayHoldAmount(request.content),
+    };
+    return Object.entries(why).filter(([, holds]) => holds).map(([reason]) => reason);
   }
 
   current(entry: Entry): Entry {
@@ -550,14 +561,14 @@ export class Engine {
 /** The name of the setting that holds the rule for a kind. */
 const kindOf = (settings: Pick<Settings, "kinds">, kind: string) => Object.hasOwn(settings.kinds, kind) ? kind : DEFAULT_KIND;
 
-/** Only the owner can approve an offer in a message, so there is nobody else to add a second approval. */
+/** The owner comes on top for an offer, if the setting doesn't name them. */
 export const neededFor = (request: Request, { owner }: Settings): number =>
-  ownerToo(request) ? request.rule.approvals + (request.rule.approvers.includes(owner) ? 0 : 1) : isOffer(request) ? 1 : request.rule.approvals;
+  request.rule.approvals + (isOffer(request) && !request.rule.approvers.includes(owner) ? 1 : 0);
 
 /** Someone who was removed since no longer counts. */
 export const approvalsOf = ({ request, answers }: Entry, settings: Settings): number => {
   const from = answers.filter(({ choice, person }) => choice === "approve" && approversOf(request, settings).includes(person)).map(({ person }) => person);
-  if (!ownerToo(request) || from.includes(settings.owner)) return from.length;
+  if (!isOffer(request) || from.includes(settings.owner)) return from.length;
   // One place stays free for the owner.
   return Math.min(from.length, neededFor(request, settings) - 1);
 };

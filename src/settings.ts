@@ -7,7 +7,7 @@ export type Rule = {
   noAnswer: "wait" | "deny" | "approve";
   /** When `noAnswer` applies. Missing for "wait". */
   afterSeconds?: number;
-  /** Approve by itself even a request with an app's own fields or with a number, which may be an amount nobody recognised. */
+  /** Approve by itself even a request with an app's own fields or with a digit, which may be an amount nobody recognised. */
   approveNumbers?: boolean;
   approvalLastsSeconds: number;
   ask: ("push" | "queue")[];

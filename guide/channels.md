@@ -148,7 +148,7 @@ Stops everything, as the button does. A person on a call may say "stop". Only th
 | `too-late` | The challenge is unknown, used or older than five minutes | Asks for a new challenge |
 | `changed` | `requestHash` or `choice` differs from the challenge | Asks for a new challenge |
 | `proof-refused` | The verifier said no, or the proof is for something else | Counts as a failed proof |
-| `verifier-unavailable` | The verifier gave no answer | Tells the person, and sends `pageUrl` from the list. Counts as a failed proof unless it certainly never looked at the proof |
+| `verifier-unavailable` | The verifier gave no answer. With `retryAfterSeconds` it wasn't asked, and the challenge still works | Tells the person, and sends `pageUrl` from the list. Counts as a failed proof unless it certainly never looked at the proof |
 | `proof-not-enough` | The proof is good, but its kind isn't in `proofs` for this kind | Sends `pageUrl` |
 | `not-yours`, `warning-not-accepted`, `missing-reason`, `hash-mismatch` | As on the page | |
 
@@ -160,7 +160,7 @@ Each person approves a request once, and can still refuse it while others are as
 
 After **5 failed proofs in a row** for one person on one channel, that channel is blocked for that person, and the owner gets a notification. A good proof resets the count.
 
-Human Review checks one proof at a time for each person and channel; another answer meanwhile gets `busy`. Each try counts before its proof is checked, so a restart meanwhile still counts as a failure until a good proof comes. A check that takes longer than 30 seconds or ends without an answer is a failed proof, because that may be how a program says no. Only a program that can't be started, or a verifier that says `unavailable`, doesn't count. A proof that the settings don't accept for the request doesn't reset the count. The page and other channels still work, so an attacker on one channel can't lock anyone out of the passkey. The owner unblocks the person in **Settings** → **Channels**, with the passkey.
+Human Review checks one proof at a time for each person and channel; another answer meanwhile gets `busy`. Each try counts before its proof is checked, so a restart meanwhile still counts as a failure until a good proof comes. A check that takes longer than 30 seconds or ends without an answer is a failed proof, because that may be how a program says no. Only a program that can't be started, or a verifier that says `unavailable`, doesn't count; the next try for this person on this channel then has to wait 10 seconds. A proof that the settings don't accept for the request doesn't reset the count. The page and other channels still work, so an attacker on one channel can't lock anyone out of the passkey. The owner unblocks the person in **Settings** → **Channels**, with the passkey.
 
 ## What the log keeps
 

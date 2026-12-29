@@ -1,6 +1,6 @@
 id: money-second-look
 title: "What the review of pull request 21 found: amounts that slip past, stuck requests, checks that could not run"
-status: in_review
+status: done
 depends_on: [own-fields-and-money]
 files: [src/content.ts, src/settings.ts, src/engine.ts, src/http.ts, src/verifier.ts, web/app.js]
 acceptance:

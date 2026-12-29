@@ -292,7 +292,7 @@ test("every field of an app's own kind is in the text: the payee, the amount and
   const [{ text }] = (await chat.call("GET", "/v1/channel/requests")).body.requests;
   const lines = text.split("\n");
   assert.ok(lines.includes(`What: ${sent.content.title}`));
-  assert.ok(lines.includes("Warning: This names an amount of money, or the app calls it an offer. The owner has to approve it too."));
+  assert.ok(lines.includes("Warning: This looks like an offer or names an amount of money. The owner has to approve it too."));
   assert.ok(lines.includes("The app chose the names of these fields itself. This is not a message."));
   for (const { label, value, format } of sent.content.fields) {
     assert.ok(lines.includes(`Field: ${label}${format === "code" ? " (exactly as written)" : ""}`), label);
@@ -380,12 +380,21 @@ test(`after ${MAX_FAILED_PROOFS} failed proofs the channel is blocked for that p
 
 test("a check that couldn't run doesn't count as a failed proof, but one that ends without an answer does", async (t) => {
   const run = async (proofs: ProofVerifier, tries: number) => {
-    const { chat, ask, challenge, answer, core } = await setup(t, { proofs }) as any;
+    const { chat, ask, challenge, answer, core, pass } = await setup(t, { proofs }) as any;
     const asked = await ask();
     const codes = new Set<string>();
     for (let i = 0; i < tries && !core.isBlocked(chat.id, OWNER); i += 1) {
       const { body: made } = await challenge(chat, asked);
-      codes.add((await answer(chat, asked, made, proofOf(made))).body.error.code);
+      const { code, retryAfterSeconds } = (await answer(chat, asked, made, proofOf(made))).body.error;
+      codes.add(code);
+      if (core.failedProofs.size === 0) {
+        const before = core.history.length;
+        const { body: next } = await challenge(chat, asked);
+        assert.equal((await answer(chat, asked, next, proofOf(next))).body.error.retryAfterSeconds, 10, "a pause, and the challenge still works");
+        assert.equal(core.history.length, before, "nothing more in the log");
+        assert.equal(retryAfterSeconds, undefined);
+        pass(10_001);
+      }
     }
     assert.equal(core.get(asked.requestId).state, "pending");
     return { codes: [...codes], blocked: core.isBlocked(chat.id, OWNER), failed: core.failedProofs.size };

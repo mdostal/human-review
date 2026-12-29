@@ -340,7 +340,8 @@ test("Read on: at every size, Approve comes only after each line of what is sign
       await settle();
       let now = await browser.run(watch);
       for (let i = 0; now.label === "Read on" && i < 100; i += 1) {
-        await browser.run(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }))`);
+        // Only while it still says so: on a slow machine it may have changed since, and then the key approves.
+        await browser.run(`document.querySelector(".actions .primary").innerText === "Read on" && document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }))`);
         await settle();
         now = await browser.run(watch);
       }
@@ -643,6 +644,7 @@ test("a request nobody can approve any more says so, and approving by itself wit
   core.changeSettings(OWNER, { ...core.settings, people: [OWNER], kinds: { ...core.settings.kinds, "invoice.pay": { ...rule, noAnswer: "approve", afterSeconds: 0 } } }, "test");
   await load();
   await browser.sees("This can't be approved any more");
+  assert.doesNotMatch(await browser.run("document.body.innerText"), /keeps waiting/);
   await browser.click("Refuse");
   await browser.type("[name=reason]", "Ask again");
   await browser.click("Refuse");
@@ -652,11 +654,17 @@ test("a request nobody can approve any more says so, and approving by itself wit
   await browser.click("Settings");
   await browser.sees("Kinds of approval");
   await browser.run(`[...document.querySelectorAll("details.kind")].find((kind) => kind.innerText.includes("invoice.pay")).open = true`);
-  await browser.sees("Even with an app's own fields or a number");
+  await browser.sees("Even with an app's own fields or a digit");
   const inKind = (code: string) => browser.run(`(() => { const kind = [...document.querySelectorAll("details.kind")].find((kind) => kind.innerText.includes("invoice.pay")); return ${code}; })()`);
   assert.equal(await inKind(`kind.querySelector("[name=numbers]").checked`), false);
   await inKind(`(kind.querySelector("[name=numbers]").click(), kind.querySelector("button.primary").click())`);
   for (let i = 0; !core.settings.kinds["invoice.pay"].approveNumbers && i < 200; i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
   assert.equal(core.settings.kinds["invoice.pay"].approveNumbers, true);
+
+  const { "invoice.pay": now, ...kinds } = core.settings.kinds;
+  core.changeSettings(OWNER, { ...core.settings, kinds: { ...kinds, "invoice.pay": { ...rule, noAnswer: "approve", afterSeconds: 0 } } }, "test");
+  await ask({ kind: "invoice.pay", why: "The bakery sent its invoice.", content: { type: "fields", title: "Pay the bakery", fields: [{ label: "Amount", value: "five thousand" }] } });
+  await load();
+  await browser.sees("It isn't approved by itself, because it has a digit or an app's own fields, which could be an amount of money. It waits for a person.");
   assert.deepEqual(browser.errors, []);
 });
