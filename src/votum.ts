@@ -1,9 +1,10 @@
-import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { request } from "node:http";
 import { dirname } from "node:path";
 import { hashOf } from "./canonical.ts";
 import { HIDDEN } from "./content.ts";
 import { Refusal, invalid } from "./errors.ts";
+import { watchList } from "./watch.ts";
 import { boolean, integer, line, list, object, oneOf, optional, sha256Hex, text, webLink } from "./validate.ts";
 
 /** `problem` says why this one can't be answered here. It is still shown, so that nobody waits for it in vain. */
@@ -22,7 +23,6 @@ const MESSAGE = "votum.human-request/2";
 const COMMENT = "votum.human-request/3";
 const FORMATS = ["votum.human-request/1", MESSAGE, COMMENT];
 const HISTORY_PAGE = 50;
-const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 /** Strict, because the person signs all of it: a field that the page doesn't know would be signed unseen. */
 const parseMessage = object({
@@ -153,29 +153,9 @@ export class Votum {
     if (stopped !== true) throw unavailable("gave an unexpected answer");
   }
 
-  /**
-   * Calls `found` once for each request, so that the person gets a push. The file remembers them across restarts.
-   * Each one is written down first: after a crash a push may be missing, but never comes twice. Returns a function that ends it.
-   */
+  /** Calls `found` once for each request, so that the person gets a push. See watchList. */
   watch(file: string, found: (request: VotumRequest) => void, seconds = 15): () => void {
-    let known: Record<string, number> = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-    const look = async () => {
-      const requests = await this.list().catch(() => null);
-      const fresh = requests?.filter(({ requestHash }) => !Object.hasOwn(known, requestHash));
-      if (!requests || !fresh!.length) return;
-      const now = Date.now();
-      const listed = new Set(requests.map(({ requestHash }) => requestHash));
-      const kept = Object.entries(known).filter(([hash, at]) => listed.has(hash) || at > now - WEEK);
-      const next = Object.fromEntries([...kept, ...fresh!.map(({ requestHash }) => [requestHash, now])]);
-      writeFileSync(`${file}.new`, JSON.stringify(next), { mode: 0o600 });
-      renameSync(`${file}.new`, file);
-      known = next;
-      fresh!.forEach(found);
-    };
-    const safely = () => void look().catch((error) => console.error(`votum: ${error.message}`));
-    safely();
-    const timer = setInterval(safely, seconds * 1000).unref();
-    return () => clearInterval(timer);
+    return watchList("votum", () => this.list(), file, found, seconds);
   }
 
   async decide(decision: { choice: string }) {

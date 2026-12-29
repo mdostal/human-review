@@ -9,13 +9,14 @@ import { Refusal, invalid } from "./errors.ts";
 import { AUTOMATIC, type Change, type EventRow, PAGE_CHANNEL, PASSKEY, type Wanted, findPast, historyPage } from "./history.ts";
 import { DAMAGED_LOG_ADVICE } from "./log.ts";
 import { API_VERSION, openapi } from "./openapi.ts";
+import type { Portunus, PortunusRequest } from "./portunus.ts";
 import type { Push } from "./push.ts";
 import { firstSettings } from "./settings.ts";
 import { boolean, line, list, object, oneOf, optional, text } from "./validate.ts";
 import type { ProofVerifier, Verifier } from "./verifier.ts";
 import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "./votum.ts";
 
-export type Parts = { core: Engine; verifier: Verifier; push: Push; votum?: Votum; proofs?: ProofVerifier; origin: string; now?: () => number; proofCheckLasts?: number };
+export type Parts = { core: Engine; verifier: Verifier; push: Push; votum?: Votum; portunus?: Portunus; proofs?: ProofVerifier; origin: string; now?: () => number; proofCheckLasts?: number };
 
 const DAY = 24 * 60 * 60 * 1000;
 const SESSION_LASTS = 30 * DAY;
@@ -32,7 +33,7 @@ const WEB = join(import.meta.dirname, "../web");
 const DOCS = join(import.meta.dirname, "../docs");
 
 /** Addresses inside the page. The page itself decides what to show. */
-const PAGES = /^\/(history|settings|enrol|(r|votum)\/[\w-]{1,100})?$/;
+const PAGES = /^\/(history|settings|enrol|(r|votum|portunus)\/[\w-]{1,100})?$/;
 const FILES: Record<string, [string, string]> = {
   "/index.html": [join(WEB, "index.html"), "text/html"],
   "/app.js": [join(WEB, "app.js"), "text/javascript"],
@@ -62,7 +63,7 @@ const HEADERS = {
 type Call = { id: string; body: any; query: URLSearchParams; person: string; app: App; channel: Channel; response: ServerResponse; request: IncomingMessage };
 type Route = { method: string; path: string; who: "anyone" | "person" | "app" | "channel"; run: (call: Call) => unknown };
 
-export function createService({ core, verifier, push, votum, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS }: Parts): Server {
+export function createService({ core, verifier, push, votum, portunus, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS }: Parts): Server {
   const host = new URL(origin).host;
   const secure = origin.startsWith("https:");
   const cookieName = secure ? "__Host-human-review" : "human-review";
@@ -178,6 +179,19 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     if (answer.choice !== "approve" && !plainNo && !answer.reason) throw new Refusal("missing-reason", "Say why.", 422);
     const missing = ["approve", "overrule"].includes(answer.choice) ? votumMustAccept(request).filter((warning) => !answer.acknowledged?.includes(warning)) : [];
     if (missing.length) throw new Refusal("warning-not-accepted", `Accept the warning first: ${missing.join(", ")}.`, 422);
+    return payloads.answer({ ...answer, requestHash, person });
+  };
+  /** Portunus checks the passkey itself, against its own list of who may answer. */
+  const portunusAnswer = object({ choice: oneOf("approve", "reject"), reason: optional(text(2000)) });
+  const isPortunusApprover = (item: PortunusRequest, person: string) => Array.isArray(item.request.approvers) && item.request.approvers.includes(person);
+  const checkPortunus = async (requestHash: string, person: string, input: unknown) => {
+    if (!portunus) throw new Refusal("not-found", "Portunus isn't connected.", 404);
+    const answer = portunusAnswer(input, "answer");
+    const item = await portunus.find(requestHash);
+    if (!isPortunusApprover(item, person)) throw new Refusal("not-yours", "Portunus asks someone else.", 403);
+    if (item.problem) throw new Refusal("unknown-format", item.problem);
+    if (core.stopped && answer.choice !== "reject") throw new Refusal("stopped", "Everything is stopped. Resume first.");
+    // The same payload as Votum's answers, so that Portunus checks the same hash.
     return payloads.answer({ ...answer, requestHash, person });
   };
   const split = ({ proof, ...rest }: any = {}) => ({ proof, rest });
@@ -382,7 +396,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     { method: "GET", path: "/api/me", who: "anyone", run: ({ request }) => {
       const person = personOf(request);
       return person
-        ? { person, owner: person === core.settings.owner, logBroken: !core.healthy, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), votum: !!votum }
+        ? { person, owner: person === core.settings.owner, logBroken: !core.healthy, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), votum: !!votum, portunus: !!portunus }
         : { person: null };
     } },
     { method: "POST", path: "/api/enrol/begin", who: "anyone", run: ({ body }) => {
@@ -422,13 +436,16 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       const waiting = all().filter((entry) => entry.state === "pending").map((entry) => view(entry, person));
       // The soonest deadline first, then the oldest.
       waiting.sort((a, b) => (a.automaticAt ?? Infinity) - (b.automaticAt ?? Infinity) || a.request.createdAt - b.request.createdAt);
-      const [state, fromVotum] = await Promise.all([askStops(), votum ? votum.list().then(
+      const [state, fromVotum, fromPortunus] = await Promise.all([askStops(), votum ? votum.list().then(
         (requests) => ({ requests: requests.filter(({ request }) => request.person === person).map(viewVotum) }),
+        (error) => ({ requests: [], problem: error.message }),
+      ) : { requests: [] }, portunus ? portunus.list().then(
+        (requests) => ({ requests: requests.filter((item) => isPortunusApprover(item, person)) }),
         (error) => ({ requests: [], problem: error.message }),
       ) : { requests: [] }]);
       // For the first steps on the empty page. Votum holds its own requests, so they don't count here.
       const setup = { push: push.has(person), apps: core.apps.size > 0, asked: person === core.settings.owner ? core.entries.size > 0 : [...core.entries.values()].some(({ request }) => approversOf(request, core.settings).includes(person)) };
-      return { ...state, waiting, votum: fromVotum, setup };
+      return { ...state, waiting, votum: fromVotum, portunus: fromPortunus, setup };
     } },
     { method: "GET", path: "/api/stops", who: "person", run: askStops },
     { method: "GET", path: "/api/requests/:", who: "person", run: ({ id, person }) => view(core.get(id), person) },
@@ -452,6 +469,20 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       const { proof, rest } = split(body);
       const decision = await checkVotum(id, person, rest);
       await votum!.decide({ ...decision, proof });
+      return { recorded: true };
+    } },
+
+    { method: "GET", path: "/api/portunus/:", who: "person", run: async ({ id, person }) => {
+      const item = portunus && await portunus.find(id);
+      if (!item || !isPortunusApprover(item, person)) throw new Refusal("not-found", "Portunus no longer waits for this answer.", 404);
+      return item;
+    } },
+    { method: "POST", path: "/api/portunus/:/challenge", who: "person", run: async ({ id, person, body }) => portunus!.challenge(hashOf(await checkPortunus(id, person, body)), person) },
+    { method: "POST", path: "/api/portunus/:/answer", who: "person", run: async ({ id, person, body }) => {
+      const { proof, rest } = split(body);
+      if (typeof proof !== "object" || proof === null || Array.isArray(proof)) throw invalid("The proof is missing.");
+      const { choice, reason } = await checkPortunus(id, person, rest);
+      await portunus!.decide({ requestHash: id, choice, reason, person, proof });
       return { recorded: true };
     } },
 

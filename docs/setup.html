@@ -93,12 +93,28 @@ WantedBy=default.target
 <li><strong>Stop all</strong> stops Votum too, also when an app calls it. If that fails, the page says so in red and you can try again. Resuming Human Review doesn't resume Votum: only <code>votum resume</code> can, on Votum's computer. Until then the history says that Votum is stopped. If Votum is resumed while Human Review is still stopped, the page says so and can stop it again.</li>
 <li><strong>Notifications</strong> come once for each request, also for one that arrived while Human Review was off. The first start with this version can repeat one for a request that already waits.</li>
 </ul>
+<h2 id="portunus-requests">Portunus requests</h2>
+<p>Portunus can send its own requests here too, such as an agent that asks to read a password. You answer them with the same passkey, and <strong>Portunus checks the signature itself</strong>. Human Review only carries the request and the answer. Portunus listens on no port and holds no token of Human Review: the service runs Portunus's command line. Add to <code>~/.human-review/config.json</code> the absolute path of the same <code>portunus</code> that holds the secrets, and its home:</p>
+<pre class="code"><code>&quot;portunus&quot;: { &quot;command&quot;: [&quot;/home/you/.local/bin/portunus&quot;], &quot;env&quot;: { &quot;PORTUNUS_HOME&quot;: &quot;/home/you/.portunus&quot; } }
+</code></pre>
+<p>Nothing else of the service's environment is passed on, so the home must be given here. <code>timeoutSeconds</code> (15 by default) limits each call. Then turn it on in Portunus, at its terminal, with the address of this page. It must be one of the <code>origins</code> in <code>passkey-config.json</code>:</p>
+<pre class="code"><code>portunus review config --enable --url https://computer.example.ts.net --approver you@example.com
+</code></pre>
+<ul>
+<li><strong>Requests</strong> show in the same list, at <code>/portunus/&lt;requestHash&gt;</code>: the question, the item (reference, kind, service, account), the reason, what happens if you refuse, who asked, marked <strong>not verified</strong>, and what an approval allows: the action, once or not, the access, for how long, starting when you approve. Links, an amount and a merchant are shown when there are any. A secret is never shown.</li>
+<li><strong>The answer</strong> goes back to Portunus. If Portunus says no, the page says why, and nothing is tried again. If Portunus can't be reached, nothing is approved. If it didn't confirm the answer, the page says to look at the terminal before answering again.</li>
+<li><strong>What Portunus no longer lists</strong> goes away here too, for example when it was answered at the terminal. Portunus keeps the record, so these requests aren't in History.</li>
+<li><strong>Some requests never come here:</strong> rotations, the most powerful items and whatever you keep to the terminal (<code>portunus review config --terminal-only &lt;item&gt;</code>).</li>
+<li>A request in a format or with a field that this version doesn't know is shown without buttons.</li>
+<li><strong>Notifications</strong> come once for each request.</li>
+</ul>
 <h2 id="files">Files</h2>
 <p>Everything is in <code>~/.human-review</code>, or in the folder that <code>HUMAN_REVIEW_HOME</code> names.</p>
 <div class="scroll" tabindex="0"><table><thead><tr><th>File</th><th>What it holds</th></tr></thead>
 <tbody><tr><td><code>config.json</code></td><td>The owner, the address, the port and how passkeys are checked</td></tr>
 <tr><td><code>log.jsonl</code></td><td>Every request, answer, use and setting, <strong>with the full text of the messages</strong>. Back it up, and don't share it</td></tr>
 <tr><td><code>votum-seen.json</code></td><td>Which of Votum's requests you were notified about, as hashes</td></tr>
+<tr><td><code>portunus-seen.json</code></td><td>The same for Portunus's requests</td></tr>
 <tr><td><code>push.json</code></td><td>The devices that get notifications, and the key for that</td></tr></tbody></table></div>
 <h2 id="the-log">The log</h2>
 <p>The top of <strong>History</strong> says whether the log is intact: how many entries it has, when it was checked and the hash of the last entry. The service looks before each approval and use whether something else touched the file, and then reads all of it again. Otherwise it does so once a day. If it was changed, cut off or written to by something else, it names the first broken entry, and from then on nothing is approved or used until it is fixed. The service doesn't start with a damaged log.</p>

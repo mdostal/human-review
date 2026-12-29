@@ -73,6 +73,7 @@ You also get warnings for a message that is still unanswered, for a price or off
 | **MCP server** (`human-review mcp`) | Lets an agent ask, wait, use the approval and report. It has no tool to approve, resume or change settings |
 | **[Agent guard](guide/guard.md)** (`guard`) | Stops Claude Code and Codex from clicking and typing on mail and social sites |
 | **[Channels](guide/channels.md)** (a proposal) | Let another tool, such as a chat, show a request and pass on the answer with a proof of who gave it. Off until a kind's settings allow a channel |
+| **[Portunus requests](guide/setup.md)** (optional) | Portunus's own requests, such as reading a password, in the same list. Portunus checks the passkey answer itself |
 | **Votum** (optional, not public yet) | Rules and votes for larger setups. Its requests show in the same list and the same history, and **Stop all** stops it too |
 
 ## What isn't there yet
