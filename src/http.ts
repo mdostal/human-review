@@ -6,12 +6,11 @@ import { hashOf, sha256 } from "./canonical.ts";
 import { Challenges, channelRule, textOf } from "./channels.ts";
 import { type App, type Channel, type Engine, type Entry, approvalsOf, approversOf, mustAccept, neededFor, payloads } from "./engine.ts";
 import { Refusal, invalid } from "./errors.ts";
-import { AUTOMATIC, type Change, type EventRow, PAGE_CHANNEL, PASSKEY, type Wanted, findPast, historyPage } from "./history.ts";
+import { AUTOMATIC, type Change, type EventRow, PAGE_CHANNEL, PASSKEY, PRESS, type Wanted, findPast, historyPage, proofOf } from "./history.ts";
 import { DAMAGED_LOG_ADVICE } from "./log.ts";
 import { API_VERSION, openapi } from "./openapi.ts";
 import type { Portunus, PortunusRequest } from "./portunus.ts";
 import type { Push } from "./push.ts";
-import { firstSettings } from "./settings.ts";
 import { boolean, line, list, object, oneOf, optional, text } from "./validate.ts";
 import type { ProofVerifier, Verifier } from "./verifier.ts";
 import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "./votum.ts";
@@ -19,7 +18,8 @@ import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "
 export type Parts = { core: Engine; verifier: Verifier; push: Push; votum?: Votum; portunus?: Portunus; proofs?: ProofVerifier; origin: string; now?: () => number; proofCheckLasts?: number };
 
 const DAY = 24 * 60 * 60 * 1000;
-const SESSION_LASTS = 30 * DAY;
+/** How long a sign-in with the passkey lasts. Within it, one press answers the kinds that allow that. */
+export const SESSION_LASTS = 7 * DAY;
 const NONCE_LASTS = 5 * 60 * 1000;
 const MAX_BODY = 512 * 1024;
 const MAX_WAIT_SECONDS = 60;
@@ -132,6 +132,8 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
       stuck: entry.state === "pending" && approversOf(request, core.settings).length < neededFor(request, core.settings),
       canApprove: entry.state === "pending" && !answered && !!person && approversOf(request, core.settings).includes(person),
       canReject: entry.state === "pending" && !!person && [...request.rule.approvers, core.settings.owner].includes(person),
+      // One press in this signed-in browser is enough. Otherwise the passkey is asked for.
+      press: core.pressIsEnough(entry),
     };
   };
   const all = () => [...core.entries.values()].map((entry) => core.current(entry));
@@ -195,6 +197,8 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     return payloads.answer({ ...answer, requestHash, person });
   };
   const split = ({ proof, ...rest }: any = {}) => ({ proof, rest });
+  /** The page sends which email the person came from, if any. It isn't part of what is signed. */
+  const fromEmail = ({ email, ...rest }: any = {}) => ({ email: email as string | undefined, rest });
   /** Waits until something changes, the time is up or the caller hangs up. */
   const waitWhile = async (waiter: string, until: number, response: ServerResponse, waiting: () => boolean) => {
     waitsOf.set(waiter, (waitsOf.get(waiter) ?? 0) + 1);
@@ -431,6 +435,12 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
       setCookie(response, "", 0);
       return {};
     } },
+    { method: "POST", path: "/api/sign-out/everywhere", who: "person", run: ({ person, response }) => {
+      for (const [hash, session] of sessions) if (session.person === person) sessions.delete(hash);
+      setCookie(response, "", 0);
+      core.signedOutEverywhere(person);
+      return {};
+    } },
 
     { method: "GET", path: "/api/queue", who: "person", run: async ({ person }) => {
       const waiting = all().filter((entry) => entry.state === "pending").map((entry) => view(entry, person));
@@ -450,10 +460,17 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     { method: "GET", path: "/api/stops", who: "person", run: askStops },
     { method: "GET", path: "/api/requests/:", who: "person", run: ({ id, person }) => view(core.get(id), person) },
     { method: "POST", path: "/api/requests/:/challenge", who: "person", run: ({ id, person, body }) => challengeFor(core.checkAnswer(id, person, body), person) },
-    { method: "POST", path: "/api/requests/:/answer", who: "person", run: async ({ id, person, body }) => {
-      const { proof, rest } = split(body);
+    { method: "POST", path: "/api/requests/:/answer", who: "person", run: async ({ id, person, body, request }) => {
+      const { email, rest: answer } = fromEmail(body);
+      const { proof, rest } = split(answer);
+      if (proof === undefined) {
+        // One press: the session proves who it is, and the Origin that it came from the page. A browser says where a call came from as well.
+        const site = request.headers["sec-fetch-site"];
+        if (site !== undefined && site !== "same-origin") throw new Refusal("bad-origin", "This must come from the page itself.", 403);
+        return view(core.pressAnswer(id, person, rest, email), person);
+      }
       await prove(core.checkAnswer(id, person, rest), person, proof);
-      return view(core.answer(id, person, rest, proof, undefined, verifier.proofType), person);
+      return view(core.answer(id, person, rest, proof, undefined, verifier.proofType, email), person);
     } },
     { method: "POST", path: "/api/requests/:/edit", who: "person", run: ({ id, person, body }) => {
       if (!view(core.get(id), person).canReject) throw new Refusal("not-yours", "Someone else has to answer this.", 403);
@@ -696,8 +713,8 @@ const ownRow = ({ request, state, result, automatic, automaticRule, answers, use
   answers: answers.map(howAnswered),
 });
 /** How an answer came in, in words the page writes out. An answer from before this was kept came on the page, with a passkey. */
-export const howAnswered = ({ person, choice, via, checkedBy, at }: Entry["answers"][number]) => ({
-  person, choice, at, channel: via?.channel ?? PAGE_CHANNEL, proof: via?.method ?? PASSKEY, checkedBy: via?.checkedBy ?? checkedBy,
+export const howAnswered = ({ person, choice, via, checkedBy, press, email, at }: Entry["answers"][number]) => ({
+  person, choice, at, channel: via?.channel ?? PAGE_CHANNEL, proof: proofOf({ via, press }), checkedBy: via?.checkedBy ?? checkedBy, ...email && { email: true },
 });
 const votumRow = ({ requestHash, request, state, result, decision, problem }: VotumPast) => ({
   href: `/votum/${requestHash}`, app: "Votum", votum: true, kind: request.subject?.action ?? "unknown", at: Date.parse(request.createdAt),
@@ -708,12 +725,12 @@ const votumRow = ({ requestHash, request, state, result, decision, problem }: Vo
   answers: decision ? [{ person: decision.person, choice: decision.choice, at: decision.at, channel: PAGE_CHANNEL, proof: PASSKEY }] : [],
 });
 
-const EVENTS = ["settings", "app-added", "app-removed", "stopped", "resumed", "channel-added", "channel-removed", "channel-blocked", "channel-unblocked"];
+const EVENTS = ["settings", "app-added", "app-removed", "stopped", "resumed", "channel-added", "channel-removed", "channel-blocked", "channel-unblocked", "signed-out-everywhere"];
 /** What happened besides requests, oldest first. A settings change says what changed. Tokens and proofs stay out. */
 const eventRows = (core: Engine): EventRow[] => {
   const channels = new Map<string, string>();
   const apps = new Map<string, string>();
-  let settings: unknown = firstSettings(core.settings.owner);
+  let settings: unknown = core.first;
   const rows: EventRow[] = [];
   for (const event of core.history) {
     if (event.type === "channel-added") channels.set(event.channel.id, event.channel.name);
@@ -753,7 +770,7 @@ const filterOptions = (core: Engine, votum: boolean, timeline: EventRow[]) => {
   return {
     people: sorted([...core.settings.people, ...answers.map(({ person }) => person)]),
     channels: [PAGE_CHANNEL, ...sorted([...timeline.map(({ channel }) => channel), ...answers.map(({ via }) => via?.channel)]).filter((name) => name !== PAGE_CHANNEL)],
-    proofs: [PASSKEY, ...sorted(answers.map(({ via }) => via?.method)).filter((name) => name !== PASSKEY), AUTOMATIC],
+    proofs: [PASSKEY, PRESS, ...sorted(answers.map(({ via }) => via?.method)).filter((name) => name !== PASSKEY && name !== PRESS), AUTOMATIC],
     apps: sorted([...timeline.map(({ app }) => app), ...entries.map(({ usedBy }) => usedBy), ...core.apps.values().map(({ name }) => name), votum ? "Votum" : undefined]),
     kinds: sorted(entries.map(({ request }) => request.kind)),
   };

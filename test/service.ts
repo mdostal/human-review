@@ -37,13 +37,15 @@ async function freePort(): Promise<number> {
   return free ? port : freePort();
 }
 
-export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; portunus?: Portunus; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number } = {}) {
+export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; portunus?: Portunus; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number; press?: boolean } = {}) {
   const dir = tempDir(t);
   const port = await freePort();
   const origin = `http://localhost:${port}`;
   const log = new Log(`${dir}/log.jsonl`);
   const core = new Engine(log, OWNER, over.now);
-  core.changeSettings(OWNER, { ...core.settings, people: [OWNER, SAM] }, "test");
+  // The tests from before one press was a choice ask for the passkey everywhere. `press` keeps the first settings as they are.
+  const kinds = over.press ? core.settings.kinds : Object.fromEntries(Object.entries(core.settings.kinds).map(([kind, { answer, ...rule }]) => [kind, rule]));
+  core.changeSettings(OWNER, { ...core.settings, people: [OWNER, SAM], kinds }, "test");
   const { token } = core.addApp(OWNER, { name: "Mailer", kinds: [...KINDS, ...over.kinds ?? []] }, "test");
   const pushed: string[] = [];
   const push = new Push(dir, "mailto:olive@example.com", over.send ?? (async (url) => { pushed.push(url); return { status: 201 }; }));
@@ -74,7 +76,7 @@ export async function service(t: TestContext, over: { verifier?: (origin: string
     };
     /** For a file, which isn't JSON. */
     const raw = (path: string) => fetch(origin + path, { headers: { ...page, Cookie: cookie } });
-    return { call: asked, proofFor, raw };
+    return { call: asked, proofFor, raw, cookie };
   };
   return { origin, port, core, token, call, app, signIn, verifier, pushed, push, dir };
 }
