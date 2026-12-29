@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { API_VERSION, openapi } from "../src/openapi.ts";
-import { OWNER, action, invoice, message } from "./helpers.ts";
+import { OWNER, action, invoice, merge, message } from "./helpers.ts";
 import { misfits } from "./schema.ts";
 import { service } from "./service.ts";
 
@@ -48,7 +48,7 @@ test("every answer of the running service fits its description", async (t) => {
 
   assert.deepEqual(await check("GET", "/v1/openapi.json", "/v1/openapi.json", undefined, call), spec);
   await check("GET", "/health", "/health", undefined, call);
-  const asks = [message({ key: "m1" }), action("pull-request.merge"), invoice({ kind: "invoice.pay" })];
+  const asks = [message({ key: "m1" }), action("pull-request.merge"), merge(), invoice({ kind: "invoice.pay" })];
   for (const ask of asks) {
     const asked = await check("POST", "/v1/requests", "/v1/requests", ask);
     const path = `/v1/requests/${asked.requestId}`;

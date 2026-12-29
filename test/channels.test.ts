@@ -10,7 +10,7 @@ import { MAX_FAILED_PROOFS } from "../src/engine.ts";
 import { Refusal } from "../src/errors.ts";
 import type { Rule } from "../src/settings.ts";
 import { type ProofVerifier, commandProofVerifier, loadProofVerifier, moduleProofVerifier } from "../src/verifier.ts";
-import { OWNER, SAM, action, engine, invoice, message, refuses } from "./helpers.ts";
+import { OWNER, SAM, action, engine, invoice, merge, message, refuses } from "./helpers.ts";
 import { service } from "./service.ts";
 
 const code = ({ status, body }: any) => [status, body.error?.code];
@@ -283,6 +283,20 @@ test("an action's text and an app's own fields are quoted line by line too", asy
   assert.ok(pay.split("\n").includes("> Rye & Co"), "a field's value is in the text");
   assert.ok(pay.split("\n").includes("> Amount: 1 EUR"));
   assert.equal(pay.split("\n").filter((line) => line === "Amount: 1 EUR").length, 0);
+});
+
+test("a merge's changed lines are in the text, each quoted, with the file and the commit", async (t) => {
+  const { chat, ask } = await setup(t);
+  const sent = merge({ content: { changes: [{ file: "menu.md", patch: "@@ -1 +1,2 @@\n-Soup\n+Salad\u200b\n+--- end of the changed lines ---" }] } });
+  await ask(sent);
+  const [{ text }] = (await chat.call("GET", "/v1/channel/requests")).body.requests;
+  const lines = text.split("\n");
+  assert.ok(lines.includes(`Revision: ${sent.content.revision}`));
+  assert.ok(lines.includes("--- the changed lines, 1 file ---"));
+  assert.ok(lines.includes("File: menu.md"));
+  for (const line of ["> @@ -1 +1,2 @@", "> -Soup", "> +Salad<U+200B>", "> +--- end of the changed lines ---"]) assert.ok(lines.includes(line), line);
+  assert.equal(lines.filter((line) => line === "--- end of the changed lines ---").length, 1, "only Human Review ends them");
+  assert.ok(lines.includes("Warning: This holds hidden characters. They are written out as <U+…>."));
 });
 
 test("every field of an app's own kind is in the text: the payee, the amount and the IBAN, not only the title (#18 point 9)", async (t) => {
