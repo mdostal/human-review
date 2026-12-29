@@ -379,12 +379,31 @@ function contentOf(content) {
     h("p", { className: "meta" }, "The app chose these names itself. This is not a message."), h("dl", {}, content.fields.map(ownField)));
   if (content.type === "action") {
     return h("section", { className: "card" }, h("dl", {}, field("Target", plain(content.target)), content.revision && field("Exact version", h("code", {}, plain(content.revision)))),
-      content.text && h("div", { className: "body" }, plain(content.text)));
+      content.text && h("div", { className: "body" }, plain(content.text)), content.changes && changesOf(content));
   }
   return h("section", { className: "card", "aria-label": "Message" },
     h("dl", {}, field("From", plain(content.account)), field("To", people(content.to)), content.cc?.length > 0 && field("Copy to", people(content.cc)), content.subject !== undefined && field("Subject", h("strong", {}, plain(content.subject)))),
     h("div", { className: "body" }, plain(content.body)),
     content.attachments?.length > 0 && h("ul", { className: "files" }, content.attachments.map((file) => h("li", {}, plain(file.name), ` (${Math.max(1, Math.round((file.bytes ?? file.size) / 1024))} KB) `, h("code", { className: "address" }, file.sha256)))));
+}
+
+const DIFF_LINES = { "@": "hunk", "+": "added", "-": "removed", "\\": "note" };
+/** One line of a diff. A carriage return at its end is written out, so that a change of line endings shows. */
+const diffLine = (text) => {
+  const end = text.endsWith("\r");
+  return h("div", { className: DIFF_LINES[text[0]] ?? "same" }, plain(end ? text.slice(0, -1) : text), end && h("mark", { title: "A carriage return" }, "CR"));
+};
+
+/** Every changed line, file by file. They are what is approved, together with the commit. */
+function changesOf({ changes, revision }) {
+  const lines = changes.flatMap(({ patch }) => patch.split("\n"));
+  const count = (sign) => lines.filter((text) => text[0] === sign).length;
+  return h("section", { className: "changes", "aria-label": "The changed lines" }, h("h2", {}, "The changed lines"),
+    h("p", { className: "meta" }, `${changes.length} ${changes.length === 1 ? "file" : "files"}, ${count("+")} added and ${count("-")} removed lines, in `, h("code", {}, plain(revision)),
+      ". You approve exactly these lines and this commit."),
+    changes.map(({ file, previousFile, patch }) => h("section", { className: "file" },
+      h("h3", {}, h("code", {}, plain(file))), previousFile && h("p", { className: "meta" }, "Renamed from ", h("code", {}, plain(previousFile))),
+      h("div", { className: "diff" }, patch.split("\n").map(diffLine)))));
 }
 
 const threadOf = (thread) => thread && h("section", { className: "thread" }, h("h2", {}, "Conversation so far"), h("p", { className: "meta" }, "The message goes into ", h("code", {}, plain(thread.id))),

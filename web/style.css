@@ -121,6 +121,13 @@ dd .body { border-top: 0; padding-top: 0; font-size: inherit; }
 .request > .card dd { font-size: var(--hr-text-lg); }
 .request > .card[aria-label] dd { font-size: var(--hr-text-base); }
 code.exact { display: block; white-space: pre-wrap; }
+.changes { border-top: 1px solid var(--hr-border); padding-top: var(--hr-space-4); }
+.changes h3 { font-size: var(--hr-text-base); margin: var(--hr-space-4) 0 var(--hr-space-2); }
+.diff { font: var(--hr-text-sm) var(--hr-font-mono); border: 1px solid var(--hr-border); border-radius: var(--hr-radius-sm); }
+.diff > div { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 var(--hr-space-2); min-height: 1.4em; }
+.diff .added { background: var(--hr-approved-bg); }
+.diff .removed { background: var(--hr-rejected-bg); }
+.diff .hunk, .diff .note { color: var(--hr-muted); }
 .one { display: block; width: fit-content; max-width: 100%; padding: 0 8px; border: 1px solid var(--hr-border); border-radius: var(--hr-radius-sm); }
 .one + .one { margin-top: 4px; }
 .files li + li { margin-top: var(--hr-space-2); }

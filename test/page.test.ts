@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { create } from "../examples/local-verifier.ts";
 import { fakeVotum, votumComment, votumMessage, votumRequest } from "./fake-votum.ts";
 import { openBrowser, skipWithoutBrowser } from "./browser.ts";
-import { OWNER, SAM, action, message } from "./helpers.ts";
+import { OWNER, SAM, action, merge, message } from "./helpers.ts";
 import { service } from "./service.ts";
 
 const skip = skipWithoutBrowser;
@@ -155,6 +155,24 @@ test("R5: what an agent writes is shown as text, with hidden characters and the 
   await browser.sees("evil.example");
   await browser.sees("holds hidden characters");
   assert.equal(await browser.run(`document.querySelectorAll("main img").length`), 0);
+  assert.deepEqual(browser.errors, []);
+});
+
+test("a merge shows its changed lines with the commit, hidden characters written out, and they have to be read before Approve", { skip }, async (t) => {
+  const { browser, ask, state, load } = await signedIn(t, { mobile: true });
+  const long = `@@ -1,90 +1,90 @@\n${"-Old line of the menu.\n+New line of the menu.\n".repeat(45)} if (guest\u202e) {}\r\n The last line.`;
+  const sent = merge({ content: { changes: [...merge().content.changes, { file: "long.md", patch: long }] } });
+  const asked = await ask(sent);
+  await load();
+  for (const text of ["The changed lines", "3 files, 47 added and 46 removed lines, in 9f1c2ab44e07d1b0c5a8e3f6d2b7a9c0e4f81d35", "You approve exactly these lines and this commit.",
+    "menu.md", "hours.md", "Renamed from opening.md", "-Winter soup", "+Spring salad", "\\ No newline at end of file", "U+202E", "CR", "The last line.", "holds hidden characters"]) await browser.sees(text);
+  assert.deepEqual(await browser.run(`[...document.querySelectorAll(".diff")][0].querySelectorAll("div").length`), 5, "one row for each line");
+  assert.deepEqual(await browser.run(`["hunk", "same", "removed", "added", "same"].map((name, index) => document.querySelector(".diff").children[index].className === name)`), [true, true, true, true, true]);
+  assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
+  assert.equal(await browser.run(`document.querySelector(".actions .primary").innerText`), "Read on", "the lines count as part of what has to be read");
+  await browser.approve();
+  await browser.sees("Approved.");
+  assert.equal(state(asked), "approved");
   assert.deepEqual(browser.errors, []);
 });
 

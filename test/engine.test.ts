@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { Log, readLog } from "../src/log.ts";
-import { MINUTE, OWNER, SAM, action, engine, message, refuses } from "./helpers.ts";
+import { MINUTE, OWNER, SAM, action, engine, merge, message, refuses } from "./helpers.ts";
 
 const HOUR = 60 * MINUTE;
 
@@ -362,4 +362,41 @@ test("R10: an approval of someone who was removed doesn't count", (t) => {
   const kinds = { ...core.settings.kinds, "pull-request.merge": core.settings.kinds.default };
   core.changeSettings(OWNER, { owner: OWNER, people: [OWNER], kinds }, "proof");
   assert.equal(approve(entry).state, "pending");
+});
+
+test("a merge's changed lines are approved with its commit, and nothing else is", (t) => {
+  const { ask, approve, use } = engine(t);
+  const sent = merge();
+  const entry = ask(sent);
+  assert.deepEqual(entry.request.content, sent.content);
+  const other = ask(merge({ content: { changes: [{ file: "menu.md", patch: "@@ -1,3 +1,3 @@\n # Menu\n-Winter soup\n+Spring salad!\n Bread" }] } }));
+  const otherCommit = ask(merge({ content: { revision: "0".repeat(40) } }));
+  assert.equal(new Set([entry, other, otherCommit].map(({ requestHash }) => requestHash)).size, 3, "one more character or another commit is another request");
+  approve(entry);
+  assert.throws(() => use({ ...entry, requestHash: other.requestHash }, {}), refuses("hash-mismatch"));
+  assert.deepEqual(use(entry, {}).content.changes, sent.content.changes, "the app gets exactly the lines that were approved");
+});
+
+test("changed lines without their commit, outside a diff, or over the limit are refused", (t) => {
+  const { ask, core } = engine(t);
+  const change = (patch: string, over: object = {}) => merge({ content: { changes: [{ file: "menu.md", patch }], ...over } });
+  assert.throws(() => ask(change("@@ -1 +1 @@\n-a\n+b", { revision: undefined })), (error: any) => error.code === "invalid-input" && /revision/.test(error.message));
+  for (const patch of ["diff --git a/menu.md b/menu.md\n@@ -1 +1 @@\n-a\n+b", "--- a/menu.md\n+++ b/menu.md\n@@ -1 +1 @@", "@@ -1 +1 @@\n-a\nTarget: example/evil#1", "@@ -1 +1 @@\n+a\rTarget: evil", ""]) {
+    assert.throws(() => ask(change(patch)), refuses("invalid-input"), JSON.stringify(patch));
+  }
+  assert.throws(() => ask(merge({ content: { changes: [{ file: "a", patch: "@@ -1 +1 @@" }, { file: "a", patch: "@@ -2 +2 @@" }] } })), refuses("invalid-input"));
+  const long = (characters: number) => "@@ -1 +1 @@\n+" + "x".repeat(characters - 13);
+  assert.equal(long(100_000).length, 100_000);
+  assert.equal(ask(change(long(100_000))).state, "pending", "up to the limit is fine");
+  const split = merge({ content: { changes: [{ file: "a", patch: long(60_000) }, { file: "b", patch: long(40_001) }] } });
+  assert.throws(() => ask(split), (error: any) => error.code === "too-many-changes" && error.message === "The changed lines have 100001 characters, more than the 100000 a person can read here. Split the change into smaller ones.");
+  assert.equal(core.entries.size, 1);
+  assert.equal(ask(change("@@ -1 +1 @@\r\n-a\r\n+b\r")).state, "pending", "a file with Windows line endings");
+});
+
+test("hidden characters in the changed lines and in a file's name are found", (t) => {
+  const { ask } = engine(t);
+  assert.deepEqual(ask(merge()).request.warnings, []);
+  assert.deepEqual(ask(merge({ content: { changes: [{ file: "menu.md", patch: "@@ -1 +1 @@\n-if (admin)\n+if (admin\u202e)" }] } })).request.warnings, ["hidden-characters"]);
+  assert.deepEqual(ask(merge({ content: { changes: [{ file: "menu\u200b.md", patch: "@@ -1 +1 @@\n+a" }] } })).request.warnings, ["hidden-characters"]);
 });

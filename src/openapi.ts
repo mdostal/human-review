@@ -3,7 +3,7 @@
  * test/openapi.test.ts checks it against the running service, so it can't drift from what the service does.
  * A new optional field raises the minor version. Anything an existing app would notice needs /v2.
  */
-export const API_VERSION = "1.1.0";
+export const API_VERSION = "1.2.0";
 
 const str = (maxLength: number) => ({ type: "string", minLength: 1, maxLength });
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
@@ -98,7 +98,19 @@ export const openapi = {
       },
       Action: {
         type: "object", additionalProperties: false, required: ["type", "title", "target"],
-        properties: { type: { const: "action" }, title: str(300), target: str(500), revision: str(200), text: str(50_000) },
+        properties: {
+          type: { const: "action" }, title: str(300), target: str(500), revision: str(200), text: str(50_000),
+          changes: {
+            description: "The changed lines, shown to the person. They need revision, the commit they belong to. All patches together have at most 100000 characters",
+            type: "array", minItems: 1, maxItems: 300, items: {
+              type: "object", additionalProperties: false, required: ["file", "patch"],
+              properties: {
+                file: str(500), previousFile: str(500),
+                patch: { type: "string", minLength: 1, pattern: "^@@ ", description: "A unified diff of this file without its header, as GitHub gives it: hunks that start with @@" },
+              },
+            },
+          },
+        },
       },
       Fields: {
         description: "An app's own kind of approval. Labels are unique. A value shown as code is meant exactly as it is",

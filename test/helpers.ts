@@ -28,6 +28,19 @@ export const action = (kind: string, over: any = {}) => ({
   kind, why: "The café opens on Monday.", content: { type: "action", title: "Merge pull request 12", target: "example/cafe#12" }, ...over,
 });
 
+/** A pull request to merge, with its changed lines. */
+export const merge = (over: any = {}) => action("pull-request.merge", {
+  ...over,
+  content: {
+    type: "action", title: "Merge pull request 12: add the spring menu", target: "example/cafe#12 into main", revision: "9f1c2ab44e07d1b0c5a8e3f6d2b7a9c0e4f81d35",
+    changes: [
+      { file: "menu.md", patch: "@@ -1,3 +1,3 @@\n # Menu\n-Winter soup\n+Spring salad\n Bread" },
+      { file: "hours.md", previousFile: "opening.md", patch: "@@ -1 +1,2 @@\n Monday to Friday\n+Saturday too\n\\ No newline at end of file" },
+    ],
+    ...over.content,
+  },
+});
+
 /** An app's own kind of approval. */
 export const invoice = (over: any = {}) => ({
   kind: "new.kind", why: "The bakery sent its invoice for March.", ...over,
