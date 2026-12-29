@@ -5,7 +5,9 @@
 **New look**
 
 - A new logo: two hands that make an eye. New colours, the typeface Atkinson Hyperlegible, and light and dark designed alike. The page follows your device.
-- Three small movements, and none if your device asks for less motion.
+- Three small movements, and only fades if your device asks for less motion.
+- **The title** counts as something to read before **Approve**, like the rest. Before, a very long title on a low screen could be approved before all its lines had been on it. That was so in 0.1.0 too.
+- Fixed: after a failed load, the list came back only when something new arrived.
 - **A message you haven't answered** is quoted whole in its warning, above the new one.
 - **Approving despite a warning** takes a second press, **Approve anyway**, instead of a tick box.
 - **Keys:** only `j` and `k` are left, to move between requests. The keys that approved or refused are gone.
