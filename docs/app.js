@@ -17,9 +17,9 @@ function set(next) {
 function say(text, tone) {
   const line = document.createElement("li");
   line.textContent = text;
-  line.className = tone;
+  line.className = `${tone} new`;
   $("log").append(line);
-  while ($("log").children.length > 4) $("log").firstChild.remove();
+  while ($("log").children.length > 1) $("log").firstChild.remove();
 }
 
 function send() {

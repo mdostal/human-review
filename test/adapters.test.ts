@@ -24,6 +24,12 @@ test("R19: a command decides, and only its exact yes counts", async () => {
   assert.throws(() => commandVerifier({ command: ["portunus"] }), /absolute path/);
 });
 
+test("a wrong code for a new passkey says so in words", async () => {
+  const says = (error: string) => program(`console.log(${JSON.stringify(JSON.stringify({ error }))}); process.exitCode = 1`).registerBegin({ person: OWNER, code: "x" });
+  await assert.rejects(says("bad_enrolment_code"), { message: "This code is wrong or too old. Get a new one." });
+  await assert.rejects(says("busy"), { message: "The passkey check said no: busy." });
+});
+
 test("R19: the command doesn't get this service's environment", async () => {
   process.env.PORTUNUS_HOME = "/evil";
   const verifier = program(`console.log(JSON.stringify(process.env.PORTUNUS_HOME ? {} : ${JSON.stringify(good)}))`);

@@ -1,0 +1,31 @@
+{
+ "name": "Human Review",
+ "about": "Human Review, a page on your phone and laptop for people whose AI agents and programs send things in their name: emails, comments, payments. Nothing goes out until you have read exactly that text, every line of it, and approved it with your fingerprint, face or PIN. If one letter changes afterwards, it has to come back to you. You use it many times a day, in a few seconds each time. It should feel like a careful, friendly editor at your side: calm, plain, exact, never alarming.",
+ "brief": "Somebody else wrote a letter in your name. It lies there finished, sealed almost, and it is quite good. It still waits. You read it slowly, every line, and only when you lift your hand may it leave. Change one letter on the way and it comes back to you. This is about the quiet moment between written and sent, and about the one person in it. Calm, plain, exact, a little warm; never a warning, never a police badge. Colours: one strong pencil blue #0553A6, dark ink #0F1E33, pale blue #8CCAFF, white. No green, no red, no amber, no teal. No tick, no shield, no padlock, no gear, no letter in a box.",
+ "directions": [
+  {
+   "name": "The letter looks back",
+   "direction": "An envelope with its flap just lifted is also a calm open eye: the lifted flap is the upper eyelid, the pocket is the lower lid, and the letter coming out between them is the iris with its pupil, looking straight at you. Wide, low, heavy shapes. Seen first as an eye, a second later as an envelope. Awake and kind, not spying."
+  },
+  {
+   "name": "The dog that waits with the letter",
+   "direction": "A good dog holds your letter gently and will not let go until you say so. Its head from the front, ears down, two patient eyes, and its broad muzzle is the envelope itself: the V of the flap is the line of the snout and the round seal is the nose. One face, one letter, the same shape. Loyal, a bit funny, never a guard dog."
+  },
+  {
+   "name": "Lines read by a finger",
+   "direction": "A fingerprint is also a page of writing. Four or five thick curved ridges at the top belong to a fingertip; on the way down they straighten and become the last lines of a letter, the last one shorter, as a paragraph ends. The whole outline is a rounded, upright fingertip that is also a sheet of paper. Bold strokes, wide gaps, no fine detail."
+  },
+  {
+   "name": "Two hands make an eye",
+   "direction": "Two cupped hands, one from above and one from below, are also the two lids of an open eye. What they hold between them is a small round thing, not yet let go, and it is the pupil. The thumbs close the corners of the eye; the fingers are simple, rounded, joined shapes, never lashes. Seen first as a calm eye, then as two hands keeping something safe. Heavy, few, soft shapes."
+  },
+  {
+   "name": "The reader inside the words",
+   "direction": "A speech bubble that has not been spoken yet: inside it, the empty space is the profile of a person looking down and reading slowly. The outline of the forehead, nose and chin is one edge of the bubble, and the tail of the bubble is the person's neck. One solid shape, one face cut out of it. Any age, any gender, relaxed, eyes lowered. A face first, a bubble second."
+  },
+  {
+   "name": "The paper plane looks back",
+   "direction": "A folded paper plane, the sign for sending, has not left: it is also a small bird that sits still and turns its head back to look at you, asking whether it may go. The fold of the wing is the wing, the nose of the plane is the beak, one round eye. Few large triangles with one soft curve, clear gaps between them. Curious and patient, sitting, not flying."
+  }
+ ]
+}

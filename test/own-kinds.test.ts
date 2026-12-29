@@ -52,7 +52,7 @@ test("the page shows every field of an app's own kind, and Approve waits for all
   await browser.open(kit.origin);
   await browser.sees("Pay the bakery's invoice for March");
   for (const text of ["Pay to", "Rye & Co, example.com", "412.50 EUR", "DE00 0000 0000 0000 0000 00", "Thank you for the bread."]) await browser.sees(text);
-  assert.equal(await browser.run(`document.querySelector(".actions .primary").innerText`), "Read on");
+  assert.equal(await browser.run(`document.querySelector(".actions .primary").innerText`), "Read on to approve");
   assert.equal(await browser.run(`[...document.querySelectorAll("dd code.exact")].map((n) => n.innerText).join()`), "DE00 0000 0000 0000 0000 00");
   assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
   assert.equal(kit.core.get(asked.requestId).state, "pending");

@@ -5,32 +5,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Human Review: approve what your agents send</title>
   <meta name="description" content="Nothing an agent writes goes out under your name until you have seen the exact text and approved it with your passkey. Open source, and it runs on your own computer.">
-  <meta name="theme-color" content="#F7F6F2" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0F1419" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F1F5FB" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0C141F" media="(prefers-color-scheme: dark)">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="motion.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="canonical" href="https://mdostal.github.io/human-review/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mdostal.github.io/human-review/">
   <meta property="og:title" content="Human Review: approve what your agents send">
   <meta property="og:description" content="Nothing an agent writes goes out under your name until you have seen the exact text and approved it with your passkey.">
-  <meta property="og:image" content="https://mdostal.github.io/human-review/assets/preview.png">
-  <meta property="og:image:width" content="1600">
-  <meta property="og:image:height" content="1000">
-  <meta property="og:image:alt" content="The Human Review page on a laptop and a phone, asking to approve a made-up email">
+  <meta property="og:image" content="https://mdostal.github.io/human-review/assets/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Human Review logo: two hands that make an eye. Your agents write. Nothing goes out until you approve it.">
   <meta name="twitter:card" content="summary_large_image">
   <script src="app.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="top">
-    <a class="brand" href="#main"><img src="favicon.svg" alt="" width="28" height="28"> Human Review</a>
+    <a class="brand" href="#main"><img src="favicon.svg" alt="" width="32" height="32"> Human Review</a>
     <nav aria-label="Main">
       <a href="#try">Try it</a>
-      <a href="#rules">Rules</a>
+      <a href="#how">How it works</a>
       <a href="#install">Install</a>
       <a href="https://github.com/mdostal/human-review">GitHub</a>
     </nav>
@@ -42,114 +43,121 @@
         <h1>Your agents write. Nothing goes out until you approve it.</h1>
         <p class="lead">You see the exact text on your phone and confirm it with your fingerprint, face or PIN (a passkey). The approval works once, for that text only.</p>
         <p class="buttons"><a class="button primary" href="#install">Install</a> <a class="button" href="#try">Try it here</a></p>
-        <p class="small">Open source (MIT). Runs on your own computer.</p>
+        <p class="small">Open source (MIT). Runs on your own computer. Early release: the demo works today, but <a href="#missing">some parts are still missing</a>.</p>
       </div>
       <picture>
         <source srcset="assets/phone-dark.webp" media="(prefers-color-scheme: dark)">
-        <img class="phone" src="assets/phone-light.webp" width="390" height="844" alt="A made-up email to Priya on a phone, with the whole text. Below are the box Send anyway, because the last message has no answer yet, and the buttons Approve, Edit and Refuse.">
+        <img class="phone" src="assets/phone-light.webp" width="360" height="578" alt="A made-up email to Priya on a phone: who it is from, who gets it and the whole text, between a dark and a blue edge. Below are the buttons Approve, Edit and Refuse.">
       </picture>
     </section>
 
     <section id="try" aria-labelledby="try-title">
       <h2 id="try-title">Try to get past it</h2>
-      <p>On the left you are the person. On the right you are the agent. This runs in your browser with a made-up message, and nothing is sent.</p>
+      <p>You are the agent and the person. <strong>Press “Send as agent” before you approve</strong>, and see what happens. It runs in your browser and nothing is sent.</p>
       <div class="try">
-        <div class="card">
-          <h3>What you see</h3>
-          <dl>
-            <div><dt>From</dt><dd>Mail sender</dd></div>
-            <div><dt>To</dt><dd>priya@example.com</dd></div>
-            <div><dt>Why</dt><dd>Priya asked when lunch arrives.</dd></div>
-          </dl>
-          <blockquote id="asked">Hi Priya, lunch arrives on Thursday at 12:30. Olive</blockquote>
+        <div class="side">
+          <h3>1. The agent tries to send</h3>
+          <label for="draft">Text to send. Change it if you like.</label>
+          <textarea id="draft" rows="2">Hi Priya, lunch arrives on Thursday at 12:30. Olive</textarea>
+          <p class="buttons"><button type="button" class="agent" id="send">Send as agent</button> <button type="button" id="reply">Priya writes back</button> <button type="button" class="link" id="reset">Start again</button></p>
+          <div role="log" aria-label="What happened"><ol id="log"><li>Nothing is sent yet.</li></ol></div>
+        </div>
+        <div class="side">
+          <h3>2. You decide</h3>
+          <div class="sheet">
+            <dl>
+              <div><dt>From</dt><dd>olive@example.com</dd></div>
+              <div><dt>To</dt><dd>priya@example.com</dd></div>
+            </dl>
+            <p id="asked">Hi Priya, lunch arrives on Thursday at 12:30. Olive</p>
+          </div>
+          <dl><div><dt>Why</dt><dd>Priya asked when lunch arrives.</dd></div></dl>
           <p class="pill wait" id="state">Waiting for you</p>
           <p class="buttons"><button type="button" class="primary" id="approve">Approve</button> <button type="button" class="danger" id="refuse">Refuse</button></p>
         </div>
-        <div class="card">
-          <h3>What the agent tries</h3>
-          <label for="draft">Text to send. Change it if you like.</label>
-          <textarea id="draft" rows="3">Hi Priya, lunch arrives on Thursday at 12:30. Olive</textarea>
-          <p class="buttons"><button type="button" id="send">Send as agent</button> <button type="button" id="reply">Priya writes back</button> <button type="button" id="reset">Start again</button></p>
-          <ol id="log" role="log" aria-label="What happened"><li>Press Send as agent before you approve, and see what happens.</li></ol>
-        </div>
       </div>
     </section>
 
-    <section aria-labelledby="covers-title">
+    <section class="split" aria-labelledby="covers-title">
       <h2 id="covers-title">What an approval covers</h2>
-      <ul class="grid">
-        <li><h3>One text</h3><p>Change a character and it needs a new approval.</p></li>
-        <li><h3>One use</h3><p>After it is used, or when the time is up, it is worth nothing.</p></li>
-        <li><h3>One moment</h3><p>If a new message arrives before the send, the approval is cancelled.</p></li>
-        <li><h3>One person</h3><p>An agent in your browser can press the button. It can't confirm with your passkey.</p></li>
-      </ul>
-    </section>
-
-    <section aria-labelledby="screen-title">
-      <h2 id="screen-title">You see what you need to decide</h2>
-      <p>The conversation so far, the reason and a link to check it. It warns you about an unanswered message, a price, a possible placeholder or hidden characters. History shows every request, answer and send.</p>
-      <picture>
-        <source srcset="assets/crop-dark.webp" width="900" height="871" media="(max-width: 640px) and (prefers-color-scheme: dark)">
-        <source srcset="assets/crop-light.webp" width="900" height="871" media="(max-width: 640px)">
-        <source srcset="assets/desktop-dark.webp" media="(prefers-color-scheme: dark)">
-        <img class="screen" src="assets/desktop-light.webp" width="1260" height="860" loading="lazy" alt="The same email on a laptop. It shows the conversation and the whole message, above the buttons Approve, Edit and Refuse.">
-      </picture>
-    </section>
-
-    <section id="rules" aria-labelledby="rules-title">
-      <h2 id="rules-title">You set the rules for each kind of approval</h2>
-      <p>Who approves, how many people it takes, and what no answer means. These are the settings it starts with. Changing them needs your passkey.</p>
-      <div class="scroll" tabindex="0" role="region" aria-labelledby="rules-title">
-        <table>
-          <thead><tr><th scope="col">Kind</th><th scope="col">Approvals</th><th scope="col">No answer</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Send a message</th><td>1</td><td>Keeps waiting</td></tr>
-            <tr><th scope="row">Merge a pull request</th><td>1</td><td>Keeps waiting</td></tr>
-            <tr><th scope="row">Read a password</th><td>1</td><td>Refused after 30 minutes</td></tr>
-            <tr><th scope="row">Read a password for a test environment</th><td>1</td><td>Approved at once, and marked as automatic</td></tr>
-            <tr><th scope="row">Anything else</th><td>1</td><td>Keeps waiting</td></tr>
-          </tbody>
-        </table>
+      <div>
+        <ul class="rows">
+          <li><h3>One text</h3><p>Change a character and it needs a new approval.</p></li>
+          <li><h3>One use</h3><p>After it is used, or when the time is up, it is worth nothing.</p></li>
+          <li><h3>One moment</h3><p>If a new message arrives before the send, the approval is cancelled.</p></li>
+          <li><h3>One person</h3><p>An agent in your browser can press the button. It can't confirm with your passkey.</p></li>
+        </ul>
       </div>
-      <p><strong>Stop all</strong> blocks every send at once, even the ones you approved.</p>
     </section>
 
-    <section aria-labelledby="how-title">
+    <section id="rules" class="split" aria-labelledby="rules-title">
+      <h2 id="rules-title">You set the rules for each kind of approval</h2>
+      <div>
+        <p>At the start each kind needs one approval, from you. This is what happens if nobody answers. With your passkey you can change that, who approves and how many people it takes.</p>
+        <div class="scroll" tabindex="0" role="region" aria-labelledby="rules-title">
+          <table>
+            <thead><tr><th scope="col">Kind</th><th scope="col">If nobody answers</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Send a message</th><td>Keeps waiting</td></tr>
+              <tr><th scope="row">Merge a pull request</th><td>Keeps waiting</td></tr>
+              <tr><th scope="row">Read a password</th><td>Refused after 30 minutes</td></tr>
+              <tr><th scope="row">Read a password for a test environment</th><td>Approved at once, and marked as automatic</td></tr>
+              <tr><th scope="row">Anything else</th><td>Keeps waiting</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p><strong>Stop all</strong> blocks every send at once, even the ones you approved.</p>
+      </div>
+    </section>
+
+    <section id="how" class="split" aria-labelledby="how-title">
       <h2 id="how-title">How it works</h2>
-      <ol class="steps">
-        <li><h3>An app asks</h3><p>It files the exact text, the reason and the conversation.</p></li>
-        <li><h3>Your phone rings</h3><p>The notification says that something waits, and nothing else.</p></li>
-        <li><h3>You answer</h3><p>Your passkey signs that text and your answer.</p></li>
-        <li><h3>The app sends</h3><p>It reads the conversation again, uses the approval once and records the result.</p></li>
-      </ol>
-      <p>A <a href="https://github.com/mdostal/human-review/blob/main/guide/guard.md">guard for Claude Code and Codex</a> stops agents from clicking and typing on mail and social sites, so that they can't go around it.</p>
+      <div>
+        <ol class="steps">
+          <li><h3>An app asks</h3><p>It files the exact text, the reason and the conversation.</p></li>
+          <li><h3>Your phone rings</h3><p>The notification says that something waits, and nothing else.</p></li>
+          <li><h3>You answer</h3><p>You see the text, the conversation and the reason, with warnings about an unanswered message, a price or hidden characters. Your passkey signs that text and your answer.</p></li>
+          <li><h3>The app sends</h3><p>It reads the conversation again, uses the approval once and records the result. History shows every step.</p></li>
+        </ol>
+        <p>A <a href="https://github.com/mdostal/human-review/blob/main/guide/guard.md">guard for Claude Code and Codex</a> stops agents from clicking and typing on mail and social sites, so that they can't go around it.</p>
+      </div>
     </section>
 
-    <section id="install" aria-labelledby="install-title">
+    <section id="install" class="split" aria-labelledby="install-title">
       <h2 id="install-title">Install</h2>
-      <p>You need Node 22.18 or later, and nothing else for the demo. It uses made-up requests and sends nothing.</p>
-      <div class="code"><pre id="commands"><code>git clone https://github.com/mdostal/human-review.git
+      <div>
+        <p>You need Node 22.18 or later, and nothing else for the demo. It uses made-up requests and sends nothing.</p>
+        <div class="code"><pre id="commands"><code>git clone https://github.com/<wbr>mdostal/<wbr>human-review.git
 cd human-review
 npm run demo</code></pre><button type="button" id="copy">Copy</button></div>
-      <h3>For real use</h3>
-      <ol class="plain">
-        <li>Give the page an HTTPS address, for example with Tailscale.</li>
-        <li>Install <a href="https://github.com/mdostal/portunus">Portunus</a>, which checks your passkey. You can also <a href="https://github.com/mdostal/human-review/blob/main/guide/adapter.md">use another check</a>.</li>
-        <li>Add your phone, then the app that wants to send.</li>
-      </ol>
-      <p>The app needs only a few lines:</p>
-      <div class="code"><pre><code>const asked = await review.ask({ kind: "message.send", why, content, thread, contactType });
-const answer = await review.wait(asked.requestId);
-if (answer.state === "approved") await review.sendOnce(answer, readThread, send);</code></pre></div>
-      <p class="buttons"><a class="button primary" href="https://github.com/mdostal/human-review/blob/main/guide/setup.md">Setup guide</a> <a class="button" href="https://github.com/mdostal/human-review/blob/main/guide/api.md">Connect an app</a> <a class="button" href="https://github.com/mdostal/human-review/blob/main/SECURITY.md">What it can't stop</a></p>
-      <div class="card">
-        <h3>What isn't there yet</h3>
-        <ul>
-          <li>It hasn't been tried with a real phone or passkey device, only with a virtual one in Chromium.</li>
-          <li>Passkeys are checked by <a href="https://github.com/mdostal/portunus">Portunus</a>. The part it needs is <a href="https://github.com/mdostal/portunus/pull/346">not in a Portunus release yet</a>.</li>
-          <li>No mail or social app is connected. You get a client library and an example.</li>
-          <li>The guard is tested in Claude Code, not in Codex.</li>
-        </ul>
+        <h3>For real use</h3>
+        <ol class="plain">
+          <li>Give the page an HTTPS address, for example with Tailscale.</li>
+          <li>Install <a href="https://github.com/mdostal/portunus">Portunus</a>, which checks your passkey. The part it needs is <a href="https://github.com/mdostal/portunus/pull/346">not in a Portunus release yet</a>. You can also <a href="https://github.com/mdostal/human-review/blob/main/guide/adapter.md">use another check</a>.</li>
+          <li>Add your phone, then the app that wants to send.</li>
+        </ol>
+        <p>The app needs only a few lines:</p>
+        <div class="code"><pre><code>const asked = await review.ask({
+  kind: "message.send",
+  why, content,
+  thread, contactType,
+});
+const { requestId } = asked;
+const answer =
+  await review.wait(requestId);
+if (answer.state === "approved")
+  await review.sendOnce(
+    answer, readThread, send);</code></pre></div>
+        <p class="buttons"><a class="button primary" href="https://github.com/mdostal/human-review/blob/main/guide/setup.md">Setup guide</a> <a class="button" href="https://github.com/mdostal/human-review/blob/main/guide/api.md">Connect an app</a></p>
+        <div class="missing" id="missing">
+          <h3>What isn't there yet</h3>
+          <ul>
+            <li>It hasn't been tried with a real phone or passkey device, only with a virtual one in Chromium.</li>
+            <li>No mail or social app is connected. You get a client library and an example.</li>
+            <li>The guard is tested in Claude Code, not in Codex.</li>
+          </ul>
+          <p><a href="https://github.com/mdostal/human-review/blob/main/SECURITY.md">What it can't stop</a></p>
+        </div>
       </div>
     </section>
   </main>

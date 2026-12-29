@@ -140,9 +140,8 @@ test("Votum: a message from the app's question to its result, the history, and S
     return { subjectHash, use: (threadState = "s1") => app("POST", `/v1/ballots/${ballotId}/use`, { subjectHash, threadState }), ballotId };
   };
   const approve = async () => {
-    await browser.until(`!!document.querySelector("[name=unanswered]")`);
-    await browser.run(`document.querySelector("[name=unanswered]").click()`);
-    await browser.approve();
+    await browser.sees("has no answer yet");
+    await browser.approveAnyway();
     await browser.sees("Votum has your answer.");
   };
 
@@ -151,7 +150,9 @@ test("Votum: a message from the app's question to its result, the history, and S
   await reload();
   for (const text of ["Email to priya@example.com", "sam@example.com", "the menu for mail-1 is attached", "menu.pdf (20 KB)", "has no answer yet", "Did you see my note?"]) await browser.sees(text);
   await browser.approve();
-  await browser.sees("Accept the warning first");
+  await browser.sees("Your last message is still unanswered.");
+  assert.equal((await first.use()).body.error.code, "not-approved", "one press is not enough");
+  await browser.click("Back");
   await approve();
   const used = await first.use();
   assert.deepEqual([used.status, used.body.message.body], [200, "Hello,\n\nthe menu for mail-1 is attached."]);
@@ -164,6 +165,7 @@ test("Votum: a message from the app's question to its result, the history, and S
   assert.equal((await app("POST", "/v1/ballots/mail-2/evidence", { subjectHash, kind: "spelling", status: "fail" })).status, 200);
   await browser.approve();
   await browser.sees("A check failed since you were asked");
+  await browser.click("Refuse");
   await browser.type(".actions textarea", "Ben is a friend, not a customer");
   await browser.click("Refuse");
   await browser.sees("Votum has your answer.");
@@ -176,7 +178,7 @@ test("Votum: a message from the app's question to its result, the history, and S
   await ownApp("POST", "/v1/requests", message({ content: { to: ["kim@example.com"] } }));
   await browser.click("History");
   await browser.sees("Email to kim@example.com");
-  assert.deepEqual(await browser.run(`[...document.querySelectorAll(".history li")].map((row) => [row.querySelector(".what").innerText, row.querySelector(".pill").innerText.replace(/^\\W+/, ""), !!row.querySelector(".tag")])`), [
+  assert.deepEqual(await browser.run(`[...document.querySelectorAll(".history > li:has(.pill)")].map((row) => [row.querySelector(".what").innerText, row.querySelector(".pill").innerText.replace(/^\\W+/, ""), !!row.querySelector(".tag")])`), [
     ["Email to kim@example.com", "Waiting", false], ["Email to lena@example.com", "Cancelled", true], ["Email to ben@example.com", "Refused", true], ["Email to priya@example.com", "Sent", true],
   ]);
   const open = async (to: string) => { await browser.run(`[...document.querySelectorAll(".history a")].find((a) => a.innerText.includes("${to}")).click()`); };
@@ -235,21 +237,22 @@ test("Votum: a panel says no, and the owner says no to one pull request and yes 
   ask("7");
   await reload();
   for (const text of ["The last word is yours", "qa vetoed.", "Group panel: 1 for, 1 against", "qa (qa@model): against. No test", "No test for prices", "Pull request 7"]) await browser.sees(text);
-  await browser.click("No");
+  await browser.click("Keep it blocked");
   await browser.sees("Votum has your answer.");
   assert.deepEqual([result("7").outcome, result("7").reasons.some((r: any) => r.code === "overrule-refused")], [false, true]);
 
   ask("8");
   await reload();
   await browser.sees("Merge pull request 8");
+  await browser.until(`((next) => { if (next.innerText.startsWith("Read on")) next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
+  await browser.click("Let it through");
   await browser.type(".actions textarea", "The test comes on Monday");
-  await browser.until(`((next) => { if (next.innerText === "Read on") next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
   await browser.click("Let it through");
   await browser.sees("Votum has your answer.");
   assert.deepEqual([result("8").state, result("8").outcome], ["decided", true]);
 
   await browser.click("History");
-  await browser.sees("You said no");
+  await browser.sees("You kept it blocked");
   await browser.sees("Let through");
   assert.deepEqual(browser.errors, []);
 });
