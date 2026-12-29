@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { create } from "../examples/local-verifier.ts";
 import { fakeVotum, votumComment, votumMessage, votumRequest } from "./fake-votum.ts";
+import { fakePortunus, portunusRequest } from "./fake-portunus.ts";
 import { openBrowser, skipWithoutBrowser } from "./browser.ts";
 import { OWNER, SAM, action, merge, message } from "./helpers.ts";
 import { service } from "./service.ts";
 
 const skip = skipWithoutBrowser;
 
-async function signedIn(t: any, { votum, kinds, ...options }: any = {}) {
-  const kit = await service(t, { votum, kinds, verifier: (origin) => create({ origin }) });
+async function signedIn(t: any, { votum, portunus, kinds, ...options }: any = {}) {
+  const kit = await service(t, { votum, portunus, kinds, verifier: (origin) => create({ origin }) });
   const browser = await openBrowser(t, options);
   await browser.open(`${kit.origin}/enrol`);
   await browser.type("[name=person]", OWNER);
@@ -234,6 +235,63 @@ test("Votum's public comment in the history: marked Public, a changed post said 
   await browser.run(`document.querySelector(".history a").click()`);
   for (const text of ["Public: everyone can read this", "http://example.org/posts/1", "Not a link", "the post changed, or Votum decided otherwise", "the post had changed"]) await browser.sees(text);
   assert.equal(await browser.run(`document.querySelectorAll(".post a, .actions").length`), 0, "no link to it, and nothing to answer");
+  assert.deepEqual(browser.errors, []);
+});
+
+/** Portunus checks the passkey itself. Here the demo verifier does that for it, and the made-up command line gets the hash that was signed. */
+function signedByPortunus(fake: ReturnType<typeof fakePortunus>, verifier: any) {
+  const decide = fake.portunus.decide.bind(fake.portunus);
+  let signed = "";
+  fake.portunus.challenge = async (payloadHash: string, person: string) => {
+    signed = payloadHash;
+    return { ...await verifier.challenge({ payloadHash, person }), proofType: fake.portunus.proofType };
+  };
+  fake.portunus.decide = async (decision: any) => {
+    await verifier.verify({ payloadHash: signed, person: decision.person, proof: decision.proof });
+    return decide({ ...decision, proof: { ok: signed, person: decision.person } });
+  };
+}
+
+test("Portunus's request on a phone: whole, the asker not verified, read to the end, and signed for exactly that answer", { skip }, async (t) => {
+  const fake = fakePortunus(t);
+  const { browser, load, verifier } = await signedIn(t, { mobile: true, portunus: fake.portunus });
+  signedByPortunus(fake, verifier);
+  const item = fake.add(portunusRequest({ reason: `Check the spring menu. ${"One more part of the reason. ".repeat(120)}The end.` }));
+  await load();
+  for (const text of ["Use the test password for the café's booking site once?", "cafe/booking", "Example Booking", "olive@example.com", "menu-bot", "(not verified)",
+    "Read the secret", "Once", "5 minutes", "When you approve", "One use, within 5 minutes of approval", "I stop and ask at the terminal", "booking.example.com", "portunus requests show req-1", "The end."]) await browser.sees(text);
+  assert.equal(await browser.run(`document.querySelector(".rail").innerText.includes("Portunus · cafe/booking")`), true, "the list names the item");
+  assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
+  await browser.approve();
+  await browser.sees("Portunus has your answer.");
+  assert.equal(fake.items().find((one) => one.requestHash === item.requestHash).done, "approve");
+  await browser.sees("Nothing is waiting");
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Portunus: a no is shown and not sent again, what it can't show has no buttons, and what it no longer lists is gone", { skip }, async (t) => {
+  const fake = fakePortunus(t);
+  const { browser, load, verifier, origin } = await signedIn(t, { portunus: fake.portunus });
+  signedByPortunus(fake, verifier);
+  const item = fake.add();
+  fake.add(portunusRequest({ requestId: "req-2", question: "Something new", scope: { action: "read", once: true, access: "", seconds: 0, startsWhen: "approved", command: "", extra: 1 } }));
+  fake.set({ refuse: { reason: "terminal_only", message: "this item can only be answered at the terminal" } });
+  await load();
+  await browser.sees("Use the test password");
+  await browser.click("Refuse");
+  await browser.type("[name=reason]", "Not today");
+  await browser.click("Refuse");
+  await browser.sees("Portunus lets this be answered only at its terminal. Your answer was not recorded.");
+  assert.equal(fake.calls().filter((call) => call.args.includes("decide")).length, 1, "sent once");
+  assert.equal(fake.calls().find((call) => call.args.includes("decide"))!.input.reason, "Not today");
+
+  await browser.open(`${origin}/portunus/${fake.items()[1].requestHash}`);
+  await browser.sees("can't be shown in full");
+  assert.equal(await browser.run(`document.querySelectorAll(".actions, .primary").length`), 0);
+
+  fake.set({ items: fake.items().filter((one) => one.requestHash !== item.requestHash) });
+  await browser.open(`${origin}/portunus/${item.requestHash}`);
+  await browser.sees("Portunus no longer waits for this answer");
   assert.deepEqual(browser.errors, []);
 });
 
