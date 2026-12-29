@@ -15,13 +15,15 @@ import { boolean, line, list, object, oneOf, optional, text } from "./validate.t
 import type { ProofVerifier, Verifier } from "./verifier.ts";
 import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "./votum.ts";
 
-export type Parts = { core: Engine; verifier: Verifier; push: Push; votum?: Votum; proofs?: ProofVerifier; origin: string; now?: () => number };
+export type Parts = { core: Engine; verifier: Verifier; push: Push; votum?: Votum; proofs?: ProofVerifier; origin: string; now?: () => number; proofCheckLasts?: number };
 
 const DAY = 24 * 60 * 60 * 1000;
 const SESSION_LASTS = 30 * DAY;
 const NONCE_LASTS = 5 * 60 * 1000;
 const MAX_BODY = 512 * 1024;
 const MAX_WAIT_SECONDS = 60;
+/** A proof check that takes longer is a failed proof, so a stuck verifier can't hold a channel. */
+const PROOF_CHECK_LASTS = 30 * 1000;
 const MAX_WAITS_PER_APP = 10;
 const MAX_NONCES_PER_PERSON = 20;
 const MAX_STRANGERS_AT_ONCE = 6;
@@ -54,7 +56,7 @@ const HEADERS = {
 type Call = { id: string; body: any; query: URLSearchParams; person: string; app: App; channel: Channel; response: ServerResponse; request: IncomingMessage };
 type Route = { method: string; path: string; who: "anyone" | "person" | "app" | "channel"; run: (call: Call) => unknown };
 
-export function createService({ core, verifier, push, votum, proofs, origin, now = Date.now }: Parts): Server {
+export function createService({ core, verifier, push, votum, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS }: Parts): Server {
   const host = new URL(origin).host;
   const secure = origin.startsWith("https:");
   const cookieName = secure ? "__Host-human-review" : "human-review";
@@ -304,6 +306,9 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       const { proof, rest } = split(body);
       const input = object({ nonce: line(64), requestHash: line(64), choice: oneOf("approve", "reject") })(rest, "answer");
       notStopped();
+      // Before the challenge is used up, so the channel can send the same answer again once the check ends.
+      const busy = challenges.personOf(input.nonce, channel.id);
+      if (busy !== undefined && checking.has(`${channel.id}\n${busy}`)) throw new Refusal("busy", "A proof for this person is being checked on this channel. Wait for its answer, then send this again.", 429);
       const made = challenges.take(input.nonce, channel.id, id, core.lastStoppedAt);
       if (input.requestHash !== made.payload.requestHash || input.choice !== made.payload.choice) {
         throw new Refusal("changed", "This isn't the answer the challenge was for. Ask for a new one.", 422);
@@ -316,14 +321,22 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       if (typeof proof !== "object" || proof === null || Array.isArray(proof)) throw invalid("The proof is missing.");
       const signed = payloads.channelAnswer(made.payload);
       const key = `${channel.id}\n${person}`;
-      if (checking.has(key)) throw new Refusal("busy", "A proof for this person is being checked on this channel. Wait for its answer.", 429);
       checking.add(key);
       try {
         // The try counts before the check. Whatever the check says, nothing else runs for this pair meanwhile.
         core.proofTried(channel.id, person, id);
         let checked: { method: string; checkedBy: string };
         try {
-          checked = await proofs!.verify({ payloadHash: hashOf(signed), person, channel: channel.name, proof });
+          let timer: NodeJS.Timeout | undefined;
+          const late = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Refusal("proof-refused", "The proof check took too long.", 422)), proofCheckLasts);
+            timer.unref();
+          });
+          try {
+            checked = await Promise.race([proofs!.verify({ payloadHash: hashOf(signed), person, channel: channel.name, proof }), late]);
+          } finally {
+            clearTimeout(timer);
+          }
         } catch (error) {
           failedProof(channel, person, id, error instanceof Refusal ? error.message : "The proof check failed.");
           throw error;
@@ -337,7 +350,8 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
           const after = firstWins(() => core.answer(id, person, answer, undefined, via));
           return { recorded: true, state: after.state };
         } catch (error) {
-          if (core.healthy) core.proofPassed(channel.id, person, id);
+          // A proof the settings don't accept here proves nothing, so it doesn't reset the count.
+          if (core.healthy && !(error instanceof Refusal && error.code === "proof-not-enough")) core.proofPassed(channel.id, person, id);
           throw error;
         }
       } finally {

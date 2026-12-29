@@ -115,6 +115,12 @@ export class Challenges {
     return challenge;
   }
 
+  /** Whom an open challenge of this channel is for, without taking it. */
+  personOf(nonce: string, channelId: string): string | undefined {
+    const made = this.#open.get(nonce);
+    return made?.channelId === channelId ? made.person : undefined;
+  }
+
   /** Takes it out, so it can't be used again whatever happens next. Foreign, used, late or older than the last stop: too-late. */
   take(nonce: string, channelId: string, requestId: string, lastStoppedAt: number): Challenge {
     const made = this.#open.get(nonce);

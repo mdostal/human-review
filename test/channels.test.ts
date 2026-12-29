@@ -34,9 +34,9 @@ const fakeProofs = (): ProofVerifier & { calls: number } => {
 const proofOf = (challenge: any, person = OWNER, over = {}) => ({ ok: challenge.payloadHash, person, id: randomUUID(), secret: SECRET, ...over });
 
 /** A service with the channels "Chat" and "Phone", and kinds that allow them unless `kinds` says otherwise. */
-async function setup(t: TestContext, { proofs = fakeProofs() as ProofVerifier | null, channels = { allow: ["Chat", "Phone"], proofs: ["code"] } as Rule["channels"] | null, maxCharacters = 10_000 } = {}) {
+async function setup(t: TestContext, { proofs = fakeProofs() as ProofVerifier | null, channels = { allow: ["Chat", "Phone"], proofs: ["code"] } as Rule["channels"] | null, maxCharacters = 10_000, proofCheckLasts = undefined as number | undefined } = {}) {
   let skew = 0;
-  const kit = await service(t, { proofs: proofs ?? undefined, now: () => Date.now() + skew, kinds: ["new.kind"] });
+  const kit = await service(t, { proofs: proofs ?? undefined, now: () => Date.now() + skew, kinds: ["new.kind"], proofCheckLasts });
   const { core, call, signIn } = kit;
   const rule = { ...core.settings.kinds.default, approvers: [OWNER, SAM], ...(channels && { channels }) };
   core.changeSettings(OWNER, { ...core.settings, kinds: { ...core.settings.kinds, "message.send": rule, "pull-request.merge": rule, "new.kind": rule } }, "test");
@@ -389,13 +389,33 @@ test("60 answers at once run one proof check at a time, and the try is counted b
   assert.ok(all.filter((one) => code(one)[1] === "busy").length > 0, "the others are told to wait");
   assert.equal(core.get(asked.requestId).state, "pending");
 
-  // While a check runs, it already counts.
-  const other = await setup(t, { proofs: Object.assign(fakeProofs(), { verify: () => new Promise<never>(() => {}) }) });
+  // While a check runs, it already counts. A check that never ends fails after a while, and a busy answer can be sent again.
+  const plain = fakeProofs();
+  const other = await setup(t, { proofCheckLasts: 300, proofs: { verify: (input: any) => input.proof.hang ? new Promise<never>(() => {}) : plain.verify(input) } });
   const pending = await other.ask();
-  const { body: one } = await other.challenge(other.chat, pending);
-  void other.answer(other.chat, pending, one, { wrong: true }).catch(() => {});
+  const key = `${other.chat.id}\n${OWNER}`;
+  const { body: first } = await other.challenge(other.chat, pending);
+  const { body: second } = await other.challenge(other.chat, pending);
+  const stuck = other.answer(other.chat, pending, first, { hang: true });
   for (let i = 0; i < 50 && !other.core.history.some(({ type }) => type === "channel-proof-tried"); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(other.core.failedProofs.get(`${other.chat.id}\n${OWNER}`), 1);
+  assert.equal(other.core.failedProofs.get(key), 1);
+  assert.deepEqual(code(await other.answer(other.chat, pending, second, proofOf(second))), [429, "busy"]);
+  assert.deepEqual(code(await stuck), [422, "proof-refused"]);
+  assert.equal(other.core.failedProofs.get(key), 1);
+  const resent = await other.answer(other.chat, pending, second, proofOf(second));
+  assert.equal(resent.status, 200, "the challenge wasn't used up by busy");
+  assert.equal(other.core.failedProofs.get(key), undefined, "a good proof resets the count");
+});
+
+test("a proof the settings don't accept doesn't reset the count", async (t) => {
+  const { chat, ask, challenge, answer, core } = await setup(t);
+  const asked = await ask();
+  const key = `${chat.id}\n${OWNER}`;
+  const { body: wrong } = await challenge(chat, asked);
+  await answer(chat, asked, wrong, { wrong: true });
+  const { body: weak } = await challenge(chat, asked);
+  assert.deepEqual(code(await answer(chat, asked, weak, proofOf(weak, OWNER, { method: "sms" }))), [403, "proof-not-enough"]);
+  assert.equal(core.failedProofs.get(key), 2);
 });
 
 test("blocks and counts are rebuilt from the log after a restart", (t) => {

@@ -143,7 +143,7 @@ Stops everything, as the button does. A person on a call may say "stop". Only th
 | `channel-not-allowed` | The settings don't allow this channel for this kind | Sends `pageUrl` |
 | `no-proof-check` | No verifier for channels is set up | Sends `pageUrl` |
 | `blocked` | Too many failed proofs for this person on this channel | Sends `pageUrl`. The owner was told |
-| `busy` | A proof for this person on this channel is being checked | Waits for that answer. Only one is checked at a time |
+| `busy` | A proof for this person on this channel is being checked | Waits for that answer, then sends the same answer again. The challenge still works |
 | `answered-elsewhere` | Someone answered first, on the page or on another channel | Tells the person that their answer didn't count |
 | `too-late` | The challenge is unknown, used or older than five minutes | Asks for a new challenge |
 | `changed` | `requestHash` or `choice` differs from the challenge | Asks for a new challenge |
@@ -159,7 +159,7 @@ Each person answers a request once. If two channels answer, or a channel and the
 
 After **5 failed proofs in a row** for one person on one channel, that channel is blocked for that person, and the owner gets a notification. A good proof resets the count.
 
-Human Review checks one proof at a time for each person and channel; another answer meanwhile gets `busy`. Each try counts before its proof is checked, so a check that never ends, or a restart meanwhile, still counts as a failure until a good proof comes. The page and other channels still work, so an attacker on one channel can't lock anyone out of the passkey. The owner unblocks the person in **Settings** → **Channels**, with the passkey.
+Human Review checks one proof at a time for each person and channel; another answer meanwhile gets `busy`. Each try counts before its proof is checked, so a restart meanwhile still counts as a failure until a good proof comes. A check that takes longer than 30 seconds is a failed proof. A proof that the settings don't accept for the request doesn't reset the count. The page and other channels still work, so an attacker on one channel can't lock anyone out of the passkey. The owner unblocks the person in **Settings** → **Channels**, with the passkey.
 
 ## What the log keeps
 
