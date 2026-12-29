@@ -10,17 +10,22 @@ Only the latest release gets fixes.
 
 | Who | Can | Can't |
 |---|---|---|
-| An agent that clicks in your browser | Read the list, edit a request, stop everything, raise a passkey prompt | Confirm that prompt. So it can't approve, change settings, add an app or resume |
+| An agent that clicks in your browser | Read the list, **approve or refuse the kinds set to one press**, edit a request, stop everything, raise a passkey prompt | Confirm that prompt. So it can't approve a kind that needs a passkey, change settings, add an app or resume |
+| Someone who has the link in an email | Open the page, like anyone who knows the address | Answer anything with the link alone: a browser that isn't signed in has to sign in with the passkey |
+| Another website you visit while signed in | Link to the page | Answer, because the cookie is `SameSite=Strict` and an answer must carry the page's own `Origin` (and `Sec-Fetch-Site: same-origin` when the browser sends it) |
 | An agent that runs scripts in the page | Also change what the page shows, so that you confirm something else | Confirm by itself |
 | Someone with an app's token | Ask for that app's kinds and use its approvals, **including automatic ones** | Answer, or see another app's requests |
 | Someone with a channel's token | See the full text of the requests the settings let that channel carry, offer answers, and stop everything | Answer without a proof the proof check accepts, for that version, choice and person. Get a channel blocked for a person by sending bad proofs, which the owner sees |
+| A program that controls Human Review, or your signed-in browser | Answer Votum's requests of the kinds whose Votum policy allows `signed-in` by name, because Votum trusts Human Review to say who pressed | Make `human-review verify` vouch for a passkey, a code or any method other than `signed-in`, check a press twice, or use it after a minute or after **Stop all** |
 | Someone who can open the page but not sign in | Try to sign in | See anything |
-| A program that runs as the same system user | Read and rewrite the log, the settings and the passkey file (or Portunus's keys) | Be stopped by this design |
+| A program that runs as the same system user | Read and rewrite the log, the settings and the passkey file (or Portunus's keys), and answer Votum's checks of a press in place of the running service, so that Votum takes a press for the kinds its policy allows one press | Be stopped by this design |
 
 ## What to do about the last ones
 
 - Approve on a phone or computer that no agent uses.
-- Run Human Review and Portunus as a system user of their own if agents run as you. This is the only real protection against an agent that looks for a way around it.
+- Keep one press for kinds where an agent clicking **Approve** would be acceptable. It works only on an https address, never on `http://localhost`, where every port gets the cookie. A sign-in lasts seven days or until the service restarts, and **Sign out on every device** in the settings ends it at once.
+- Give the mail sender a key of its own that can only send mail.
+- Run Human Review, Portunus and Votum as a system user of their own if agents run as you. This is the only real protection against an agent that looks for a way around it.
 - Give automatic approval only to things that may go wrong, such as passwords for a test environment.
 - Allow a channel only for kinds where its proof is good enough. A channel's proof is never as strong as the passkey on your own device; that's why none is allowed out of the box.
 

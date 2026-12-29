@@ -6,21 +6,25 @@ import { hashOf, sha256 } from "./canonical.ts";
 import { Challenges, channelRule, textOf } from "./channels.ts";
 import { type App, type Channel, type Engine, type Entry, approvalsOf, approversOf, mustAccept, neededFor, payloads } from "./engine.ts";
 import { Refusal, invalid } from "./errors.ts";
-import { AUTOMATIC, type Change, type EventRow, PAGE_CHANNEL, PASSKEY, type Wanted, findPast, historyPage } from "./history.ts";
+import { AUTOMATIC, type Change, type EventRow, PAGE_CHANNEL, PASSKEY, PRESS, type Wanted, findPast, historyPage, proofOf } from "./history.ts";
 import { DAMAGED_LOG_ADVICE } from "./log.ts";
+import { type Mailer, stillWaits } from "./mail.ts";
 import { API_VERSION, openapi } from "./openapi.ts";
 import type { Portunus, PortunusRequest } from "./portunus.ts";
 import type { Push } from "./push.ts";
 import { type ReachTools, reachOf } from "./reach.ts";
-import { firstSettings } from "./settings.ts";
 import { boolean, line, list, object, oneOf, optional, text } from "./validate.ts";
 import type { ProofVerifier, Verifier } from "./verifier.ts";
+import { SignedInPresses } from "./signedin.ts";
 import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "./votum.ts";
 
-export type Parts = { core: Engine; verifier: Verifier; push: Push; votum?: Votum; portunus?: Portunus; proofs?: ProofVerifier; origin: string; now?: () => number; proofCheckLasts?: number; reach?: ReachTools };
+export type Parts = { core: Engine; verifier: Verifier; push: Push; mailer?: Mailer; votum?: Votum; portunus?: Portunus; proofs?: ProofVerifier; origin: string; now?: () => number; proofCheckLasts?: number;
+  /** Only for tests on http://localhost. Browsers send a localhost cookie to every port, so anything listening on another one could answer with it. */
+  pressWithoutHttps?: boolean; presses?: SignedInPresses; reach?: ReachTools };
 
 const DAY = 24 * 60 * 60 * 1000;
-const SESSION_LASTS = 30 * DAY;
+/** How long a sign-in with the passkey lasts. Within it, one press answers the kinds that allow that. */
+export const SESSION_LASTS = 7 * DAY;
 const NONCE_LASTS = 5 * 60 * 1000;
 const MAX_BODY = 512 * 1024;
 const MAX_WAIT_SECONDS = 60;
@@ -64,9 +68,11 @@ const HEADERS = {
 type Call = { id: string; body: any; query: URLSearchParams; person: string; app: App; channel: Channel; response: ServerResponse; request: IncomingMessage };
 type Route = { method: string; path: string; who: "anyone" | "person" | "app" | "channel"; run: (call: Call) => unknown };
 
-export function createService({ core, verifier, push, votum, portunus, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS, reach }: Parts): Server {
+export function createService({ core, verifier, push, mailer, votum, portunus, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS, pressWithoutHttps = false, presses = new SignedInPresses(now), reach }: Parts): Server {
   const host = new URL(origin).host;
   const secure = origin.startsWith("https:");
+  // One press only where the cookie belongs to this page alone.
+  const pressWorks = secure || pressWithoutHttps;
   const cookieName = secure ? "__Host-human-review" : "human-review";
   const sessions = new Map<string, { person: string; until: number }>();
   const nonces = new Map<string, { person: string; until: number }>();
@@ -114,6 +120,13 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     await verifier.verify({ payloadHash: hashOf(payload), person, proof: proof as Record<string, unknown> });
   };
 
+  /** One press: the session proves who it is, and the Origin that it came from the page. A browser says where a call came from as well. */
+  const samePage = (request: IncomingMessage) => {
+    const site = request.headers["sec-fetch-site"];
+    if (site !== undefined && site !== "same-origin") throw new Refusal("bad-origin", "This must come from the page itself.", 403);
+    if (!pressWorks) throw new Refusal("passkey-needed", "One press works only on an https address. Use your passkey.", 422);
+  };
+
   const { onChange } = core;
   core.onChange = (entry) => {
     onChange(entry);
@@ -123,6 +136,7 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     if (entry?.state === "pending" && !settled && !entry.answers.length && !entry.request.editedBy && entry.request.rule.ask.includes("push")) {
       void push.notify(approversOf(entry.request, core.settings));
     }
+    if (entry && mailer && stillWaits(core, entry, now())) mailer.request(entry);
   };
 
   const view = (entry: Entry, person?: string) => {
@@ -136,6 +150,8 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
       stuck: entry.state === "pending" && approversOf(request, core.settings).length < neededFor(request, core.settings),
       canApprove: entry.state === "pending" && !answered && !!person && approversOf(request, core.settings).includes(person),
       canReject: entry.state === "pending" && !!person && [...request.rule.approvers, core.settings.owner].includes(person),
+      // One press in this signed-in browser is enough. Otherwise the passkey is asked for.
+      press: pressWorks && core.pressIsEnough(entry),
     };
   };
   const all = () => [...core.entries.values()].map((entry) => core.current(entry));
@@ -164,6 +180,7 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     stopFailed = undefined;
     let votumStop: { stopped: boolean; problem?: string } | undefined;
     challenges.clear();
+    presses.clear();
     try {
       core.stop(by);
     } finally {
@@ -178,7 +195,7 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     stopFailed = undefined;
     return { stopped };
   }, (error) => unknownStop(error.message)) : undefined);
-  const checkVotum = async (requestHash: string, person: string, input: unknown) => {
+  const checkVotum = async (requestHash: string, person: string, input: unknown, press = false) => {
     if (!votum) throw new Refusal("not-found", "Votum isn't connected.", 404);
     const answer = votumAnswer(input, "answer");
     const { request, problem } = await votum.find(requestHash);
@@ -191,6 +208,8 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     if (answer.choice !== "approve" && !plainNo && !answer.reason) throw new Refusal("missing-reason", "Say why.", 422);
     const missing = ["approve", "overrule"].includes(answer.choice) ? votumMustAccept(request).filter((warning) => !answer.acknowledged?.includes(warning)) : [];
     if (missing.length) throw new Refusal("warning-not-accepted", `Accept the warning first: ${missing.join(", ")}.`, 422);
+    // As for Human Review's own requests: an offer, and letting through what Votum stopped, always take the passkey.
+    if (press && (request.asks === "overrule" || (request.warnings ?? []).includes("offer"))) throw new Refusal("passkey-needed", "This request needs your passkey.", 422);
     return payloads.answer({ ...answer, requestHash, person });
   };
   /** Portunus checks the passkey itself, against its own list of who may answer. */
@@ -207,6 +226,8 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     return payloads.answer({ ...answer, requestHash, person });
   };
   const split = ({ proof, ...rest }: any = {}) => ({ proof, rest });
+  /** The page sends which email the person came from, if any. It isn't part of what is signed. */
+  const fromEmail = ({ email, ...rest }: any = {}) => ({ email: email as string | undefined, rest });
   /** Waits until something changes, the time is up or the caller hangs up. */
   const waitWhile = async (waiter: string, until: number, response: ServerResponse, waiting: () => boolean) => {
     waitsOf.set(waiter, (waitsOf.get(waiter) ?? 0) + 1);
@@ -410,7 +431,7 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     { method: "GET", path: "/api/me", who: "anyone", run: ({ request }) => {
       const person = personOf(request);
       return person
-        ? { person, owner: person === core.settings.owner, logBroken: !core.healthy, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), votum: !!votum, portunus: !!portunus }
+        ? { person, owner: person === core.settings.owner, logBroken: !core.healthy, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), votum: !!votum, portunus: !!portunus, mail: mailer?.statusOf(person) ?? null }
         : { person: null };
     } },
     { method: "POST", path: "/api/enrol/begin", who: "anyone", run: ({ body }) => {
@@ -445,6 +466,12 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
       setCookie(response, "", 0);
       return {};
     } },
+    { method: "POST", path: "/api/sign-out/everywhere", who: "person", run: ({ person, response }) => {
+      for (const [hash, session] of sessions) if (session.person === person) sessions.delete(hash);
+      setCookie(response, "", 0);
+      core.signedOutEverywhere(person);
+      return {};
+    } },
 
     { method: "GET", path: "/api/queue", who: "person", run: async ({ person }) => {
       const waiting = all().filter((entry) => entry.state === "pending").map((entry) => view(entry, person));
@@ -463,11 +490,16 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     } },
     { method: "GET", path: "/api/stops", who: "person", run: askStops },
     { method: "GET", path: "/api/requests/:", who: "person", run: ({ id, person }) => view(core.get(id), person) },
-    { method: "POST", path: "/api/requests/:/challenge", who: "person", run: ({ id, person, body }) => challengeFor(core.checkAnswer(id, person, body), person) },
-    { method: "POST", path: "/api/requests/:/answer", who: "person", run: async ({ id, person, body }) => {
-      const { proof, rest } = split(body);
+    { method: "POST", path: "/api/requests/:/challenge", who: "person", run: ({ id, person, body }) => challengeFor(core.checkAnswer(id, person, fromEmail(body).rest), person) },
+    { method: "POST", path: "/api/requests/:/answer", who: "person", run: async ({ id, person, body, request }) => {
+      const { email, rest: answer } = fromEmail(body);
+      const { proof, rest } = split(answer);
+      if (proof === undefined) {
+        samePage(request);
+        return view(core.pressAnswer(id, person, rest, email), person);
+      }
       await prove(core.checkAnswer(id, person, rest), person, proof);
-      return view(core.answer(id, person, rest, proof, undefined, verifier.proofType), person);
+      return view(core.answer(id, person, rest, proof, undefined, verifier.proofType, email), person);
     } },
     { method: "POST", path: "/api/requests/:/edit", who: "person", run: ({ id, person, body }) => {
       if (!view(core.get(id), person).canReject) throw new Refusal("not-yours", "Someone else has to answer this.", 403);
@@ -479,10 +511,12 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
       return viewVotum(item);
     } },
     { method: "POST", path: "/api/votum/:/challenge", who: "person", run: async ({ id, person, body }) => challengeFor(await checkVotum(id, person, body), person) },
-    { method: "POST", path: "/api/votum/:/answer", who: "person", run: async ({ id, person, body }) => {
+    { method: "POST", path: "/api/votum/:/answer", who: "person", run: async ({ id, person, body, request }) => {
       const { proof, rest } = split(body);
-      const decision = await checkVotum(id, person, rest);
-      await votum!.decide({ ...decision, proof });
+      // One press: Votum checks it once with human-review verify, and accepts it only for the kinds its policy allows.
+      if (proof === undefined) samePage(request);
+      const decision = await checkVotum(id, person, rest, proof === undefined);
+      await votum!.decide({ ...decision, proof: proof ?? presses.issue(hashOf(decision), person) });
       return { recorded: true };
     } },
 
@@ -630,6 +664,10 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
 
     { method: "POST", path: "/api/push", who: "person", run: ({ person, body }) => { push.subscribe(person, body?.endpoint); return {}; } },
     { method: "POST", path: "/api/push/test", who: "person", run: async ({ person }) => ({ delivered: await push.notify([person]) }) },
+    { method: "POST", path: "/api/mail/test", who: "person", run: ({ person }) => {
+      if (!mailer) throw new Refusal("no-mail", "No mail sender is set up. See the guide.", 409);
+      return mailer.test(person);
+    } },
   ];
 
   const cookieOf = (request: IncomingMessage) =>
@@ -734,8 +772,8 @@ const ownRow = ({ request, state, result, automatic, automaticRule, answers, use
   answers: answers.map(howAnswered),
 });
 /** How an answer came in, in words the page writes out. An answer from before this was kept came on the page, with a passkey. */
-export const howAnswered = ({ person, choice, via, checkedBy, at }: Entry["answers"][number]) => ({
-  person, choice, at, channel: via?.channel ?? PAGE_CHANNEL, proof: via?.method ?? PASSKEY, checkedBy: via?.checkedBy ?? checkedBy,
+export const howAnswered = ({ person, choice, via, checkedBy, press, email, at }: Entry["answers"][number]) => ({
+  person, choice, at, channel: via?.channel ?? PAGE_CHANNEL, proof: proofOf({ via, press }), checkedBy: via?.checkedBy ?? checkedBy, ...email && { email: true },
 });
 const votumRow = ({ requestHash, request, state, result, decision, problem }: VotumPast) => ({
   href: `/votum/${requestHash}`, app: "Votum", votum: true, kind: request.subject?.action ?? "unknown", at: Date.parse(request.createdAt),
@@ -746,13 +784,13 @@ const votumRow = ({ requestHash, request, state, result, decision, problem }: Vo
   answers: decision ? [{ person: decision.person, choice: decision.choice, at: decision.at, channel: PAGE_CHANNEL, proof: PASSKEY }] : [],
 });
 
-const EVENTS = ["settings", "address", "app-added", "app-removed", "stopped", "resumed", "channel-added", "channel-removed", "channel-blocked", "channel-unblocked"];
+const EVENTS = ["settings", "address", "app-added", "app-removed", "stopped", "resumed", "channel-added", "channel-removed", "channel-blocked", "channel-unblocked", "signed-out-everywhere", "mail-sent", "mail-failed"];
 /** What happened besides requests, oldest first. A settings change says what changed. Tokens and proofs stay out. */
 const eventRows = (core: Engine): EventRow[] => {
   const channels = new Map<string, string>();
   const apps = new Map<string, string>();
   const computers = new Set<string>();
-  let settings: unknown = firstSettings(core.settings.owner);
+  let settings: unknown = core.first;
   const rows: EventRow[] = [];
   for (const event of core.history) {
     if (event.type === "channel-added") channels.set(event.channel.id, event.channel.name);
@@ -767,6 +805,11 @@ const eventRows = (core: Engine): EventRow[] => {
     if (type === "settings") {
       row.changes = changesOf(settings, event.settings);
       settings = event.settings;
+    }
+    // Which requests an email held, and why it wasn't sent. The address and the sender's key are never in the log.
+    if (type === "mail-sent" || type === "mail-failed") {
+      row.requests = event.requests.length + (event.votum?.length ?? 0) + (event.portunus?.length ?? 0);
+      if (event.problem) row.problem = event.problem;
     }
     rows.push(row);
   }
@@ -796,7 +839,7 @@ const filterOptions = (core: Engine, votum: boolean, timeline: EventRow[]) => {
   return {
     people: sorted([...core.settings.people, ...answers.map(({ person }) => person)]),
     channels: [PAGE_CHANNEL, ...sorted([...timeline.map(({ channel }) => channel), ...answers.map(({ via }) => via?.channel)]).filter((name) => name !== PAGE_CHANNEL)],
-    proofs: [PASSKEY, ...sorted(answers.map(({ via }) => via?.method)).filter((name) => name !== PASSKEY), AUTOMATIC],
+    proofs: [PASSKEY, PRESS, ...sorted(answers.map(({ via }) => via?.method)).filter((name) => name !== PASSKEY && name !== PRESS), AUTOMATIC],
     apps: sorted([...timeline.map(({ app }) => app), ...entries.map(({ usedBy }) => usedBy), ...core.apps.values().map(({ name }) => name), votum ? "Votum" : undefined]),
     kinds: sorted(entries.map(({ request }) => request.kind)),
   };

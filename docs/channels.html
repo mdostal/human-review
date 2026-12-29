@@ -164,6 +164,7 @@
 </code></pre>
 <p><code>payloadHash</code> and <code>person</code> must be the ones it got. <code>method</code> is the kind of proof, in lowercase words joined by dashes. Any other answer, an <code>error</code>, an exit code other than 0 or no answer within 10 seconds counts as a no. If it can't check at all, for example because it is offline, it answers <code>{ &quot;verified&quot;: false, &quot;reason&quot;: &quot;unavailable&quot; }</code>. It must say that before it looks at the proof, because such a try isn't counted.</p>
 <p><strong>Portunus doesn't have this command yet.</strong> Its side is the issue &quot;one proof, several methods&quot;.</p>
+<p>Human Review has this command too, for the other direction: <code>human-review verify --json</code> lets Votum check a one-press answer given on Human Review's page. It answers only for the method <code>signed-in</code> on the channel <code>page</code>, with <code>&quot;checkedBy&quot;: &quot;human-review&quot;</code> and <code>&quot;factors&quot;: [&quot;signed-in&quot;]</code>, once for each press. It is never a verifier for Human Review's own channels. See the Votum part of Setup.</p>
 <h3>A module</h3>
 <pre class="code"><code>&quot;proofs&quot;: { &quot;module&quot;: &quot;/opt/my-proofs.ts&quot;, &quot;options&quot;: {} }
 </code></pre>
