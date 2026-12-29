@@ -86,7 +86,7 @@ The service answers on `http://127.0.0.1:7806`. Send `Authorization: Bearer <tok
 | `POST /v1/requests/<id>/result` | `{ "outcome": "sent" }`, or `failed` or `unknown` |
 | `POST /v1/stop` | Stops everything, and Votum if it is connected. Only the owner can resume. `votum.stopped` is `false` if Votum could not be stopped |
 | `GET /health` | 200 if the service can still write its log |
-| `GET /v1/openapi.json` | The calls and their answers as OpenAPI 3.1. The tests check it against the running service |
+| `GET /v1/openapi.json` | The calls and their answers as OpenAPI 3.1. The tests check it against the running service. The calls for [channels](channels.md) are a proposal and not in it yet |
 
 Every answer to an app has the header `Human-Review-API` with the version of this API, now `1.1.0`. A new optional field raises the minor version. Anything an existing app would notice gets a new path, `/v2`.
 

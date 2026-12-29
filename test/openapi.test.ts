@@ -10,9 +10,9 @@ const spec: any = openapi;
 const schema = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const fits = (name: string, value: unknown) => misfits(schema(name), value, spec);
 
-/** Every call an app can make, as the service itself lists them. */
+/** Every call an app can make, as the service itself lists them. Channels' calls are a proposal, outside the description for now. */
 const appRoutes = () => [...readFileSync(new URL("../src/http.ts", import.meta.url), "utf8")
-  .matchAll(/method: "(\w+)", path: "(\/v1\/[^"]*|\/health)"/g)]
+  .matchAll(/method: "(\w+)", path: "(\/v1\/[^"]*|\/health)", who: "(app|anyone)"/g)]
   .map(([, method, path]) => `${method} ${path.replace(/:/, "{id}")}`).sort();
 
 test("the description lists exactly the calls the service has for apps", () => {
