@@ -3,7 +3,7 @@
  * test/openapi.test.ts checks it against the running service, so it can't drift from what the service does.
  * A new optional field raises the minor version. Anything an existing app would notice needs /v2.
  */
-export const API_VERSION = "1.2.0";
+export const API_VERSION = "1.3.0";
 
 const str = (maxLength: number) => ({ type: "string", minLength: 1, maxLength });
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
@@ -32,6 +32,12 @@ export const openapi = {
     },
     "/v1/openapi.json": {
       get: { operationId: "openapi", summary: "This description", security: [], responses: { 200: json({ type: "object" }, "OpenAPI 3.1") } },
+    },
+    "/v1/me": {
+      get: {
+        operationId: "me", summary: "Who this token belongs to: the app, the linked computer it runs on, and the kinds it may ask for",
+        responses: { 200: json(ref("Me"), "The app"), 401: error("The token isn't valid") },
+      },
     },
     "/v1/requests": {
       post: {
@@ -84,6 +90,10 @@ export const openapi = {
       Health: {
         type: "object", additionalProperties: false, required: ["status", "stopped"],
         properties: { status: { const: "ok" }, stopped: { type: "boolean" } },
+      },
+      Me: {
+        type: "object", additionalProperties: false, required: ["name", "kinds"],
+        properties: { name: str(60), computer: { ...str(60), description: "Set when the token was made for another computer with Link another computer" }, kinds: { type: "array", items: str(80) } },
       },
       Message: {
         type: "object", additionalProperties: false, required: ["type", "channel", "account", "to", "body"],

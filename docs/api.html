@@ -19,6 +19,7 @@
   <main id="main" tabindex="-1">
     <nav aria-label="Guides and design">
       <a href="setup.html">Setup</a>
+      <a href="devices.html">Other devices</a>
       <a href="api.html" aria-current="page">API</a>
       <a href="recipes.html">Recipes</a>
       <a href="channels.html">Channels</a>
@@ -98,7 +99,7 @@ human-review result &lt;id&gt; sent
 <tr><td><code>POST /v1/stop</code></td><td>Stops everything, and Votum if it is connected. Only the owner can resume. <code>votum.stopped</code> is <code>false</code> if Votum could not be stopped</td></tr>
 <tr><td><code>GET /health</code></td><td>200 if the service can still write its log</td></tr>
 <tr><td><code>GET /v1/openapi.json</code></td><td>The calls and their answers as OpenAPI 3.1. The tests check it against the running service. The calls for <a href="channels.html">channels</a> are a proposal and not in it yet</td></tr></tbody></table></div>
-<p>Every answer to an app has the header <code>Human-Review-API</code> with the version of this API, now <code>1.2.0</code>. A new optional field raises the minor version. Anything an existing app would notice gets a new path, <code>/v2</code>.</p>
+<p>Every answer to an app has the header <code>Human-Review-API</code> with the version of this API, now <code>1.3.0</code>. A new optional field raises the minor version. Anything an existing app would notice gets a new path, <code>/v2</code>.</p>
 <div class="scroll" tabindex="0"><table><thead><tr><th>State</th><th>What to do</th></tr></thead>
 <tbody><tr><td><code>pending</code></td><td>Wait</td></tr>
 <tr><td><code>approved</code></td><td>Use it before <code>expiresAt</code></td></tr>
