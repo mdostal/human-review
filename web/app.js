@@ -560,12 +560,13 @@ function actionBar() {
 let fading = null;
 
 /**
- * An "Approve" button that says "Read on to approve", and goes to what is still unread, until every line of these parts has been on the screen.
+ * An "Approve" button that says "Read on to approve", and goes to what is still unread, until every line of the request has been on the screen.
+ * Everything on it counts, because an app writes most of it. Each part counts by itself, so opening a fold makes nobody read the others again.
  * The second part of the answer says the same to a screen reader.
  * A line counts only once the browser drew a frame with it. A press before that does nothing, so nobody can get ahead of what is shown.
  */
-function approveButton(parts, bar, approve, label = "Approve") {
-  parts = parts.filter(Boolean);
+function approveButton(article, bar, approve, label = "Approve") {
+  const parts = [...article.children];
   const more = label === "Approve" ? "Read on to approve" : "Read on";
   const unread = new Map();
   let frame = 0;
@@ -674,7 +675,7 @@ function request(entry) {
       : "The email you came from is out of date: this request isn't waiting any more. Nothing was answered from it."),
     warnings,
     parts,
-    h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why)),
+    h("section", {}, h("h2", {}, "Why"), h("p", { className: "lines" }, plain(r.why)),
       h("dl", {}, r.askedBy && field("Asked by", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")), r.contactType && field("Contact", r.contactType.replace("-", " ")),
         r.newConversation && field("Conversation", "The app says there is none yet"), r.ifRefused && field("If you refuse", plain(r.ifRefused)),
         r.editedBy && field("Edited by", r.editedBy),
@@ -690,7 +691,7 @@ function request(entry) {
   const others = entry.approvers.filter((person) => !entry.answers.some((given) => given.person === person));
   const mine = entry.answers.some(({ person }) => person === me.person);
   const [yes, seen] = entry.canApprove && !me.stopped
-    ? approveButton([title, warnings, ...parts, r.warnings.includes("failed-check") && checks], actions,
+    ? approveButton(main, actions,
       () => entry.mustAccept.length ? askAgain(actions, entry.mustAccept, buttons, () => answer("approve", { acknowledged: entry.mustAccept })) : answer("approve")) : [];
   const buttons = () => actions.replaceChildren(
     h("div", { className: "buttons" },
@@ -779,12 +780,12 @@ const votumTitle = ({ request: r, problem }) => problem ? r.title || r.what || "
   : r.comment ? titleOf({ content: { type: "comment", channel: r.comment.channel, author: r.comment.post.author } })
   : r.message ? titleOf({ content: { type: "message", ...r.message } }) : r.title || r.what || "A request that can't be shown";
 
-/** Votum's own request, with its text shown whole. Returns the parts to read before an approval as well. */
+/** Votum's own request, with its text shown whole. */
 function votumArticle(item, about, ...more) {
   const { request: r } = item;
   const title = h("h1", {}, plain(votumTitle(item)));
   const head = h("header", {}, h("p", { className: "meta" }, about, " · ", time(Date.parse(r.createdAt) || Date.now())), title, item.state && item.state !== "pending" && h("p", {}, pill({ ...item, votum: true })));
-  if (item.problem) return { article: h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here.`), more) };
+  if (item.problem) return h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here.`), more);
 
   const overrule = r.asks === "overrule";
   // A message or a comment shows its text; what Votum records about it comes further down.
@@ -812,7 +813,7 @@ function votumArticle(item, about, ...more) {
     post,
     order,
     !overrule && findings,
-    h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why ?? "Not explained")), h("dl", {},
+    h("section", {}, h("h2", {}, "Why"), h("p", { className: "lines" }, plain(r.why ?? "Not explained")), h("dl", {},
       r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, r.askedBy.verified ? " (checked by Votum)" : " (not checked)")),
       r.contactType && field("Contact", plain(r.contactType.replace("-", " "))),
       r.newConversation && field("Conversation", "The app says there is none yet"),
@@ -821,14 +822,14 @@ function votumArticle(item, about, ...more) {
     !overrule && where,
     text && h("section", { className: "record" }, h("h2", {}, "What Votum records"), h("dl", {}, record)),
     more);
-  return { article, parts: [title, warnings, says, overrule && findings, post, ...order, !overrule && findings] };
+  return article;
 }
 
 /** A request that waits for this person. The answer goes back to Votum. */
 function votumRequest(item) {
   const { requestHash, request: r, mustAccept } = item;
   const overrule = r.asks === "overrule";
-  if (item.problem) return h("div", {}, votumArticle(item, "Votum").article);
+  if (item.problem) return h("div", {}, votumArticle(item, "Votum"));
   const reason = h("textarea", { name: "reason", rows: 2, maxLength: 2000, required: true });
   const send = async (choice) => {
     const acknowledged = ["approve", "overrule"].includes(choice) ? mustAccept : [];
@@ -841,9 +842,9 @@ function votumRequest(item) {
   };
   const answer = (choice) => press(() => send(choice));
   const actions = actionBar();
-  const { article, parts } = votumArticle(item, `Votum · ${overrule ? "your last word" : "your vote"}`);
+  const article = votumArticle(item, `Votum · ${overrule ? "your last word" : "your vote"}`);
   const approve = overrule ? () => explain("overrule", "Let it through") : () => mustAccept.length ? askAgain(actions, mustAccept, buttons, () => send("approve")) : send("approve");
-  const [yes, seen] = me.stopped ? ["", ""] : approveButton(parts, actions, approve, overrule ? "Let it through" : "Approve");
+  const [yes, seen] = me.stopped ? ["", ""] : approveButton(article, actions, approve, overrule ? "Let it through" : "Approve");
   const buttons = () => actions.replaceChildren(
     h("div", { className: "buttons" }, yes, !overrule && h("button", { type: "button", onclick: () => explain("abstain", "Abstain") }, "Abstain"),
       h("button", { className: "danger", type: "button", onclick: overrule ? answer("reject") : () => explain("reject", "Refuse") }, overrule ? "Keep it blocked" : "Refuse")),
@@ -884,7 +885,7 @@ async function votumPage(hash) {
   return h("div", { className: "single" }, h("p", {}, h("a", { href: "/history" }, "Back to history")), votumArticle(item, "Votum",
     h("section", { className: "record" }, h("h2", {}, "What happened"), h("ul", {}, lines)),
     policy && h("section", { className: "record" }, h("h2", {}, "Rules"), h("dl", {}, field("Policy", plain(policy.id), ` version ${policy.version}, ${mode === "live" ? "live" : "trial run"}`), round && field("Round", String(round)),
-      field("Ballot", h("code", {}, plain(r.ballotId))), field("Request", h("code", {}, hash))))).article);
+      field("Ballot", h("code", {}, plain(r.ballotId))), field("Request", h("code", {}, hash))))));
 }
 
 // ---- Portunus
@@ -892,12 +893,12 @@ async function votumPage(hash) {
 const portunusTitle = ({ request: r, problem }) => (problem ? r.title : r.question) || "A request that can't be shown";
 const PORTUNUS_ACTIONS = { read: "Read the secret" };
 
-/** Portunus's own request, whole. It never holds the secret itself. Returns the parts to read before an approval as well. */
+/** Portunus's own request, whole. It never holds the secret itself. */
 function portunusArticle(item) {
   const { request: r } = item;
   const title = h("h1", {}, plain(portunusTitle(item)));
   const head = h("header", {}, h("p", { className: "meta" }, `Portunus · ${r.kind === "access" ? "access to a secret" : "an approval"}`, " · ", time(r.createdAt * 1000 || Date.now())), title);
-  if (item.problem) return { article: h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here. Answer it at the terminal.`)) };
+  if (item.problem) return h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here. Answer it at the terminal.`));
 
   const { item: secret, scope, requester } = r;
   // Portunus leaves what it doesn't know empty.
@@ -921,13 +922,13 @@ function portunusArticle(item) {
     what, allows, why, linksOf(r.links),
     r.terminal && h("section", { className: "record" }, h("h2", {}, "At the terminal"), h("p", {}, "To see or answer it there: ", h("code", {}, plain(r.terminal)))),
     h("section", { className: "record" }, h("h2", {}, "What Portunus records"), h("dl", {}, field("Request", h("code", {}, plain(r.requestId))), field("Hash", h("code", {}, item.requestHash)))));
-  return { article, parts: [title, what, allows, why] };
+  return article;
 }
 
 /** A request that waits for this person. Portunus checks the passkey and keeps the answer. */
 function portunusRequest(item) {
   const { requestHash } = item;
-  if (item.problem) return h("div", {}, portunusArticle(item).article);
+  if (item.problem) return h("div", {}, portunusArticle(item));
   const reason = h("textarea", { name: "reason", rows: 2, maxLength: 2000 });
   const send = async (choice) => {
     const body = { choice, ...(reason.value.trim() && { reason: reason.value.trim() }) };
@@ -938,8 +939,8 @@ function portunusRequest(item) {
     notice("Portunus has your answer.");
   };
   const actions = actionBar();
-  const { article, parts } = portunusArticle(item);
-  const [yes, seen] = me.stopped ? ["", ""] : approveButton(parts, actions, () => send("approve"));
+  const article = portunusArticle(item);
+  const [yes, seen] = me.stopped ? ["", ""] : approveButton(article, actions, () => send("approve"));
   const buttons = () => actions.replaceChildren(
     h("div", { className: "buttons" }, yes, h("button", { className: "danger", type: "button", onclick: refuse }, "Refuse")), seen,
     h("p", { className: "meta" }, "Portunus checks the answer itself, so your passkey is needed."));

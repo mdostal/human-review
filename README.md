@@ -40,7 +40,7 @@ Open the address it prints and set up a passkey with the code `DEMO`. To file yo
 - **One exact text.** Change a character and it needs a new approval.
 - **One use.** After that, or when the time is up, it is worth nothing.
 - **One state of the conversation.** If a new message arrives before the send, the approval is cancelled.
-- **What you have read.** On a long text, **Approve** works only after the end was on the screen.
+- **What you have read.** On a long text, **Approve** works only after every line of the request was on the screen, the reason too.
 - **One person.** Every answer needs a passkey with a fingerprint, face or PIN: either a fresh touch, or, for the kinds you allow, one press in a browser you signed in to with it. An agent in your browser can press the button but can't confirm a passkey, so keep the fresh touch for anything that matters.
 
 If Human Review is down or its log was changed, nothing is approved.
