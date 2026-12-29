@@ -468,7 +468,7 @@ test("Read on: a jump to the end leaves the middle unread, and a short message n
   }
   fake.items.length = 0;
   fake.add(votumMessage());
-  await browser.resize(1280, 900);
+  await browser.resize(1280, 1200);
   await load();
   await browser.sees("Can you send the menu?");
   // All of it is on the screen at once: Approve comes without a step, once the page has looked.
