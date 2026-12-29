@@ -285,6 +285,19 @@ test("an action's text and an app's own fields are quoted line by line too", asy
   assert.equal(pay.split("\n").filter((line) => line === "Amount: 1 EUR").length, 0);
 });
 
+test("every field of an app's own kind is in the text: the payee, the amount and the IBAN, not only the title (#18 point 9)", async (t) => {
+  const { chat, ask } = await setup(t);
+  const sent = invoice();
+  await ask(sent);
+  const [{ text }] = (await chat.call("GET", "/v1/channel/requests")).body.requests;
+  const lines = text.split("\n");
+  assert.ok(lines.includes(`What: ${sent.content.title}`));
+  for (const { label, value, format } of sent.content.fields) {
+    assert.ok(lines.includes(`Field: ${label}${format === "code" ? " (exactly as written)" : ""}`), label);
+    for (const line of value.split("\n")) assert.ok(lines.includes(`> ${line}`), `${label}: ${line}`);
+  }
+});
+
 test("a channel waits for something new: with the last version it gets no answer until the list changes", async (t) => {
   const { chat, ask, challenge, answer } = await setup(t);
   const asked = await ask();
