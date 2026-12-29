@@ -424,7 +424,7 @@ function approveButton(parts, bar, approve, label = "Approve") {
 
 function noAnswerText({ rule }, automaticAt) {
   if (rule.noAnswer === "wait") return "Until someone answers, it keeps waiting.";
-  if (!automaticAt) return "It would be approved by itself, but an edit, a warning or the stop switch prevents that. It waits for you.";
+  if (!automaticAt) return "It isn't approved by itself, because of a number, an app's own fields, an edit, a warning or the stop switch. It waits for a person.";
   return [`Without an answer it is ${rule.noAnswer === "deny" ? "refused" : "approved"} by itself `, time(automaticAt), "."];
 }
 
@@ -470,6 +470,8 @@ function request(entry) {
   }
 
   const actions = actionBar();
+  const others = entry.approvers.filter((person) => !entry.answers.some((given) => given.person === person));
+  const mine = entry.answers.some(({ person }) => person === me.person);
   const yes = entry.canApprove && !me.stopped
     && approveButton([warnings, ...(unanswered ? [thread, content] : [content, thread]), r.warnings.includes("failed-check") && checks], actions, () => answer("approve", entry.mustAccept.length ? { acknowledged: accepted() } : {}));
   const buttons = () => actions.replaceChildren(
@@ -478,7 +480,8 @@ function request(entry) {
       yes,
       r.content.type === "message" && h("button", { type: "button", onclick: edit }, "Edit"),
       h("button", { className: "danger", type: "button", onclick: refuse }, "Refuse")),
-    h("p", { className: "meta" }, me.stopped ? "Everything is stopped, so you can only refuse. " : "Your passkey confirms either answer. ", noAnswerText(r, entry.automaticAt),
+    h("p", { className: "meta" }, me.stopped ? "Everything is stopped, so you can only refuse. " : entry.stuck ? "This can't be approved any more, because someone who has to approve it was removed. Refuse it, and the app can ask again. "
+      : mine ? `You approved this and can still refuse it. Waiting for ${others.join(", ")}. ` : "Your passkey confirms either answer. ", !entry.stuck && noAnswerText(r, entry.automaticAt),
       h("span", { className: "keys" }, h("kbd", {}, "a"), " approve ", h("kbd", {}, "r"), " refuse ", h("kbd", {}, "j"), " next ", h("kbd", {}, "k"), " previous")));
   const refuse = () => {
     const box = h("textarea", { name: "reason", rows: 2, required: true, maxLength: 2000 });
@@ -875,6 +878,7 @@ function kindSettings(kind, rule, settings, save, readOnly, channels) {
   const choice = (value, text) => h("option", { value, selected: rule.noAnswer === value }, text);
   const after = h("input", { type: "number", name: "after", min: 0, max: 525600, value: (rule.afterSeconds ?? 1800) / 60, step: "any" });
   const afterLabel = h("label", { hidden: rule.noAnswer === "wait" }, "After how many minutes", after);
+  const numbersLabel = h("label", { className: "check", hidden: rule.noAnswer !== "approve" }, h("input", { type: "checkbox", name: "numbers", checked: !!rule.approveNumbers }), "Even with an app's own fields or a number, which may be an amount of money");
   // A channel that was removed stays listed while a kind still names it, so that saving doesn't drop it unseen.
   // The default can't allow channels, because it also covers kinds nobody has thought about.
   const channelNames = [...new Set([...kind === "default" ? [] : channels.map(({ name }) => name), ...(rule.channels?.allow ?? [])])];
@@ -886,6 +890,7 @@ function kindSettings(kind, rule, settings, save, readOnly, channels) {
       next.kinds[kind] = {
         approvals: Number(data.get("approvals")), approvers: data.getAll("approvers"), noAnswer,
         ...(noAnswer !== "wait" && { afterSeconds: Math.round(Number(data.get("after")) * 60) }),
+        ...(noAnswer === "approve" && data.get("numbers") && { approveNumbers: true }),
         approvalLastsSeconds: Math.round(Number(data.get("lasts")) * 3600), ask: data.get("push") ? ["push", "queue"] : ["queue"],
       };
       const allow = data.getAll("channels");
@@ -896,9 +901,9 @@ function kindSettings(kind, rule, settings, save, readOnly, channels) {
       h("fieldset", { disabled: readOnly }, h("legend", { className: "hide" }, `Settings for ${kind}`),
         h("label", {}, "Approvals needed", h("input", { type: "number", name: "approvals", min: 1, max: 20, required: true, value: rule.approvals })),
         h("fieldset", {}, h("legend", {}, "Who can approve"), settings.people.map((person) => h("label", { className: "check" }, h("input", { type: "checkbox", name: "approvers", value: person, checked: rule.approvers.includes(person) }), person))),
-        h("label", {}, "If nobody answers", h("select", { name: "noAnswer", onchange: (event) => { afterLabel.hidden = event.target.value === "wait"; } },
+        h("label", {}, "If nobody answers", h("select", { name: "noAnswer", onchange: (event) => { afterLabel.hidden = event.target.value === "wait"; numbersLabel.hidden = event.target.value !== "approve"; } },
           choice("wait", "Keep waiting"), choice("deny", "Refuse"), kind !== "default" && choice("approve", "Approve without a person"))),
-        afterLabel,
+        afterLabel, numbersLabel,
         h("label", {}, "An approval lasts this many hours", h("input", { type: "number", name: "lasts", min: 0.02, max: 720, step: "any", required: true, value: rule.approvalLastsSeconds / 3600 })),
         h("label", { className: "check" }, h("input", { type: "checkbox", name: "push", checked: rule.ask.includes("push") }), "Also notify phones"),
         channelNames.length > 0 && h("fieldset", {}, h("legend", {}, "Channels that may carry it (none: only the page)"),

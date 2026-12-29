@@ -180,7 +180,7 @@ test("an answer from before this version came on the page, with a passkey", () =
 });
 
 test("an automatic decision says which setting made it, also after a restart", (t) => {
-  const kit = engine(t, { "pull-request.merge": { noAnswer: "approve", afterSeconds: 60 }, "message.send": { noAnswer: "deny", afterSeconds: 120 } });
+  const kit = engine(t, { "pull-request.merge": { noAnswer: "approve", afterSeconds: 60, approveNumbers: true }, "message.send": { noAnswer: "deny", afterSeconds: 120 } });
   const merge = kit.ask(action("pull-request.merge"));
   const mail = kit.ask();
   const other = kit.ask(action("new.kind"));
@@ -334,7 +334,7 @@ test("more than 500 entries: the status counts them, the history pages through t
 });
 
 test("old entries without the new fields still read", (t) => {
-  const kit = engine(t, { "pull-request.merge": { noAnswer: "approve", afterSeconds: 60 } });
+  const kit = engine(t, { "pull-request.merge": { noAnswer: "approve", afterSeconds: 60, approveNumbers: true } });
   const merge = kit.ask(action("pull-request.merge"));
   const mail = kit.approve(kit.ask());
   kit.use(mail);

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { create } from "../examples/local-verifier.ts";
 import { fakeVotum, votumComment, votumMessage, votumRequest } from "./fake-votum.ts";
 import { openBrowser, skipWithoutBrowser } from "./browser.ts";
-import { OWNER, action, message } from "./helpers.ts";
+import { OWNER, SAM, action, message } from "./helpers.ts";
 import { service } from "./service.ts";
 
 const skip = skipWithoutBrowser;
@@ -628,5 +628,35 @@ test("an app's own fields can't pass for an email, keep their spaces, and an odd
   await browser.sees("Email to  priya@example.com");
   assert.ok(await browser.run(`[...document.querySelectorAll("select option")].some((option) => option.text === "constructor")`));
   assert.doesNotMatch(await browser.run("document.body.innerText"), /function|native code/);
+  assert.deepEqual(browser.errors, []);
+});
+
+test("a request nobody can approve any more says so, and approving by itself with numbers is a setting", { skip }, async (t) => {
+  const { browser, ask, load, core } = await signedIn(t, { kinds: ["invoice.pay"] });
+  const rule = core.settings.kinds.default;
+  core.changeSettings(OWNER, { ...core.settings, kinds: { ...core.settings.kinds, "invoice.pay": { ...rule, approvers: [SAM] } } }, "test");
+  const { requestId } = await ask({ kind: "invoice.pay", why: "The bakery sent its invoice.", content: { type: "fields", title: "Pay the bakery", fields: [{ label: "Amount", value: "5000 EUR" }] } });
+  await load();
+  await browser.approve();
+  await browser.sees("Approved by you. 1 more needed.");
+  await browser.sees(`You approved this and can still refuse it. Waiting for ${SAM}.`);
+  core.changeSettings(OWNER, { ...core.settings, people: [OWNER], kinds: { ...core.settings.kinds, "invoice.pay": { ...rule, noAnswer: "approve", afterSeconds: 0 } } }, "test");
+  await load();
+  await browser.sees("This can't be approved any more");
+  await browser.click("Refuse");
+  await browser.type("[name=reason]", "Ask again");
+  await browser.click("Refuse");
+  await browser.sees("Nothing is waiting");
+  assert.equal(core.get(requestId).state, "denied");
+
+  await browser.click("Settings");
+  await browser.sees("Kinds of approval");
+  await browser.run(`[...document.querySelectorAll("details.kind")].find((kind) => kind.innerText.includes("invoice.pay")).open = true`);
+  await browser.sees("Even with an app's own fields or a number");
+  const inKind = (code: string) => browser.run(`(() => { const kind = [...document.querySelectorAll("details.kind")].find((kind) => kind.innerText.includes("invoice.pay")); return ${code}; })()`);
+  assert.equal(await inKind(`kind.querySelector("[name=numbers]").checked`), false);
+  await inKind(`(kind.querySelector("[name=numbers]").click(), kind.querySelector("button.primary").click())`);
+  for (let i = 0; !core.settings.kinds["invoice.pay"].approveNumbers && i < 200; i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(core.settings.kinds["invoice.pay"].approveNumbers, true);
   assert.deepEqual(browser.errors, []);
 });

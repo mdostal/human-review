@@ -1,6 +1,6 @@
 id: own-fields-and-money
 title: "Own fields say what they are, and money needs the owner too"
-status: in_review
+status: done
 depends_on: []
 files: [src/content.ts, src/engine.ts, src/http.ts, web/app.js, web/style.css]
 acceptance:

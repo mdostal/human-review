@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { hashOf, sha256 } from "./canonical.ts";
-import { type Ask, type Content, type Warning, parseContent, parseRequest, refusePlaceholders, warningsFor } from "./content.ts";
+import { type Ask, type Content, type Warning, mayHoldAmount, parseContent, parseRequest, refusePlaceholders, warningsFor } from "./content.ts";
 import { Refusal, invalid } from "./errors.ts";
 import type { Log, LogCheck, LogEvent } from "./log.ts";
 import { DEFAULT_KIND, type Rule, type Settings, firstSettings, kindName, parseSettings, ruleFor } from "./settings.ts";
@@ -225,7 +225,8 @@ export class Engine {
     const entry = this.get(id);
     if (entry.state !== "pending") throw new Refusal("not-pending", `The request is ${entry.state}.`);
     if (answer.requestHash !== entry.requestHash) throw new Refusal("hash-mismatch", "This is not the request you saw. Load it again.");
-    if (entry.answers.some((given) => given.person === person)) throw new Refusal("already-answered", "You already approved this.");
+    // Whoever approved can still say no while others are asked.
+    if (answer.choice === "approve" && entry.answers.some((given) => given.person === person)) throw new Refusal("already-answered", "You already approved this.");
     if (answer.choice === "reject") {
       const mayReject = [...entry.request.rule.approvers, this.settings.owner];
       if (!this.settings.people.includes(person) || !mayReject.includes(person)) throw notYours();
@@ -360,6 +361,11 @@ export class Engine {
     this.#write("channel-proof-tried", { channelId, person, forRequest: requestId });
   }
 
+  /** The check couldn't run, so this try says nothing about the proof and doesn't count. */
+  proofNotChecked(channelId: string, person: string, requestId: string) {
+    if (this.failedProofs.has(pair(channelId, person))) this.#write("channel-proof-not-checked", { channelId, person, forRequest: requestId });
+  }
+
   /** A good proof that recorded nothing, such as when someone answered first, still resets the count. */
   proofPassed(channelId: string, person: string, requestId: string) {
     if (this.failedProofs.has(pair(channelId, person))) this.#write("channel-proof-passed", { channelId, person, forRequest: requestId });
@@ -404,7 +410,8 @@ export class Engine {
     if (rule.noAnswer === "deny") return request.createdAt + rule.afterSeconds! * 1000;
     const today = ruleFor(this.settings, request.kind);
     // Anyone at the page can edit without a passkey, so an edited text always needs a person.
-    const allowed = !this.stopped && !request.editedBy && request.warnings.length === 0 && today.noAnswer === "approve" && this.apps.has(request.app);
+    const allowed = !this.stopped && !request.editedBy && request.warnings.length === 0 && today.noAnswer === "approve" && this.apps.has(request.app)
+      && (rule.approveNumbers && today.approveNumbers || !mayHoldAmount(request.content));
     // Time in which nobody could say no doesn't count, nor does time before the owner allowed this.
     const after = Math.max(rule.afterSeconds!, today.afterSeconds ?? 0) * 1000;
     return allowed ? Math.max(request.createdAt, this.#countsFrom) + after : null;
@@ -493,6 +500,12 @@ export class Engine {
       case "channel-proof-refused": {
         const key = pair(event.channelId, event.person);
         if (!event.counted) this.failedProofs.set(key, (this.failedProofs.get(key) ?? 0) + 1);
+        break;
+      }
+      case "channel-proof-not-checked": {
+        const key = pair(event.channelId, event.person);
+        const left = (this.failedProofs.get(key) ?? 0) - 1;
+        if (left > 0) this.failedProofs.set(key, left); else this.failedProofs.delete(key);
         break;
       }
       case "channel-proof-passed": this.failedProofs.delete(pair(event.channelId, event.person)); break;
