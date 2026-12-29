@@ -101,6 +101,7 @@ The token needs the scope `relay`.
 - **The last word:** when a vote falls short, Votum can ask the owner. **Let it through** needs a reason, **Keep it blocked** doesn't. A blocked version can't go ahead without a person's approval, even if reviewers vote again.
 - **History** shows Votum's requests together with the own ones, marked "Votum", and comments also "Public". The owner sees all of them, other people only what they were asked. If Votum is down or too old for this, a notice says that its items are missing.
 - **Stop all** stops Votum too, also when an app calls it. If that fails, the page says so in red and you can try again. Resuming Human Review doesn't resume Votum: only `votum resume` can, on Votum's computer. Until then the history says that Votum is stopped. If Votum is resumed while Human Review is still stopped, the page says so and can stop it again.
+- **One press for Votum** ([votum#18](https://github.com/mdostal/votum/issues/18)): for the kinds whose Votum policy allows the method `signed-in` by name, an answer can be one press in a browser signed in with the passkey, on an https address. Votum checks it itself, once, by running `human-review verify --json` with a `human-review.proof-verify/1` check. The running service answers through `verify.sock` in its folder, which only its own system user can open, so Votum has to run as that user. It says yes only for the method `signed-in` on the channel `page`, for exactly the person and the answer that were pressed, once, within a minute, and never for a passkey, a code or any other method. **Stop all** voids every press that wasn't checked yet. Without the running service it answers `unavailable`. What it means: for those kinds, Votum trusts Human Review to say who pressed, so a program that controls Human Review or your signed-in browser could answer them. Keep money, secrets, deletions and rule changes with the passkey. The page still asks for the passkey on Votum's requests until Votum's requests say which kinds allow one press.
 - **Notifications** come once for each request, also for one that arrived while Human Review was off. The first start with this version can repeat one for a request that already waits.
 
 ## Portunus requests
@@ -175,6 +176,7 @@ Everything is in `~/.human-review`, or in the folder that `HUMAN_REVIEW_HOME` na
 |---|---|
 | `config.json` | The owner, the address, the port, how passkeys are checked and how email is sent, without its key |
 | `log.jsonl` | Every request, answer, use and setting, **with the full text of the messages**. Back it up, and don't share it |
+| `verify.sock` | Where `human-review verify` asks the running service about a press. Only with Votum |
 | `votum-seen.json` | Which of Votum's requests you were notified about, as hashes |
 | `portunus-seen.json` | The same for Portunus's requests |
 | `push.json` | The devices that get notifications, and the key for that |

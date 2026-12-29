@@ -16,6 +16,7 @@ Only the latest release gets fixes.
 | An agent that runs scripts in the page | Also change what the page shows, so that you confirm something else | Confirm by itself |
 | Someone with an app's token | Ask for that app's kinds and use its approvals, **including automatic ones** | Answer, or see another app's requests |
 | Someone with a channel's token | See the full text of the requests the settings let that channel carry, offer answers, and stop everything | Answer without a proof the proof check accepts, for that version, choice and person. Get a channel blocked for a person by sending bad proofs, which the owner sees |
+| A program that controls Human Review, or your signed-in browser | Answer Votum's requests of the kinds whose Votum policy allows `signed-in` by name, because Votum trusts Human Review to say who pressed | Make `human-review verify` vouch for a passkey, a code or any method other than `signed-in`, check a press twice, or use it after a minute or after **Stop all** |
 | Someone who can open the page but not sign in | Try to sign in | See anything |
 | A program that runs as the same system user | Read and rewrite the log, the settings and Portunus's keys | Be stopped by this design |
 
