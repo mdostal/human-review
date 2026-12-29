@@ -150,6 +150,24 @@ test("the owner connects and removes a channel with the passkey, and its token w
   assert.deepEqual(code(await chat.call("GET", "/v1/channel/requests")), [401, "unauthorized"], "the token stops at once");
 });
 
+test("a new channel doesn't inherit what the settings allowed a removed one with its name", async (t) => {
+  const { chat, olive, connect, core } = await setup(t);
+  const { proof } = await olive.proofFor(`/api/channels/${chat.id}/remove/challenge`, {});
+  assert.equal((await olive.call("POST", `/api/channels/${chat.id}/remove`, { proof })).status, 200);
+  const channel = { name: "Chat", maxCharacters: 1000 };
+  const refused = await olive.call("POST", "/api/channels/challenge", { channel });
+  assert.deepEqual(code(refused), [409, "name-taken"]);
+  assert.match(refused.body.error.message, /settings still allow it/);
+  assert.equal((await connect("Chat 2")).token.startsWith("hrc_"), true, "another name works");
+  // Once the settings no longer name it, the name is free again.
+  const kinds = Object.fromEntries(Object.entries(core.settings.kinds).map(([kind, rule]) => {
+    const allow = rule.channels?.allow.filter((name) => name !== "Chat") ?? [];
+    return [kind, { ...rule, channels: allow.length ? { ...rule.channels!, allow } : undefined }];
+  }));
+  core.changeSettings(OWNER, { ...core.settings, kinds }, "test");
+  assert.equal((await connect("Chat")).token.startsWith("hrc_"), true);
+});
+
 test("out of the box only the passkey counts: no channel may carry anything", async (t) => {
   const { chat, ask, core, origin } = await setup(t, { channels: null });
   const asked = await ask();
