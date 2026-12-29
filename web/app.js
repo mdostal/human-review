@@ -144,8 +144,13 @@ const pill = (entry) => {
   return h("span", { className: `pill ${tone}` }, h("span", { ariaHidden: "true" }, { good: "✓", wait: "●", bad: "✕" }[tone] ?? "→"), ` ${text}`);
 };
 const CHANNELS = { email: "Email", linkedin: "LinkedIn message" };
+/** Where a public comment appears. */
+const PLACES = { linkedin: "LinkedIn" };
 const titleOf = ({ content }) => content.type === "message"
-  ? `${CHANNELS[content.channel] ?? content.channel} to ${content.to[0]}${content.to.length > 1 ? ` and ${content.to.length - 1} more` : ""}` : content.title;
+  ? `${CHANNELS[content.channel] ?? content.channel} to ${content.to[0]}${content.to.length > 1 ? ` and ${content.to.length - 1} more` : ""}`
+  : content.type === "comment" ? `Public comment on ${PLACES[content.channel] ?? content.channel} under a post by ${content.author}` : content.title;
+/** Marks what everyone can read, so it never passes for a private message. */
+const publicTag = () => h("span", { className: "tag public" }, "Public");
 const field = (label, ...value) => h("div", { className: "field" }, h("dt", {}, label), h("dd", {}, value));
 
 // ---- frame
@@ -181,7 +186,7 @@ const votumRuns = () => me.votumStop && !me.votumStop.stopped;
 const stoppedBanner = () => me.stopped && h("section", { className: "banner bad", "aria-label": "Stopped" },
   votumRuns()
     ? h("p", {}, h("strong", {}, me.votumStop.stopped === false ? "Votum is NOT stopped. " : "Votum may not be stopped. "),
-      `Messages approved through Votum may still be sent. ${me.votumStop.problem ? `${me.votumStop.problem} ` : ""}Human Review itself is stopped: by ${me.stopped.by}, `, time(me.stopped.at), ".")
+      `Messages and comments approved through Votum may still be sent. ${me.votumStop.problem ? `${me.votumStop.problem} ` : ""}Human Review itself is stopped: by ${me.stopped.by}, `, time(me.stopped.at), ".")
     : h("p", {}, h("strong", {}, "Everything is stopped. "), `By ${me.stopped.by}, `, time(me.stopped.at), ". Nothing can be sent, not even what you approved.",
       me.votumStop && " Votum is stopped too. Only the command votum resume starts it again."),
   votumRuns() && h("button", { className: "danger", type: "button", onclick: press(stopAll) }, "Stop Votum again"),
@@ -236,7 +241,7 @@ function enrolPage() {
 
 const itemsOf = ({ waiting, votum }) => [
   ...waiting.map((entry) => ({ href: `/r/${entry.request.requestId}`, id: entry.request.requestId, title: titleOf(entry.request), kind: entry.request.kind, at: entry.request.createdAt, flagged: entry.request.warnings.length > 0, entry })),
-  ...votum.requests.map((item) => ({ href: `/votum/${item.requestHash}`, id: item.requestHash, title: votumTitle(item), kind: `Votum · ${item.request.subject?.action ?? "unknown format"}`, at: Date.parse(item.request.createdAt), flagged: !!item.problem || item.request.warnings?.length > 0, votum: item })),
+  ...votum.requests.map((item) => ({ href: `/votum/${item.requestHash}`, id: item.requestHash, title: votumTitle(item), kind: `Votum · ${item.request.subject?.action ?? "unknown format"}`, at: Date.parse(item.request.createdAt), flagged: !!item.problem || item.request.warnings?.length > 0, isPublic: !item.problem && !!item.request.comment, votum: item })),
 ];
 
 async function queuePage(id) {
@@ -260,7 +265,7 @@ async function queuePage(id) {
     h("nav", { className: "rail", "aria-label": "Waiting requests" },
       h("h2", {}, `${items.length} waiting`),
       h("ol", {}, items.map((item) => h("li", {}, h("a", { href: item.href, ...(item === current && { "aria-current": "true" }) },
-        h("span", { className: "what" }, plain(item.title)), h("span", { className: "meta" }, item.kind, " · ", time(item.at)), item.flagged && h("span", { className: "pill wait" }, "! Has a warning")))))),
+        h("span", { className: "what" }, plain(item.title)), h("span", { className: "meta" }, item.isPublic && publicTag(), item.kind, " · ", time(item.at)), item.flagged && h("span", { className: "pill wait" }, "! Has a warning")))))),
     h("div", {},
       items.length > 1 && h("nav", { className: "step", "aria-label": "Requests one by one" },
         h("a", { href: items.at(index - 1).href, rel: "prev" }, "Previous"), h("span", {}, `${index + 1} of ${items.length}`), h("a", { href: items[(index + 1) % items.length].href, rel: "next" }, "Next")),
@@ -311,6 +316,29 @@ const threadOf = (thread) => thread && h("section", { className: "thread" }, h("
   thread.messages.length ? h("ol", {}, thread.messages.map((message) => h("li", { className: message.mine ? "mine" : "" },
     h("p", { className: "meta" }, h("strong", {}, message.mine ? "You" : plain(message.from)), " · ", plain(message.at)), h("div", {}, plain(message.text)))))
     : h("p", {}, "The app sent no earlier messages."));
+
+/** A public comment. That everyone can read it comes before its text. */
+const commentOf = (comment) => h("section", { className: "card comment", "aria-label": "Public comment" },
+  h("p", { className: "public" }, h("strong", {}, "Public:"), " everyone can read this"),
+  h("dl", {}, field("From", plain(comment.account)), field("Where", plain(PLACES[comment.channel] ?? comment.channel), ", as a comment under the post below")),
+  h("div", { className: "body" }, plain(comment.body)));
+
+/** A link only to a plain https address. Anything else stays text, written out whole. */
+function safeLink(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "https:" && !parsed.username && !parsed.password && parsed.href === url) return parsed;
+  } catch { /* stays text */ }
+  return null;
+}
+
+const postOf = (post) => {
+  const link = safeLink(post.url);
+  return h("section", { className: "post", "aria-label": "The post" }, h("h2", {}, "The post it goes under"),
+    h("dl", {}, field("By", plain(post.author)), field("Address", link ? [h("a", { href: link.href, target: "_blank", rel: "noopener noreferrer" }, h("span", { className: "host" }, link.host)), h("span", { className: "address" }, plain(post.url))]
+      : [h("span", { className: "address" }, plain(post.url)), h("span", { className: "meta" }, "Not a link, because it isn't a plain https address.")])),
+    h("div", { className: "body" }, plain(post.text)));
+};
 
 const linksOf = (links = []) => links.length
   ? h("ul", { className: "links" }, links.map(({ label, url }) => h("li", {}, h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, plain(label)), " ", h("span", { className: "host" }, new URL(url).host), h("span", { className: "address" }, url))))
@@ -476,7 +504,9 @@ function decisions(entry) {
   return lines.length > 0 && h("section", {}, h("h2", {}, "What happened"), h("ul", {}, lines));
 }
 
-const votumTitle = ({ request: r, problem }) => !problem && r.message ? titleOf({ content: { type: "message", ...r.message } }) : r.title || r.what || "A request that can't be shown";
+const votumTitle = ({ request: r, problem }) => problem ? r.title || r.what || "A request that can't be shown"
+  : r.comment ? titleOf({ content: { type: "comment", channel: r.comment.channel, author: r.comment.post.author } })
+  : r.message ? titleOf({ content: { type: "message", ...r.message } }) : r.title || r.what || "A request that can't be shown";
 
 /** Votum's own request, with its text shown whole. Returns the parts to read before an approval as well. */
 function votumArticle(item, about, ...more) {
@@ -484,20 +514,26 @@ function votumArticle(item, about, ...more) {
   const head = h("header", {}, h("p", { className: "meta" }, about, " · ", time(Date.parse(r.createdAt) || Date.now())), h("h1", {}, plain(votumTitle(item))), item.state && item.state !== "pending" && h("p", {}, pill({ ...item, votum: true })));
   if (item.problem) return { article: h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here.`), more) };
 
-  const record = [r.message && field("Title", plain(r.title)), field("What", plain(r.what ?? "")), field("Action", h("code", {}, plain(r.subject.action))), field("Target", h("code", {}, plain(r.subject.id))),
+  // A message or a comment shows its text; what Votum records about it comes further down.
+  const text = r.message || r.comment;
+  const record = [text && field("Title", plain(r.title)), field("What", plain(r.what ?? "")), field("Action", h("code", {}, plain(r.subject.action))), field("Target", h("code", {}, plain(r.subject.id))),
     field("Exact version", h("code", {}, plain(r.subject.revision))), Object.keys(r.subject.attributes ?? {}).length > 0 && field("Details", h("code", {}, plain(JSON.stringify(r.subject.attributes))))];
-  const content = r.message ? contentOf({ type: "message", ...r.message })
+  const content = r.comment ? commentOf(r.comment) : r.message ? contentOf({ type: "message", ...r.message })
     : h("section", { className: "card" }, h("dl", {}, record), r.body && h("div", { className: "body" }, plain(r.body)));
   const warnings = warningsOf(r.warnings, VOTUM_WARNINGS);
-  const says = r.message && r.body && h("section", { className: "says" }, h("h2", {}, "What Votum says"), h("p", { className: "lines" }, plain(r.body)));
+  const says = text && r.body && h("section", { className: "says" }, h("h2", {}, "What Votum says"), h("p", { className: "lines" }, plain(r.body)));
   const thread = threadOf(r.thread);
+  // The post comes before the comment, as the conversation comes before a reply.
+  const post = r.comment && postOf(r.comment.post);
   const unanswered = r.warnings?.includes("unanswered") || r.thread?.unanswered;
   const findings = r.findings.length > 0 && h("section", {}, h("h2", {}, "Findings"), h("ul", {}, r.findings.map((f) => h("li", {}, h("strong", {}, plain(f.title)), " · ", plain(`${f.seat} (${f.voter})`), `, score ${f.score}`, f.location && [" · ", h("code", {}, plain(f.location))], f.detail && h("p", {}, plain(f.detail))))));
   const article = h("article", { className: "request" }, head,
+    r.comment && h("p", { className: "banner public" }, h("span", {}, h("strong", {}, "Public comment."), " It goes under somebody's post, where everyone can read it.")),
     r.rules?.mode === "shadow" && h("p", { className: "banner wait" }, "This is a trial run in Votum. Nothing acts on the result."),
     warnings,
     // Before the message, because it can say that this may have been sent already.
     says,
+    post,
     unanswered && thread,
     content,
     !unanswered && thread,
@@ -509,9 +545,9 @@ function votumArticle(item, about, ...more) {
       r.ifRefused && field("If you refuse", plain(r.ifRefused)), field("Answer until", when(r.expiresAt)),
       r.rules.deadlineAt !== undefined && field("The vote ends", r.rules.deadlineAt === null ? "No deadline" : when(r.rules.deadlineAt)))),
     h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links)),
-    r.message && h("section", {}, h("h2", {}, "What Votum records"), h("dl", {}, record)),
+    text && h("section", {}, h("h2", {}, "What Votum records"), h("dl", {}, record)),
     more);
-  return { article, parts: [warnings, says, ...(unanswered ? [thread, content] : [content, thread]), findings] };
+  return { article, parts: [warnings, says, post, ...(unanswered ? [thread, content] : [content, thread]), findings] };
 }
 
 /** A request that waits for this person. The answer goes back to Votum. */
@@ -537,16 +573,17 @@ function votumRequest(item) {
     h("div", { className: "buttons" }, yes, overrule ? "" : [
       h("button", { type: "button", onclick: answer("abstain") }, "Abstain"),
       h("button", { className: "danger", type: "button", onclick: answer("reject") }, "Refuse")]),
-    r.message ? h("p", { className: "meta" }, "To change the text, refuse and say what to change.") : "");
+    r.message || r.comment ? h("p", { className: "meta" }, "To change the text, refuse and say what to change.") : "");
   return h("div", { className: "answering" }, article, actions);
 }
 
 /** Why Votum refused to let the app send. */
 const REFUSED_USES = {
-  "shadow-mode": "it was only a trial run", "not-approved": "it was not approved", "already-used": "it was used already", "thread-changed": "the conversation had changed",
+  "shadow-mode": "it was only a trial run", "not-approved": "it was not approved", "already-used": "it was used already", "thread-changed": "the conversation had changed", "post-changed": "the post had changed",
   "approval-expired": "the approval was too old", stopped: "Votum was stopped", "check-failed": "a check failed that nobody accepted",
 };
 const LAPSED = { expired: "it was not used in time", cancelled: "the conversation changed, or Votum decided otherwise", replaced: "there is a newer request" };
+const LAPSED_COMMENT = { ...LAPSED, cancelled: "the post changed, or Votum decided otherwise" };
 const VOTED = { approve: "Approved", reject: "Refused", abstain: "Abstained", overrule: "Overruled" };
 
 /** Everything Votum knows about one request, also after it was answered. */
@@ -556,7 +593,7 @@ async function votumPage(hash) {
   const lines = [
     decision ? h("li", {}, `${VOTED[decision.choice] ?? decision.choice} by ${decision.person}, `, moment(decision.at), decision.acknowledged?.length > 0 && ` (accepted: ${decision.acknowledged.join(", ")})`, decision.reason && [": ", plain(decision.reason)])
       : h("li", {}, item.state === "pending" ? `Waiting for ${r.person}` : `${r.person} was asked and did not answer`),
-    decision?.choice === "approve" && LAPSED[item.state] && h("li", {}, `The approval no longer counts: ${LAPSED[item.state]}.`),
+    decision?.choice === "approve" && (r.comment ? LAPSED_COMMENT : LAPSED)[item.state] && h("li", {}, `The approval no longer counts: ${(r.comment ? LAPSED_COMMENT : LAPSED)[item.state]}.`),
     usedAt && h("li", {}, "Used by the app, ", moment(usedAt)),
     result && h("li", {}, `Result: ${result.outcome}, `, moment(result.at), result.note && [": ", plain(result.note)], result.reference && [" · ", h("code", {}, plain(result.reference))]),
     refusedUses.map((refused) => h("li", {}, "The app tried to use it, ", moment(refused.at), `. Refused, because ${REFUSED_USES[refused.code] ?? refused.code}.`)),
@@ -596,7 +633,7 @@ async function historyPage() {
     missing.textContent = `Items from Votum are missing here. ${page.problem}`;
     const lines = page.rows.map((row) => h("li", {}, h("a", { href: row.href },
       h("span", { className: "what" }, plain(titleOf(row))), pill(row),
-      h("span", { className: "meta" }, row.votum ? h("span", { className: "tag" }, "Votum") : `${row.app} · `, `${row.kind} · `, time(row.at), row.automatic ? " · automatic" : row.people.length ? ` · ${row.people.join(", ")}` : ""))));
+      h("span", { className: "meta" }, row.content.type === "comment" && publicTag(), row.votum ? h("span", { className: "tag" }, "Votum") : `${row.app} · `, `${row.kind} · `, time(row.at), row.automatic ? " · automatic" : row.people.length ? ` · ${row.people.join(", ")}` : ""))));
     if (before) rows.append(...lines);
     else rows.replaceChildren(...lines);
     if (!rows.children.length) rows.append(h("li", { className: "none" }, search.value || state.value ? "Nothing matches." : "Nothing has been asked yet."));
@@ -606,7 +643,7 @@ async function historyPage() {
   const [{ events, votumStoppedAt }] = await Promise.all([fill(), stopsFrom(api("GET", "/api/stops"))]);
   return h("section", { className: "wide" }, h("h1", {}, "History"),
     h("div", { className: "filters" }, h("label", {}, "Search", search), h("label", {}, "State", state)),
-    votumStoppedAt && !me.stopped && h("p", { className: "banner bad" }, h("span", {}, "Votum has been stopped since ", moment(votumStoppedAt), ". No message approved through it can be sent until you run ", h("code", {}, "votum resume"), " on its computer.")), missing, rows, more,
+    votumStoppedAt && !me.stopped && h("p", { className: "banner bad" }, h("span", {}, "Votum has been stopped since ", moment(votumStoppedAt), ". No message or comment approved through it can be sent until you run ", h("code", {}, "votum resume"), " on its computer.")), missing, rows, more,
     events.length > 0 && [h("h2", {}, "Settings, apps, channels and stops"), h("ul", { className: "events" }, events.map((event) => h("li", {}, h("span", { className: "what" }, `${EVENTS[event.type]}${event.app || event.channel ? `: ${event.app ?? event.channel}` : ""}${event.person ? ` for ${event.person}` : ""}`), h("span", { className: "meta" }, event.by && `${event.by} · `, time(event.at)))))]);
 }
 

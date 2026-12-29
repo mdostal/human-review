@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { create } from "../examples/local-verifier.ts";
-import { fakeVotum, votumMessage, votumRequest } from "./fake-votum.ts";
+import { fakeVotum, votumComment, votumMessage, votumRequest } from "./fake-votum.ts";
 import { openBrowser, skipWithoutBrowser } from "./browser.ts";
 import { OWNER, action, message } from "./helpers.ts";
 import { service } from "./service.ts";
@@ -180,6 +180,43 @@ test("Votum's message on a phone: whole, the unanswered one first, read to the e
   await browser.approve();
   await browser.sees("Votum has your answer.");
   assert.deepEqual([item.state, item.decision.acknowledged], ["approved", ["unanswered"]]);
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Votum's public comment on a phone: marked Public above its text, after the post it goes under, and signed with its warnings", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { mobile: true, votum: fake.votum });
+  const item = fake.add(votumComment({ warnings: ["placeholder", "hidden-characters"], comment: { body: `Happy to help, [NAME].\n${"One more line of the comment.\n".repeat(40)}The end.`, post: { author: "Sam\u200bLee" } } }));
+  await load();
+  for (const text of ["Public comment on LinkedIn under a post by Sam", "Public: everyone can read this", "The post it goes under", "We are hiring a contractor", "www.example.com", "U+200B", "The end.", "What Votum records"]) await browser.sees(text);
+  const order = await browser.run(`["Public comment.", "We are hiring a contractor", "Public: everyone can read this", "Happy to help"].map((text) => document.body.innerText.indexOf(text))`);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "the Public mark, then the post, then Public again right above the comment");
+  assert.equal(await browser.run(`[...document.querySelectorAll("main dt")].some((label) => label.innerText === "To")`), false, "a comment has no recipient");
+  assert.equal(await browser.run(`document.querySelector(".post a").href`), "https://www.example.com/posts/9312");
+  assert.equal(await browser.run(`!!document.querySelector(".rail .tag.public, .meta .tag.public")`), true, "the queue marks it Public");
+  assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
+  await browser.approve();
+  await browser.sees("Accept the warning first");
+  await browser.run(`document.querySelector("[name=placeholder]").click()`);
+  await browser.approve();
+  await browser.sees("Votum has your answer.");
+  assert.deepEqual([item.state, item.decision.acknowledged], ["approved", ["placeholder"]]);
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Votum's public comment in the history: marked Public, a changed post said plainly, and an odd address never a link", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { votum: fake.votum });
+  const at = new Date().toISOString();
+  const decision = { choice: "approve", person: OWNER, at };
+  fake.add(votumComment({ comment: { post: { url: "http://example.org/posts/1", author: "Kim Park" } } }), { state: "cancelled", decision, refusedUses: [{ code: "post-changed", at }] });
+  await load();
+  await browser.click("History");
+  await browser.sees("Public comment on LinkedIn under a post by Kim Park");
+  assert.equal(await browser.run(`document.querySelector(".history .tag.public").innerText`), "Public");
+  await browser.run(`document.querySelector(".history a").click()`);
+  for (const text of ["Public: everyone can read this", "http://example.org/posts/1", "Not a link", "the post changed, or Votum decided otherwise", "the post had changed"]) await browser.sees(text);
+  assert.equal(await browser.run(`document.querySelectorAll(".post a, .actions").length`), 0, "no link to it, and nothing to answer");
   assert.deepEqual(browser.errors, []);
 });
 
