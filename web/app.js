@@ -559,12 +559,13 @@ function actionBar() {
 let fading = null;
 
 /**
- * An "Approve" button that says "Read on to approve", and goes to what is still unread, until every line of these parts has been on the screen.
+ * An "Approve" button that says "Read on to approve", and goes to what is still unread, until every line of the request has been on the screen.
+ * Everything on it counts, because an app writes most of it. Each part counts by itself, so opening a fold makes nobody read the others again.
  * The second part of the answer says the same to a screen reader.
  * A line counts only once the browser drew a frame with it. A press before that does nothing, so nobody can get ahead of what is shown.
  */
-function approveButton(parts, bar, approve, label = "Approve") {
-  parts = parts.filter(Boolean);
+function approveButton(article, bar, approve, label = "Approve") {
+  const parts = [...article.children];
   const more = label === "Approve" ? "Read on to approve" : "Read on";
   const unread = new Map();
   let frame = 0;
@@ -656,12 +657,12 @@ function request(entry) {
     h("li", { className: check.passed ? "good" : "bad" }, h("strong", {}, check.passed ? "Passed: " : "Failed: "), plain(check.name), check.note && [" · ", plain(check.note)]))));
   const main = h("article", { className: "request" },
     h("header", {},
-      h("p", { className: "meta" }, `${entry.app} · ${nameOf(KINDS, r.kind)} · `, time(r.createdAt)),
+      h("p", { className: "meta" }, `${entry.app}${r.computer && r.computer !== entry.app ? ` on ${r.computer}` : ""} · ${nameOf(KINDS, r.kind)} · `, time(r.createdAt)),
       title,
       entry.state !== "pending" && h("p", {}, pill(entry), entry.replacedBy && [" ", h("a", { href: `/r/${entry.replacedBy}` }, "See the edited version")])),
     warnings,
     parts,
-    h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why)),
+    h("section", {}, h("h2", {}, "Why"), h("p", { className: "lines" }, plain(r.why)),
       h("dl", {}, r.askedBy && field("Asked by", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")), r.contactType && field("Contact", r.contactType.replace("-", " ")),
         r.newConversation && field("Conversation", "The app says there is none yet"), r.ifRefused && field("If you refuse", plain(r.ifRefused)),
         r.editedBy && field("Edited by", r.editedBy),
@@ -677,7 +678,7 @@ function request(entry) {
   const others = entry.approvers.filter((person) => !entry.answers.some((given) => given.person === person));
   const mine = entry.answers.some(({ person }) => person === me.person);
   const [yes, seen] = entry.canApprove && !me.stopped
-    ? approveButton([title, warnings, ...parts, r.warnings.includes("failed-check") && checks], actions,
+    ? approveButton(main, actions,
       () => entry.mustAccept.length ? askAgain(actions, entry.mustAccept, buttons, () => answer("approve", { acknowledged: entry.mustAccept })) : answer("approve")) : [];
   const buttons = () => actions.replaceChildren(
     h("div", { className: "buttons" },
@@ -728,7 +729,7 @@ const CANCELLED = { "thread-changed": "the conversation moved on" };
 function decisions(entry) {
   const { request: r, answers, automatic } = entry;
   const hash = (value) => h("code", { className: "hash" }, value);
-  const asked = h("dl", {}, field("App", entry.app), r.askedBy && field("Agent", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")),
+  const asked = h("dl", {}, field("App", entry.app), r.computer && field("Computer", plain(r.computer)), r.askedBy && field("Agent", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")),
     field("Kind", kindText(r.kind)), field("Asked", moment(r.createdAt)),
     field("Content hash", hash(entry.contentHash)), field("Request hash", hash(entry.requestHash)));
   if (entry.state === "pending" && !answers.length) return fold("Details", asked);
@@ -765,12 +766,12 @@ const votumTitle = ({ request: r, problem }) => problem ? r.title || r.what || "
   : r.comment ? titleOf({ content: { type: "comment", channel: r.comment.channel, author: r.comment.post.author } })
   : r.message ? titleOf({ content: { type: "message", ...r.message } }) : r.title || r.what || "A request that can't be shown";
 
-/** Votum's own request, with its text shown whole. Returns the parts to read before an approval as well. */
+/** Votum's own request, with its text shown whole. */
 function votumArticle(item, about, ...more) {
   const { request: r } = item;
   const title = h("h1", {}, plain(votumTitle(item)));
   const head = h("header", {}, h("p", { className: "meta" }, about, " · ", time(Date.parse(r.createdAt) || Date.now())), title, item.state && item.state !== "pending" && h("p", {}, pill({ ...item, votum: true })));
-  if (item.problem) return { article: h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here.`), more) };
+  if (item.problem) return h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here.`), more);
 
   const overrule = r.asks === "overrule";
   // A message or a comment shows its text; what Votum records about it comes further down.
@@ -798,7 +799,7 @@ function votumArticle(item, about, ...more) {
     post,
     order,
     !overrule && findings,
-    h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why ?? "Not explained")), h("dl", {},
+    h("section", {}, h("h2", {}, "Why"), h("p", { className: "lines" }, plain(r.why ?? "Not explained")), h("dl", {},
       r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, r.askedBy.verified ? " (checked by Votum)" : " (not checked)")),
       r.contactType && field("Contact", plain(r.contactType.replace("-", " "))),
       r.newConversation && field("Conversation", "The app says there is none yet"),
@@ -807,14 +808,14 @@ function votumArticle(item, about, ...more) {
     !overrule && where,
     text && h("section", { className: "record" }, h("h2", {}, "What Votum records"), h("dl", {}, record)),
     more);
-  return { article, parts: [title, warnings, says, overrule && findings, post, ...order, !overrule && findings] };
+  return article;
 }
 
 /** A request that waits for this person. The answer goes back to Votum. */
 function votumRequest(item) {
   const { requestHash, request: r, mustAccept } = item;
   const overrule = r.asks === "overrule";
-  if (item.problem) return h("div", {}, votumArticle(item, "Votum").article);
+  if (item.problem) return h("div", {}, votumArticle(item, "Votum"));
   const reason = h("textarea", { name: "reason", rows: 2, maxLength: 2000, required: true });
   const send = async (choice) => {
     const acknowledged = ["approve", "overrule"].includes(choice) ? mustAccept : [];
@@ -827,9 +828,9 @@ function votumRequest(item) {
   };
   const answer = (choice) => press(() => send(choice));
   const actions = actionBar();
-  const { article, parts } = votumArticle(item, `Votum · ${overrule ? "your last word" : "your vote"}`);
+  const article = votumArticle(item, `Votum · ${overrule ? "your last word" : "your vote"}`);
   const approve = overrule ? () => explain("overrule", "Let it through") : () => mustAccept.length ? askAgain(actions, mustAccept, buttons, () => send("approve")) : send("approve");
-  const [yes, seen] = me.stopped ? ["", ""] : approveButton(parts, actions, approve, overrule ? "Let it through" : "Approve");
+  const [yes, seen] = me.stopped ? ["", ""] : approveButton(article, actions, approve, overrule ? "Let it through" : "Approve");
   const buttons = () => actions.replaceChildren(
     h("div", { className: "buttons" }, yes, !overrule && h("button", { type: "button", onclick: () => explain("abstain", "Abstain") }, "Abstain"),
       h("button", { className: "danger", type: "button", onclick: overrule ? answer("reject") : () => explain("reject", "Refuse") }, overrule ? "Keep it blocked" : "Refuse")),
@@ -870,7 +871,7 @@ async function votumPage(hash) {
   return h("div", { className: "single" }, h("p", {}, h("a", { href: "/history" }, "Back to history")), votumArticle(item, "Votum",
     h("section", { className: "record" }, h("h2", {}, "What happened"), h("ul", {}, lines)),
     policy && h("section", { className: "record" }, h("h2", {}, "Rules"), h("dl", {}, field("Policy", plain(policy.id), ` version ${policy.version}, ${mode === "live" ? "live" : "trial run"}`), round && field("Round", String(round)),
-      field("Ballot", h("code", {}, plain(r.ballotId))), field("Request", h("code", {}, hash))))).article);
+      field("Ballot", h("code", {}, plain(r.ballotId))), field("Request", h("code", {}, hash))))));
 }
 
 // ---- Portunus
@@ -878,12 +879,12 @@ async function votumPage(hash) {
 const portunusTitle = ({ request: r, problem }) => (problem ? r.title : r.question) || "A request that can't be shown";
 const PORTUNUS_ACTIONS = { read: "Read the secret" };
 
-/** Portunus's own request, whole. It never holds the secret itself. Returns the parts to read before an approval as well. */
+/** Portunus's own request, whole. It never holds the secret itself. */
 function portunusArticle(item) {
   const { request: r } = item;
   const title = h("h1", {}, plain(portunusTitle(item)));
   const head = h("header", {}, h("p", { className: "meta" }, `Portunus · ${r.kind === "access" ? "access to a secret" : "an approval"}`, " · ", time(r.createdAt * 1000 || Date.now())), title);
-  if (item.problem) return { article: h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here. Answer it at the terminal.`)) };
+  if (item.problem) return h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here. Answer it at the terminal.`));
 
   const { item: secret, scope, requester } = r;
   // Portunus leaves what it doesn't know empty.
@@ -907,13 +908,13 @@ function portunusArticle(item) {
     what, allows, why, linksOf(r.links),
     r.terminal && h("section", { className: "record" }, h("h2", {}, "At the terminal"), h("p", {}, "To see or answer it there: ", h("code", {}, plain(r.terminal)))),
     h("section", { className: "record" }, h("h2", {}, "What Portunus records"), h("dl", {}, field("Request", h("code", {}, plain(r.requestId))), field("Hash", h("code", {}, item.requestHash)))));
-  return { article, parts: [title, what, allows, why] };
+  return article;
 }
 
 /** A request that waits for this person. Portunus checks the passkey and keeps the answer. */
 function portunusRequest(item) {
   const { requestHash } = item;
-  if (item.problem) return h("div", {}, portunusArticle(item).article);
+  if (item.problem) return h("div", {}, portunusArticle(item));
   const reason = h("textarea", { name: "reason", rows: 2, maxLength: 2000 });
   const send = async (choice) => {
     const body = { choice, ...(reason.value.trim() && { reason: reason.value.trim() }) };
@@ -924,8 +925,8 @@ function portunusRequest(item) {
     notice("Portunus has your answer.");
   };
   const actions = actionBar();
-  const { article, parts } = portunusArticle(item);
-  const [yes, seen] = me.stopped ? ["", ""] : approveButton(parts, actions, () => send("approve"));
+  const article = portunusArticle(item);
+  const [yes, seen] = me.stopped ? ["", ""] : approveButton(article, actions, () => send("approve"));
   const buttons = () => actions.replaceChildren(
     h("div", { className: "buttons" }, yes, h("button", { className: "danger", type: "button", onclick: refuse }, "Refuse")), seen);
   const refuse = () => {
@@ -946,6 +947,7 @@ const portunusGone = () => h("section", { className: "empty" }, h("h1", {}, "Por
 
 const EVENTS = {
   settings: "Settings changed", "app-added": "App added", "app-removed": "App removed", stopped: "Stopped", resumed: "Resumed",
+  "computer-added": "Computer linked", "computer-removed": "Computer removed", address: "Address changed",
   "channel-added": "Channel added", "channel-removed": "Channel removed", "channel-blocked": "Channel blocked after failed proofs", "channel-unblocked": "Channel unblocked",
 };
 
@@ -1059,7 +1061,7 @@ async function historyPage() {
 // ---- settings
 
 async function settingsPage() {
-  const [{ settings, hash, apps, channels, proofCheck }] = await Promise.all([api("GET", "/api/settings"), stopsFrom(api("GET", "/api/stops"))]);
+  const [{ settings, hash, apps, channels, proofCheck }, , devices] = await Promise.all([api("GET", "/api/settings"), stopsFrom(api("GET", "/api/stops")), api("GET", "/api/devices")]);
   const save = async (change) => {
     const next = structuredClone(settings);
     change(next);
@@ -1072,6 +1074,7 @@ async function settingsPage() {
   return h("section", { className: "wide" }, h("h1", {}, "Settings"),
     readOnly && h("p", { className: "banner wait" }, "Only the owner can change these."),
     h("section", {}, h("h2", {}, "This device"), deviceSettings()),
+    devicesSettings(devices, settings, readOnly),
     h("section", {}, h("h2", {}, "Kinds of approval"), h("p", {}, "A kind is what an app asks for, such as sending a message. Each one has its own rules. A kind that isn't listed uses the default. Changes need your passkey and don't touch requests that already wait."),
       Object.entries(settings.kinds).map(([kind, rule]) => kindSettings(kind, rule, settings, save, readOnly, channels)),
       !readOnly && fold("Add a kind", h("form", { className: "inline", onsubmit: press((event) => {
@@ -1094,6 +1097,82 @@ async function settingsPage() {
       !readOnly && fold("Add an app", addApp(settings))),
     channelSettings(channels, proofCheck, readOnly),
     h("p", {}, h("a", { href: "https://github.com/mdostal/human-review/tree/main/guide", target: "_blank", rel: "noopener noreferrer" }, "Help: setup, apps and the agent guard")));
+}
+
+const REACH = {
+  "this-computer": "Only this computer. Phones and other computers can't open it.",
+  tailnet: "Devices in your Tailscale network.",
+  network: "Devices on this network, such as the office network.",
+  public: "Anyone on the internet.",
+  unknown: "Not known.",
+};
+const guideLink = (text) => h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/devices.md", target: "_blank", rel: "noopener noreferrer" }, text);
+
+/** The address the page is opened at, who can open it, and the other computers whose agents may ask. */
+function devicesSettings({ origin, reach, computers }, settings, readOnly) {
+  const test = `${origin}/reach`;
+  const remove = (computer) => press(async () => {
+    await post(`/api/apps/${computer.id}/remove`, { proof: await sign(await post(`/api/apps/${computer.id}/remove/challenge`)) });
+    notice(`${computer.computer} is removed. Its token no longer works.`);
+    await show();
+  });
+  return h("section", {}, h("h2", {}, "Devices and computers"),
+    h("dl", {}, field("Address", h("code", {}, origin)), field("Who can open it", REACH[reach.who] ?? reach.who)),
+    reach.who === "public" && h("p", { className: "banner bad", role: "alert" }, h("strong", {}, "The page is open to the internet. "), reach.problem ?? "", " Passkeys still guard every answer, but anyone can try. ", guideLink("How to keep it private")),
+    reach.who !== "public" && reach.problem && h("p", { className: "banner wait" }, reach.problem),
+    reach.who === "this-computer"
+      ? h("p", {}, "Links in notifications and emails work on this computer only. To use Human Review from your phone or another computer, ", guideLink("give it an address they can reach"), ", such as one from Tailscale.")
+      : h("p", {}, "Links in notifications and emails use this address. ",
+        h("a", { href: test }, "Test from another device"), ": open ", h("code", {}, test), " there. It says whether passkeys work on that device. ",
+        h("button", { className: "small", type: "button", onclick: press(async () => { await navigator.clipboard.writeText(test); notice("Copied."); }) }, "Copy")),
+    h("h3", {}, "Linked computers"),
+    h("p", {}, "An agent on another computer can ask for an approval through this address, and nothing else: it can't answer, see other requests or change settings. Its requests say which computer they come from."),
+    !computers.length && h("p", { className: "meta" }, "No other computer is linked."),
+    h("ul", { className: "plain" }, computers.map((computer) => h("li", {}, h("strong", {}, plain(computer.computer)),
+      " ", h("span", { className: "meta" }, computer.lastSeenAt ? ["last seen ", time(computer.lastSeenAt)] : "not seen yet"),
+      !readOnly && h("button", { className: "small", type: "button", onclick: remove(computer), ariaLabel: `Remove ${computer.computer}` }, "Remove"),
+      h("span", { className: "meta kinds" }, computer.kinds.map((kind) => nameOf(KINDS, kind)).join(", "))))),
+    !readOnly && (reach.who === "this-computer"
+      ? h("p", { className: "meta" }, "To link another computer, give the page an address that computer can reach first.")
+      : fold("Link another computer", linkComputer(settings, origin))));
+}
+
+function linkComputer(settings, origin) {
+  const form = h("form", { onsubmit: press(async (event) => {
+    const data = new FormData(event.target);
+    const computer = data.get("computer").trim();
+    const app = { name: computer, computer, kinds: data.getAll("kinds") };
+    if (!app.kinds.length) throw new Error("Choose at least one kind.");
+    const { nonce, ...challenge } = await post("/api/apps/challenge", { app });
+    const { token } = await post("/api/apps", { app, nonce, proof: await sign(challenge) });
+    const command = `printf '%s\\n' '${token}' | human-review link ${origin}`;
+    const banner = h("div", { className: "banner good", tabIndex: -1 },
+      h("p", {}, h("strong", {}, `Paste this on ${computer}. `), "It is shown only now. The token in it can only ask for approvals. That computer needs Human Review too: ", guideLink("how to get it"), "."),
+      h("code", { className: "token" }, command),
+      h("button", { type: "button", onclick: press(async () => { await navigator.clipboard.writeText(command); notice("Copied."); }) }, "Copy"),
+      h("p", { className: "meta" }, "Or give the agent there HUMAN_REVIEW_URL=", h("code", {}, origin), " and HUMAN_REVIEW_TOKEN with the token. The API answers at this address too."));
+    form.replaceWith(banner);
+    banner.focus();
+  }) },
+    h("label", {}, "Name of the other computer", h("input", { name: "computer", required: true, maxLength: 60, placeholder: "Build server" })),
+    h("fieldset", {}, h("legend", {}, "Its agents may ask for"), Object.keys(settings.kinds).filter((kind) => kind !== "default").map((kind) => h("label", { className: "check" }, h("input", { type: "checkbox", name: "kinds", value: kind }), kindText(kind)))),
+    h("button", {}, "Make the command"));
+  return form;
+}
+
+/** Opened on another device to see whether Human Review works there. It needs no sign-in. */
+async function reachPage() {
+  const check = (good, yes, no) => h("li", {}, h("span", { className: `pill ${good ? "good" : "bad"}` }, good ? "Yes" : "No"), " ", good ? yes : no);
+  const passkeys = "PublicKeyCredential" in window;
+  const own = passkeys && await Promise.resolve(PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?.()).catch(() => false);
+  return h("section", { className: "wide" }, h("h1", {}, "Does it work on this device?"),
+    h("ul", { className: "plain checks" },
+      check(true, ["This device reaches Human Review at ", h("code", {}, location.origin), "."]),
+      check(window.isSecureContext, "The address is secure, so passkeys can work here.", ["The address isn't secure. Passkeys work only on https, or on http://localhost on the computer itself. ", guideLink("Ways to fix it")]),
+      check(passkeys, "This browser knows passkeys.", "This browser doesn't know passkeys. Try another browser."),
+      passkeys && check(own, "This device can hold its own passkey, with a fingerprint, the face or a PIN.", "This device can't hold its own passkey. A phone nearby or a security key still works."),
+      check("PushManager" in window, "It can show notifications.", "It can't show notifications here. On an iPhone, add the page to the Home Screen first.")),
+    h("p", {}, me?.person ? [`Signed in as ${me.person}. `, h("a", { href: "/" }, "Open the requests")] : [h("a", { href: "/" }, "Sign in"), " or set up a passkey for this address with the code from the owner."]));
 }
 
 /** Channels carry a request to a person elsewhere. Which kinds they may carry is set per kind. */
@@ -1230,7 +1309,7 @@ let news, drawn;
 const go = (path) => { if (location.pathname !== path) history.pushState(null, "", path); void show(); };
 
 /** Without what a request says, because titles stay in the browser's history. */
-const TITLES = { r: "Request", votum: "Request", portunus: "Request", history: "History", settings: "Settings", enrol: "Set up a passkey" };
+const TITLES = { r: "Request", votum: "Request", portunus: "Request", history: "History", settings: "Settings", enrol: "Set up a passkey", reach: "Test this device" };
 
 let loading = 0;
 
@@ -1260,11 +1339,12 @@ async function load({ quiet = false } = {}) {
   let failed = false;
   try {
     if (page === "enrol") content = enrolPage();
+    else if (page === "reach") content = await reachPage();
     else if (!me?.person) content = signInPage();
     else if (page === "history") content = await historyPage();
     else if (page === "settings") content = await settingsPage();
     else content = await queuePage(id);
-    if (me?.person && page !== "enrol") content = [page !== "history" && brokenBanner(), stoppedBanner(), content];
+    if (me?.person && page !== "enrol" && page !== "reach") content = [page !== "history" && brokenBanner(), stoppedBanner(), content];
   } catch (error) {
     if (turn !== render) return;
     if (error.code === "signed-out") { me = null; return show(); }
@@ -1281,7 +1361,7 @@ async function load({ quiet = false } = {}) {
   const focused = document.activeElement !== document.body;
   const update = () => {
     put(content);
-    document.title = `${me?.person || page === "enrol" ? TITLES[page] ?? "Waiting" : "Sign in"} · Human Review`;
+    document.title = `${me?.person || page === "enrol" || page === "reach" ? TITLES[page] ?? "Waiting" : "Sign in"} · Human Review`;
     frame();
     // What was said about a stop can be out of date now.
     document.querySelector("#notice .hide")?.remove();
