@@ -200,7 +200,7 @@ const stoppedBanner = () => me.stopped && h("section", { className: "banner bad"
     ? h("p", {}, h("strong", {}, `${stopText()} `),
       `Messages and comments approved through Votum may still be sent. ${me.votumStop.problem ? `${me.votumStop.problem} ` : ""}Human Review itself is stopped: by ${me.stopped.by}, `, time(me.stopped.at), ".")
     : h("p", {}, h("strong", {}, `${stopText()} `), `By ${me.stopped.by}, `, time(me.stopped.at), ". Nothing can be sent, not even what you approved.",
-      me.votumStop && " Votum is stopped too. It stays stopped after you resume here, until you run votum resume on its computer."),
+      me.votumStop && " Votum is stopped too. It stays stopped until you run votum resume on its computer."),
   votumRuns() && h("button", { className: "danger", type: "button", onclick: press(stopAll) }, "Stop Votum again"),
   me.owner ? h("button", { type: "button", onclick: press(async () => {
     const proof = await sign(await post("/api/resume/challenge"));
@@ -330,7 +330,11 @@ function askAgain(bar, warnings, back, approve) {
   const text = h("p", { className: "accept", tabIndex: -1 }, warnings.map((warning) => [ACCEPT[warning] ?? ["Votum warns: ", plain(warning)], " "]));
   const from = performance.now() + 500;
   bar.replaceChildren(text, h("div", { className: "buttons" }, h("button", { type: "button", onclick: back }, "Back"),
-    h("button", { className: "primary ready", type: "button", onclick: press((event) => event.timeStamp > from ? approve() : undefined) }, "Approve anyway")));
+    h("button", { className: "primary ready", type: "button", onclick: press(async (event) => {
+      if (event.timeStamp <= from) return;
+      // It didn't work, so refusing has to be possible again at once.
+      try { await approve(); } catch (error) { back(); bar.querySelector("button").focus(); throw error; }
+    }) }, "Approve anyway")));
   text.focus();
 }
 
@@ -807,7 +811,7 @@ async function historyPage() {
     const filtered = Object.keys(asked).some((key) => key !== "events");
     const shown = rows.querySelectorAll(":scope > li:not(.none)").length;
     if (!shown) rows.replaceChildren(...(filtered ? [] : [h("li", { className: "none" }, "Nothing has been asked yet.")]));
-    count.textContent = shown ? `${shown} shown${next ? ", more below" : ""}.` : filtered ? "Nothing matches." : "";
+    count.textContent = shown ? filtered || next ? `${shown} shown${next ? ", more below" : ""}.` : "" : filtered ? "Nothing matches." : "";
     return page;
   };
   const refill = () => fill().catch((error) => notice(error.message, "bad"));
@@ -821,7 +825,7 @@ async function historyPage() {
   kind = choose("kind", "Any", named(options.kinds, kindText));
   const label = (text, control) => h("label", {}, text, control);
   return h("section", { className: "wide" }, h("h1", {}, "History"),
-    logStatus(log),
+    log.broken && logStatus(log),
     h("form", { className: "filters", role: "search", "aria-label": "History", onsubmit: (event) => { event.preventDefault(); refill(); } },
       label("Search", search), label("State", state),
       fold("More filters", h("div", { className: "filters" }, label("Person", person), label("Channel", channel), label("Proof", proof), label("App", app), label("Kind", kind),
@@ -829,7 +833,7 @@ async function historyPage() {
         h("fieldset", { className: "switches" }, h("legend", {}, "Show"),
           h("label", { className: "check" }, neverUsed, "Only approved but never used"),
           h("label", { className: "check" }, withEvents, "Settings, apps, channels and stops too"))))),
-    votumStoppedAt && !me.stopped && h("p", { className: "banner bad" }, h("span", {}, "Votum has been stopped since ", moment(votumStoppedAt), ". No message or comment approved through it can be sent until you run ", h("code", {}, "votum resume"), " on its computer.")), missing, count, rows, more);
+    votumStoppedAt && !me.stopped && h("p", { className: "banner bad" }, h("span", {}, "Votum has been stopped since ", moment(votumStoppedAt), ". No message or comment approved through it can be sent until you run ", h("code", {}, "votum resume"), " on its computer.")), missing, count, rows, more, !log.broken && logStatus(log));
 }
 
 // ---- settings

@@ -150,7 +150,9 @@ test("Votum: a message from the app's question to its result, the history, and S
   await reload();
   for (const text of ["Email to priya@example.com", "sam@example.com", "the menu for mail-1 is attached", "menu.pdf (20 KB)", "has no answer yet", "Did you see my note?"]) await browser.sees(text);
   await browser.approve();
-  await browser.sees("Accept the warning first");
+  await browser.sees("Your last message is still unanswered.");
+  assert.equal((await first.use()).body.error.code, "not-approved", "one press is not enough");
+  await browser.click("Back");
   await approve();
   const used = await first.use();
   assert.deepEqual([used.status, used.body.message.body], [200, "Hello,\n\nthe menu for mail-1 is attached."]);
@@ -163,6 +165,7 @@ test("Votum: a message from the app's question to its result, the history, and S
   assert.equal((await app("POST", "/v1/ballots/mail-2/evidence", { subjectHash, kind: "spelling", status: "fail" })).status, 200);
   await browser.approve();
   await browser.sees("A check failed since you were asked");
+  await browser.click("Refuse");
   await browser.type(".actions textarea", "Ben is a friend, not a customer");
   await browser.click("Refuse");
   await browser.sees("Votum has your answer.");

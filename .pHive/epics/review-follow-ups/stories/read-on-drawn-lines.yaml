@@ -1,6 +1,6 @@
 id: read-on-drawn-lines
 title: "What the review of pull request 23 found: Read on counts only lines that were drawn"
-status: in_review
+status: done
 depends_on: [offers-in-messages]
 files: [web/app.js]
 acceptance:

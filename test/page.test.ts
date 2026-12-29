@@ -84,6 +84,11 @@ test("R7: the earlier message comes first, and approving takes a separate yes", 
   await browser.click("Approve anyway");
   assert.equal(await browser.run(`document.querySelector(".actions .accept").innerText.trim()`), "Your last message is still unanswered.", "a quick second tap does nothing");
   await browser.click("Back");
+  await browser.verified(false);
+  await browser.approveAnyway();
+  await browser.until(`document.querySelector(".actions .danger")?.innerText === "Refuse"`, "refusing right after it didn't work");
+  assert.equal(state(asked), "pending");
+  await browser.verified(true);
   await browser.approveAnyway();
   await browser.sees("Approved.");
   assert.equal(state(asked), "approved");

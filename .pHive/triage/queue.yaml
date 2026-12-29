@@ -1,7 +1,7 @@
 schema_version: 1
 items:
   - id: t-001
-    state: plan-ready
+    state: closed
     kind: bug
     title: "Follow-up fixes from the review of main at e3c53a1"
     description: |
@@ -23,3 +23,6 @@ items:
       - {state: clarified, at: "2026-12-28"}
       - {state: prioritized, at: "2026-12-28"}
       - {state: plan-ready, at: "2026-12-28"}
+      - {state: closed, at: "2026-12-29"}
+    closed_reason: "shipped in PR #21, #22, #23 and #24"
+    closed_at: "2026-12-29"

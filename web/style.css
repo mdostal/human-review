@@ -195,6 +195,7 @@ kbd { padding: 1px 6px; border: 1px solid var(--hr-border); border-radius: 4px; 
 .history:not(:empty) { border-top: 1px solid var(--hr-hairline); }
 .history > li, .plain > li { border-bottom: 1px solid var(--hr-hairline); }
 .history a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--hr-space-3); padding: var(--hr-space-3) 0; color: inherit; text-decoration: none; }
+.history a .what { color: var(--hr-primary); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .history a:hover { background: var(--hr-subtle); }
 .history .meta { grid-column: 1 / -1; }
 .history .event { display: grid; gap: 2px; padding: var(--hr-space-3) 0; }
