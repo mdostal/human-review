@@ -845,7 +845,12 @@ async function load({ quiet = false } = {}) {
     put(content);
   };
   if (quiet || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) update();
-  else await document.startViewTransition(update).updateCallbackDone;
+  else {
+    const transition = document.startViewTransition(update);
+    // A transition skipped by the next one, or by a resize, only loses its animation: the page itself is updated.
+    transition.ready.catch(() => {});
+    await transition.updateCallbackDone;
+  }
   if (!quiet) { window.scrollTo(0, 0); $("main").focus({ preventScroll: true }); }
 }
 
