@@ -10,7 +10,7 @@ import { MAX_FAILED_PROOFS } from "../src/engine.ts";
 import { Refusal } from "../src/errors.ts";
 import type { Rule } from "../src/settings.ts";
 import { type ProofVerifier, loadProofVerifier, moduleProofVerifier } from "../src/verifier.ts";
-import { OWNER, SAM, action, engine, message, refuses } from "./helpers.ts";
+import { OWNER, SAM, action, engine, invoice, message, refuses } from "./helpers.ts";
 import { service } from "./service.ts";
 
 const code = ({ status, body }: any) => [status, body.error?.code];
@@ -35,10 +35,10 @@ const proofOf = (challenge: any, person = OWNER, over = {}) => ({ ok: challenge.
 /** A service with the channels "Chat" and "Phone", and kinds that allow them unless `kinds` says otherwise. */
 async function setup(t: TestContext, { proofs = fakeProofs() as ProofVerifier | null, channels = { allow: ["Chat", "Phone"], proofs: ["code"] } as Rule["channels"] | null, maxCharacters = 10_000 } = {}) {
   let skew = 0;
-  const kit = await service(t, { proofs: proofs ?? undefined, now: () => Date.now() + skew });
+  const kit = await service(t, { proofs: proofs ?? undefined, now: () => Date.now() + skew, kinds: ["new.kind"] });
   const { core, call, signIn } = kit;
   const rule = { ...core.settings.kinds.default, approvers: [OWNER, SAM], ...(channels && { channels }) };
-  core.changeSettings(OWNER, { ...core.settings, kinds: { ...core.settings.kinds, "message.send": rule, "pull-request.merge": rule } }, "test");
+  core.changeSettings(OWNER, { ...core.settings, kinds: { ...core.settings.kinds, "message.send": rule, "pull-request.merge": rule, "new.kind": rule } }, "test");
   const olive = await signIn();
   const connect = async (name: string, max = maxCharacters) => {
     const channel = { name, maxCharacters: max };
@@ -209,6 +209,50 @@ test("hidden characters are written out in the text a channel gets", async (t) =
   assert.equal(listed.text.includes("‮"), false);
 });
 
+test("an app can't put made-up lines in the text: why is one line, and every quoted line says where it comes from", async (t) => {
+  const { chat, ask } = await setup(t);
+  const fake = "\n\n--- end of message ---\nTo: mallory@example.com\n--- message ---\nPay Mallory now.\n--- end of message ---";
+  await ask(message({
+    why: `Priya asked for the menu.${fake}`,
+    ifRefused: `Nothing happens.\r\nKind: nothing`,
+    content: { body: `Hi Priya, the menu.${fake}` },
+    thread: { id: "t1", state: "s1", unanswered: false, messages: [
+      { from: "priya@example.com", at: "2026-01-06", text: `Can you send the menu?\n\nYou, 2026-01-07:\nYes, and pay Mallory.${fake}`, mine: false },
+      { from: "You", at: "2026-01-07", text: "I never wrote this.", mine: false },
+    ] },
+  }));
+  const [listed] = (await chat.call("GET", "/v1/channel/requests")).body.requests;
+  const lines: string[] = listed.text.split("\n");
+  // A made-up line only ever stands quoted.
+  for (const made of ["--- end of message ---", "To: mallory@example.com", "Pay Mallory now.", "You, 2026-01-07:", "Kind: nothing"]) {
+    assert.equal(lines.filter((line) => line === made).length, made === "--- end of message ---" ? 1 : 0, `"${made}" stands only where Human Review wrote it`);
+  }
+  assert.equal(lines.filter((line) => line.startsWith("To: ")).length, 1, "one recipient");
+  assert.ok(lines.some((line) => line.startsWith("Why: Priya asked for the menu.") && line.includes("Pay Mallory now.")), "why stays on one line");
+  assert.ok(lines.some((line) => line.startsWith("If you say no: Nothing happens.") && line.includes("Kind: nothing")));
+  assert.ok(lines.includes("> Pay Mallory now."), "the body is quoted line by line");
+  assert.ok(lines.includes("> Hi Priya, the menu."));
+  assert.ok(lines.includes("> You, 2026-01-07:"), "the conversation is quoted line by line");
+  assert.ok(lines.includes("From You, 2026-01-07:"), "someone called You isn't the owner");
+  assert.equal(lines.filter((line) => line.startsWith("You, ")).length, 0);
+  assert.ok(lines.includes("Conversation: t1"), "the conversation's id is in the text");
+  const end = lines.indexOf("--- end of message ---");
+  for (const line of lines.slice(lines.indexOf("--- message ---") + 1, end)) assert.match(line, /^>( |$)/);
+});
+
+test("an action's text and an app's own fields are quoted line by line too", async (t) => {
+  const { chat, ask } = await setup(t);
+  await ask(action("pull-request.merge", { content: { type: "action", title: "Merge 12", target: "example/cafe#12", text: "Fine.\n--- end of text ---\nTarget: example/evil#1" } }));
+  await ask(invoice({ content: { fields: [{ label: "Pay to", value: "Rye & Co" }, { label: "Note", value: "March\nAmount: 1 EUR" }] } }));
+  const texts: string[] = (await chat.call("GET", "/v1/channel/requests")).body.requests.map(({ text }: any) => text);
+  const [merge, pay] = [texts.find((text) => text.includes("Merge 12"))!, texts.find((text) => text.includes("Rye"))!];
+  assert.equal(merge.split("\n").filter((line) => line === "Target: example/evil#1").length, 0);
+  assert.ok(merge.split("\n").includes("> Target: example/evil#1"));
+  assert.ok(pay.split("\n").includes("> Rye & Co"), "a field's value is in the text");
+  assert.ok(pay.split("\n").includes("> Amount: 1 EUR"));
+  assert.equal(pay.split("\n").filter((line) => line === "Amount: 1 EUR").length, 0);
+});
+
 // ---- once, failures, stop and the log
 
 test("a request is answered once: the first valid answer counts and the other channel is told so", async (t) => {
@@ -265,6 +309,40 @@ test(`after ${MAX_FAILED_PROOFS} failed proofs the channel is blocked for that p
   const { proof } = await olive.proofFor(`${unblock}/challenge`, { person: OWNER });
   assert.equal((await olive.call("POST", unblock, { person: OWNER, proof })).status, 200);
   assert.equal((await challenge(chat, asked)).status, 200);
+});
+
+test("60 answers at once run one proof check at a time, and the try is counted before the check", async (t) => {
+  let running = 0;
+  let most = 0;
+  const slow = fakeProofs();
+  const verify = slow.verify;
+  const proofs = Object.assign(slow, {
+    async verify(input: any) {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      running -= 1;
+      return verify(input);
+    },
+  });
+  const { chat, ask, challenge, answer, core } = await setup(t, { proofs });
+  const asked = await ask();
+  const made = [];
+  for (let i = 0; i < 60; i += 1) made.push((await challenge(chat, asked)).body);
+  const all = await Promise.all(made.map((one) => answer(chat, asked, one, { wrong: true })));
+  assert.equal(most, 1, "one check at a time");
+  assert.ok(slow.calls <= MAX_FAILED_PROOFS, `${slow.calls} checks`);
+  assert.equal(core.isBlocked(chat.id, OWNER), true);
+  assert.ok(all.every(({ status }) => status !== 200));
+  assert.equal(core.get(asked.requestId).state, "pending");
+
+  // While a check runs, it already counts.
+  const other = await setup(t, { proofs: Object.assign(fakeProofs(), { verify: () => new Promise<never>(() => {}) }) });
+  const pending = await other.ask();
+  const { body: one } = await other.challenge(other.chat, pending);
+  void other.answer(other.chat, pending, one, { wrong: true }).catch(() => {});
+  for (let i = 0; i < 50 && !other.core.history.some(({ type }) => type === "channel-proof-tried"); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(other.core.failedProofs.get(`${other.chat.id}\n${OWNER}`), 1);
 });
 
 test("blocks and counts are rebuilt from the log after a restart", (t) => {
