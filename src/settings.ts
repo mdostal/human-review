@@ -13,6 +13,8 @@ export type Rule = {
   ask: ("push" | "queue")[];
   /** Which channels may carry this kind, and which kinds of proof are enough there. Missing: only the passkey on the page. */
   channels?: { allow: string[]; proofs: string[] };
+  /** What an answer on the page needs. "signed-in": one press in a browser signed in with the passkey. Missing: a fresh passkey touch. */
+  answer?: "signed-in" | "passkey";
 };
 export type Settings = { owner: string; people: string[]; kinds: Record<string, Rule> };
 
@@ -41,9 +43,11 @@ const parseRule = object<Rule>({
     proofs: list((value, name) => {
       const method = line(40)(value, name);
       if (!METHOD.test(method)) throw invalid(`${name} must be lowercase words joined by dashes, such as hardware-code.`);
+      if (method === "signed-in") throw invalid(`${name}: "signed-in" is the name of one press on the page.`);
       return method;
     }, 10, 1),
   })),
+  answer: optional(oneOf("signed-in", "passkey")),
 });
 
 export function parseSettings(value: unknown): Settings {
@@ -85,20 +89,26 @@ export function parseSettings(value: unknown): Settings {
     if (kind === DEFAULT_KIND && rule.channels) {
       throw invalid("The default kind can't allow channels, because it also covers kinds nobody has thought about. Name the kind instead.");
     }
+    if (kind === DEFAULT_KIND && rule.answer === "signed-in") {
+      throw invalid("The default kind needs a passkey for each answer, because it also covers kinds nobody has thought about. Name the kind instead.");
+    }
     kinds[kind] = rule;
   }
   return { owner: input.owner, people: input.people, kinds };
 }
 
-export function firstSettings(owner: string): Settings {
+/** `press`: the settings of a new install, where everyday things take one press. A log from before that choice existed keeps a passkey everywhere. */
+export function firstSettings(owner: string, press = true): Settings {
   const rule: Rule = { approvals: 1, approvers: [owner], noAnswer: "wait", approvalLastsSeconds: DAY, ask: ["push", "queue"] };
+  // Everyday things take one press in a signed-in browser. Secrets, money and every kind nobody named take a passkey.
+  const everyday: Rule = press ? { ...rule, answer: "signed-in" } : rule;
   return parseSettings({
     owner,
     people: [owner],
     kinds: {
       default: rule,
-      "message.send": rule,
-      "pull-request.merge": rule,
+      "message.send": everyday,
+      "pull-request.merge": everyday,
       "portunus.password": { ...rule, noAnswer: "deny", afterSeconds: 30 * 60 },
       "portunus.password.dev": { ...rule, noAnswer: "approve", afterSeconds: 0, approveNumbers: true },
     },
@@ -107,3 +117,7 @@ export function firstSettings(owner: string): Settings {
 
 export const ruleFor = (settings: Settings, kind: string): Rule =>
   Object.hasOwn(settings.kinds, kind) ? settings.kinds[kind] : settings.kinds[DEFAULT_KIND];
+
+/** One press is enough only when the request was made under a named kind that allows it, and that kind still allows it. */
+export const pressIsEnough = (settings: Settings, kind: string, rule: Rule): boolean =>
+  rule.answer === "signed-in" && Object.hasOwn(settings.kinds, kind) && kind !== DEFAULT_KIND && settings.kinds[kind].answer === "signed-in";

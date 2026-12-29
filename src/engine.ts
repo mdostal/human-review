@@ -3,7 +3,7 @@ import { hashOf, sha256 } from "./canonical.ts";
 import { type Ask, type Content, type Warning, mayHoldAmount, parseContent, parseRequest, refusePlaceholders, warningsFor } from "./content.ts";
 import { Refusal, invalid } from "./errors.ts";
 import type { Log, LogCheck, LogEvent } from "./log.ts";
-import { DEFAULT_KIND, type Rule, type Settings, firstSettings, kindName, parseSettings, ruleFor } from "./settings.ts";
+import { DEFAULT_KIND, type Rule, type Settings, firstSettings, kindName, parseSettings, pressIsEnough, ruleFor } from "./settings.ts";
 import { integer, line, list, object, oneOf, optional, text } from "./validate.ts";
 
 /** What the person signs. It never changes after it is made. */
@@ -21,8 +21,13 @@ export type Request = Ask & {
 };
 /** How an answer came in. Missing: with a passkey on the page. */
 export type Via = { channel: string; channelId: string; method: string; checkedBy: string; proofHash: string };
-/** `checkedBy` is the check that took a passkey on the page. Answers from before it was kept have neither. */
-export type Answer = { person: string; choice: "approve" | "reject"; reason?: string; acknowledged?: Warning[]; via?: Via; checkedBy?: string; at: number };
+/**
+ * `checkedBy` is the check that took a passkey on the page. Answers from before it was kept have neither.
+ * `press`: one press in a browser signed in with the passkey, without a fresh touch. `email`: the email the person came from.
+ */
+export type Answer = { person: string; choice: "approve" | "reject"; reason?: string; acknowledged?: Warning[]; via?: Via; checkedBy?: string; press?: true; email?: string; at: number };
+/** An email about waiting requests: Human Review's own, Votum's and Portunus's. */
+export type Mail = { mailId: string; person: string; requests: string[]; votum?: string[]; portunus?: string[]; at: number };
 export type State = "pending" | "approved" | "denied" | "expired" | "cancelled" | "replaced" | "used";
 export type Entry = {
   request: Request;
@@ -104,6 +109,8 @@ const pair = (channelId: string, person: string) => `${channelId}\n${person}`;
 /** Every rule about requests. It holds the state in memory; the log is the only thing it writes. */
 export class Engine {
   settings: Settings;
+  /** The settings before the owner first changed them. */
+  readonly first: Settings;
   stopped: { at: number; by: string } | null = null;
   readonly entries = new Map<string, Entry>();
   readonly apps = new Map<string, App>();
@@ -115,6 +122,12 @@ export class Engine {
   readonly removedChannels = new Set<string>();
   /** When everything was last stopped. A challenge from before that is worth nothing. */
   lastStoppedAt = 0;
+  /** Emails that went out, by their id. */
+  readonly mails = new Map<string, Mail>();
+  /** What was emailed to whom: person, a newline, and the request, or "votum:" or "portunus:" and theirs. */
+  readonly mailed = new Set<string>();
+  /** The last email that couldn't be sent, per person. A sent one clears it. */
+  readonly mailProblems = new Map<string, { problem: string; at: number; requests: string[] }>();
   onChange: (entry: Entry | null) => void = () => {};
   #log: Log;
   #now: () => number;
@@ -123,13 +136,16 @@ export class Engine {
   constructor(log: Log, owner: string, now: () => number = Date.now) {
     this.#log = log;
     this.#now = now;
-    this.settings = firstSettings(owner);
+    // A new log says so in its first entry. An older one started when every answer took a passkey, and keeps that until the owner changes it.
+    const fresh = !log.events.length || !!log.events[0].pressDefaults;
+    this.first = firstSettings(owner, fresh);
+    this.settings = this.first;
     for (const event of log.events) this.#apply(event);
     if (this.settings.owner !== owner) {
       throw new Error(`The log belongs to ${this.settings.owner}, but the config names ${owner} as the owner.`);
     }
     this.#look();
-    this.#write("started", {});
+    this.#write("started", fresh && !log.events.length ? { pressDefaults: true } : {});
   }
 
   get healthy() {
@@ -242,17 +258,57 @@ export class Engine {
   }
 
   /** Through a channel, only a hash of the proof is kept. On the page, `checkedBy` names the check that took the passkey. */
-  answer(id: string, person: string, input: unknown, proof: unknown, via?: Via, checkedBy?: string): Entry {
+  answer(id: string, person: string, input: unknown, proof: unknown, via?: Via, checkedBy?: string, email?: string): Entry {
     const answer = this.checkAnswer(id, person, input);
+    email = this.#fromEmail(email, person, id);
     if (via) {
       const channel = this.channels.get(via.channelId);
       if (!channel || channel.name !== via.channel) throw new Refusal("unauthorized", "The channel was removed.", 401);
       if (this.isBlocked(via.channelId, person)) throw new Refusal("blocked", "This channel is blocked for this person.", 403);
       this.#write("answer", { requestId: id, ...answer, via });
     } else {
-      this.#write("answer", { requestId: id, ...answer, proof, ...checkedBy && { checkedBy } });
+      this.#write("answer", { requestId: id, ...answer, proof, ...checkedBy && { checkedBy }, ...email && { email } });
     }
     return this.get(id);
+  }
+
+  /** Whether one press in a signed-in browser is enough. An offer, which may cost money, always takes a passkey. */
+  pressIsEnough({ request }: Entry): boolean {
+    return pressIsEnough(this.settings, request.kind, request.rule) && !isOffer(request);
+  }
+
+  /** One press in a browser signed in with the passkey. The caller has checked the session, and that the press came from the page. */
+  pressAnswer(id: string, person: string, input: unknown, email?: string): Entry {
+    const answer = this.checkAnswer(id, person, input);
+    if (!this.pressIsEnough(this.get(id))) throw new Refusal("passkey-needed", "This kind of request needs your passkey.", 422);
+    email = this.#fromEmail(email, person, id);
+    this.#write("answer", { requestId: id, ...answer, press: true, ...email && { email } });
+    return this.get(id);
+  }
+
+  /**
+   * An answer says it came from an email only if that email went to this person and held this request.
+   * The email is only a label, so another one (a forwarded email, one whose sending seemed to fail) still answers, without it.
+   */
+  #fromEmail(email: string | undefined, person: string, id: string) {
+    if (email === undefined) return;
+    const mail = this.mails.get(line(64)(email, "email"));
+    return mail && mail.person === person && mail.requests.includes(id) ? email : undefined;
+  }
+
+  /** An email went out. It changes no request. */
+  mailSent(mail: Omit<Mail, "at">) {
+    this.#write("mail-sent", mail);
+  }
+
+  /** An email couldn't be sent. Nothing about the requests changes, and the page says so. */
+  mailFailed(mail: Omit<Mail, "at">, problem: string) {
+    this.#write("mail-failed", { ...mail, problem: problem.slice(0, 500) });
+  }
+
+  /** Ends every sign-in of this person, on every device. The service keeps the sign-ins themselves. */
+  signedOutEverywhere(person: string) {
+    this.#write("signed-out-everywhere", { by: person });
   }
 
   /** Makes a new version. It starts without approvals, and the old version is over. */
@@ -483,7 +539,7 @@ export class Engine {
   /** The settings a request was made under. */
   #settingsAt(at: number): Pick<Settings, "kinds"> {
     const event = this.#events.findLast((event) => event.type === "settings" && event.at <= at);
-    return event?.settings ?? firstSettings(this.settings.owner);
+    return event?.settings ?? this.first;
   }
 
   #write(type: string, fields: object) {
@@ -551,8 +607,8 @@ export class Engine {
         break;
       }
       case "answer": {
-        const { person, choice, reason, acknowledged, via, checkedBy, at } = event;
-        entry!.answers.push({ person, choice, reason, acknowledged, via, checkedBy, at });
+        const { person, choice, reason, acknowledged, via, checkedBy, press, email, at } = event;
+        entry!.answers.push({ person, choice, reason, acknowledged, via, checkedBy, ...press && { press }, ...email && { email }, at });
         if (via) this.failedProofs.delete(pair(via.channelId, person));
         if (choice === "reject") decide("denied");
         else if (approvalsOf(entry!, this.settings) >= neededFor(entry!.request, this.settings)) approve();
@@ -566,6 +622,15 @@ export class Engine {
       case "expired": Object.assign(entry!, { state: "expired", endedAt: event.at }); break;
       case "cancelled": Object.assign(entry!, { state: "cancelled", endedAt: event.at, cancelReason: event.reason }); break;
       case "used": Object.assign(entry!, { state: "used", usedAt: event.at, usedBy: event.app }); break;
+      case "mail-sent": {
+        const { mailId, person, requests, votum, portunus, at } = event;
+        this.mails.set(mailId, { mailId, person, requests, votum, portunus, at });
+        for (const id of [...requests, ...(votum ?? []).map((id: string) => `votum:${id}`), ...(portunus ?? []).map((id: string) => `portunus:${id}`)]) this.mailed.add(`${person}\n${id}`);
+        this.mailProblems.delete(person);
+        break;
+      }
+      case "mail-failed": this.mailProblems.set(event.person, { problem: event.problem, at: event.at, requests: event.requests }); break;
+      case "signed-out-everywhere": break;
       case "result": entry!.result = { outcome: event.outcome, note: event.note, app: event.app, at: event.at }; break;
       default: throw new Error(`The log has an unknown event "${event.type}". It may be from a newer version.`);
     }

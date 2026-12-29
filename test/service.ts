@@ -6,7 +6,9 @@ import { Refusal } from "../src/errors.ts";
 import { Engine } from "../src/engine.ts";
 import { createService } from "../src/http.ts";
 import { Log } from "../src/log.ts";
+import { Mailer, type Send as SendMail } from "../src/mail.ts";
 import { Push, type Send } from "../src/push.ts";
+import type { SignedInPresses } from "../src/signedin.ts";
 import type { ProofVerifier, Verifier } from "../src/verifier.ts";
 import type { Portunus } from "../src/portunus.ts";
 import type { Votum } from "../src/votum.ts";
@@ -37,20 +39,25 @@ async function freePort(): Promise<number> {
   return free ? port : freePort();
 }
 
-export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; portunus?: Portunus; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number } = {}) {
+export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; portunus?: Portunus; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number; press?: boolean; httpsOnly?: boolean; mail?: SendMail; presses?: SignedInPresses } = {}) {
   const dir = tempDir(t);
   const port = await freePort();
   const origin = `http://localhost:${port}`;
   const log = new Log(`${dir}/log.jsonl`);
   const core = new Engine(log, OWNER, over.now);
-  core.changeSettings(OWNER, { ...core.settings, people: [OWNER, SAM] }, "test");
+  // The tests from before one press was a choice ask for the passkey everywhere. `press` keeps the first settings as they are.
+  const kinds = over.press ? core.settings.kinds : Object.fromEntries(Object.entries(core.settings.kinds).map(([kind, { answer, ...rule }]) => [kind, rule]));
+  core.changeSettings(OWNER, { ...core.settings, people: [OWNER, SAM], kinds }, "test");
   const { token } = core.addApp(OWNER, { name: "Mailer", kinds: [...KINDS, ...over.kinds ?? []] }, "test");
   const pushed: string[] = [];
   const push = new Push(dir, "mailto:olive@example.com", over.send ?? (async (url) => { pushed.push(url); return { status: 201 }; }));
   const verifier = over.verifier?.(origin) ?? fakeVerifier();
-  const server = createService({ core, verifier, push, votum: over.votum, portunus: over.portunus, proofs: over.proofs, origin, now: over.now, proofCheckLasts: over.proofCheckLasts });
+  const mailer = over.mail && new Mailer({ core, origin, send: over.mail, retrySeconds: [], now: over.now, pressWithoutHttps: over.press && !over.httpsOnly, config: {
+    from: "review@example.com", to: { [OWNER]: "olive@example.com", [SAM]: "sam@example.com" }, sender: { type: "command", command: ["/usr/sbin/sendmail", "-t"] }, waitSeconds: 3600,
+  } });
+  const server = createService({ core, verifier, push, mailer, votum: over.votum, portunus: over.portunus, proofs: over.proofs, origin, now: over.now, proofCheckLasts: over.proofCheckLasts, pressWithoutHttps: over.press && !over.httpsOnly, presses: over.presses });
   await new Promise<void>((resolve) => { server.listen(port, "127.0.0.1", resolve); });
-  t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); log.close(); });
+  t.after(async () => { mailer?.stop(); server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); log.close(); });
 
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const response = await fetch(origin + path, {
@@ -74,7 +81,7 @@ export async function service(t: TestContext, over: { verifier?: (origin: string
     };
     /** For a file, which isn't JSON. */
     const raw = (path: string) => fetch(origin + path, { headers: { ...page, Cookie: cookie } });
-    return { call: asked, proofFor, raw };
+    return { call: asked, proofFor, raw, cookie };
   };
-  return { origin, port, core, token, call, app, signIn, verifier, pushed, push, dir };
+  return { origin, port, core, token, call, app, signIn, verifier, pushed, push, dir, mailer: mailer! };
 }
