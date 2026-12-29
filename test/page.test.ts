@@ -505,3 +505,25 @@ test("Read on: nothing counts as read while the page is zoomed in with two finge
   await browser.sees("Votum has your answer.");
   assert.deepEqual(browser.errors, []);
 });
+
+test("#8: the log status, the filters, and one request from asked to used, on a phone", { skip }, async (t) => {
+  const { browser, ask, load, app } = await signedIn(t, { mobile: true });
+  const asked = await ask(message());
+  await load();
+  await browser.approve();
+  await browser.sees("Approved.");
+  await app("POST", `/v1/requests/${asked.requestId}/use`, { requestHash: asked.requestHash, threadState: "s1" });
+  await app("POST", `/v1/requests/${asked.requestId}/result`, { outcome: "sent" });
+  await browser.click("History");
+  await browser.sees("The log is intact.");
+  await browser.sees("Export the log");
+  await browser.sees("human-review check-log");
+  await browser.sees("Passkey, on the page");
+  for (const name of ["person", "channel", "proof", "app", "kind", "state", "from", "to", "neverUsed", "events"]) assert.equal(await browser.run(`!!document.querySelector(".filters [name=${name}]").labels?.length`), true, `${name} has a label`);
+  await browser.run(`document.querySelector("[name=events]").click()`);
+  await browser.sees("App added");
+  await browser.run(`document.querySelector(".history a").click()`);
+  for (const text of ["Asked", "Content hash", asked.requestHash, `Approved by ${OWNER}`, "Passkey, on the page", "Used by", "Sent"]) await browser.sees(text);
+  assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
+  assert.deepEqual(browser.errors, []);
+});
