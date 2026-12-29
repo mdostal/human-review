@@ -15,7 +15,7 @@ Only the latest release gets fixes.
 | Someone with an app's token | Ask for that app's kinds and use its approvals, **including automatic ones** | Answer, or see another app's requests |
 | Someone with a channel's token | See the full text of the requests the settings let that channel carry, offer answers, and stop everything | Answer without a proof the proof check accepts, for that version, choice and person. Get a channel blocked for a person by sending bad proofs, which the owner sees |
 | Someone who can open the page but not sign in | Try to sign in | See anything |
-| A program that runs as the same system user | Read and rewrite the log, the settings and Portunus's keys | Be stopped by this design |
+| A program that runs as the same system user | Read and rewrite the log, the settings and the passkey file (or Portunus's keys) | Be stopped by this design |
 
 ## What to do about the last ones
 
@@ -23,6 +23,12 @@ Only the latest release gets fixes.
 - Run Human Review and Portunus as a system user of their own if agents run as you. This is the only real protection against an agent that looks for a way around it.
 - Give automatic approval only to things that may go wrong, such as passwords for a test environment.
 - Allow a channel only for kinds where its proof is good enough. A channel's proof is never as strong as the passkey on your own device; that's why none is allowed out of the box.
+
+## The built-in passkey check
+
+Human Review checks passkeys itself unless the config names Portunus or another check. The public keys are in `passkeys.json` in its folder; each belongs to one person and one address. Only the first passkey can be made with the setup code, and only while there is none. Every later one needs a one-time code that a person gets after approving with a passkey they already have. Codes are stored as hashes and last 10 minutes. Every approval needs the device to check the person (user verification), and a count from the device that goes back is refused.
+
+**This check is new and has not had an independent security review yet.** That review comes before a release that makes it the default.
 
 ## What was checked
 

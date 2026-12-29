@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A built-in passkey check** ([#39](https://github.com/mdostal/human-review/issues/39)): without `--portunus`, `init` sets Human Review to check passkeys itself, with no other program. It knows ES256 and RS256 and refuses a device count that goes back. A second passkey, for yourself or someone the owner added, needs an approval with a passkey you have: Settings then gives a link that works once, for 10 minutes. Portunus still works as before when the config names it. Not reviewed independently yet; see [Security](SECURITY.md#the-built-in-passkey-check).
 - **Portunus requests** ([#40](https://github.com/mdostal/human-review/issues/40)): with `portunus` in the config, Portunus's own requests show in the waiting list, at `/portunus/<requestHash>`. The page shows the question, the item, the reason, what happens if you refuse, who asked (not verified) and what an approval allows, never a secret. The passkey answer goes back through Portunus's command line, and Portunus checks it. A no from Portunus is shown and not tried again; if Portunus can't be reached, nothing is approved. See [Setup](guide/setup.md#portunus-requests).
 
 ## 0.3.0 (2026-12-29)
