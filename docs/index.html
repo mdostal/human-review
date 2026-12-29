@@ -28,7 +28,7 @@
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="top">
-    <a class="brand" href="#main"><img src="favicon.svg" alt="" width="28" height="28"> Human Review</a>
+    <a class="brand" href="#main"><img src="favicon.svg" alt="" width="32" height="32"> Human Review</a>
     <nav aria-label="Main">
       <a href="#try">Try it</a>
       <a href="#rules">Rules</a>
@@ -55,7 +55,7 @@
       <h2 id="try-title">Try to get past it</h2>
       <p>On the left you are the person. On the right you are the agent. This runs in your browser with a made-up message, and nothing is sent.</p>
       <div class="try">
-        <div class="card">
+        <div class="side">
           <h3>What you see</h3>
           <dl>
             <div><dt>From</dt><dd>Mail sender</dd></div>
@@ -66,7 +66,7 @@
           <p class="pill wait" id="state">Waiting for you</p>
           <p class="buttons"><button type="button" class="primary" id="approve">Approve</button> <button type="button" class="danger" id="refuse">Refuse</button></p>
         </div>
-        <div class="card">
+        <div class="side">
           <h3>What the agent tries</h3>
           <label for="draft">Text to send. Change it if you like.</label>
           <textarea id="draft" rows="3">Hi Priya, lunch arrives on Thursday at 12:30. Olive</textarea>
@@ -76,14 +76,16 @@
       </div>
     </section>
 
-    <section aria-labelledby="covers-title">
+    <section class="split" aria-labelledby="covers-title">
       <h2 id="covers-title">What an approval covers</h2>
-      <ul class="grid">
-        <li><h3>One text</h3><p>Change a character and it needs a new approval.</p></li>
-        <li><h3>One use</h3><p>After it is used, or when the time is up, it is worth nothing.</p></li>
-        <li><h3>One moment</h3><p>If a new message arrives before the send, the approval is cancelled.</p></li>
-        <li><h3>One person</h3><p>An agent in your browser can press the button. It can't confirm with your passkey.</p></li>
-      </ul>
+      <div>
+        <ul class="rows">
+          <li><h3>One text</h3><p>Change a character and it needs a new approval.</p></li>
+          <li><h3>One use</h3><p>After it is used, or when the time is up, it is worth nothing.</p></li>
+          <li><h3>One moment</h3><p>If a new message arrives before the send, the approval is cancelled.</p></li>
+          <li><h3>One person</h3><p>An agent in your browser can press the button. It can't confirm with your passkey.</p></li>
+        </ul>
+      </div>
     </section>
 
     <section aria-labelledby="screen-title">
@@ -97,60 +99,66 @@
       </picture>
     </section>
 
-    <section id="rules" aria-labelledby="rules-title">
+    <section id="rules" class="split" aria-labelledby="rules-title">
       <h2 id="rules-title">You set the rules for each kind of approval</h2>
-      <p>Who approves, how many people it takes, and what no answer means. These are the settings it starts with. Changing them needs your passkey.</p>
-      <div class="scroll" tabindex="0" role="region" aria-labelledby="rules-title">
-        <table>
-          <thead><tr><th scope="col">Kind</th><th scope="col">Approvals</th><th scope="col">No answer</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Send a message</th><td>1</td><td>Keeps waiting</td></tr>
-            <tr><th scope="row">Merge a pull request</th><td>1</td><td>Keeps waiting</td></tr>
-            <tr><th scope="row">Read a password</th><td>1</td><td>Refused after 30 minutes</td></tr>
-            <tr><th scope="row">Read a password for a test environment</th><td>1</td><td>Approved at once, and marked as automatic</td></tr>
-            <tr><th scope="row">Anything else</th><td>1</td><td>Keeps waiting</td></tr>
-          </tbody>
-        </table>
+      <div>
+        <p>Who approves, how many people it takes, and what no answer means. These are the settings it starts with. Changing them needs your passkey.</p>
+        <div class="scroll" tabindex="0" role="region" aria-labelledby="rules-title">
+          <table>
+            <thead><tr><th scope="col">Kind</th><th scope="col">Approvals</th><th scope="col">No answer</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Send a message</th><td>1</td><td>Keeps waiting</td></tr>
+              <tr><th scope="row">Merge a pull request</th><td>1</td><td>Keeps waiting</td></tr>
+              <tr><th scope="row">Read a password</th><td>1</td><td>Refused after 30 minutes</td></tr>
+              <tr><th scope="row">Read a password for a test environment</th><td>1</td><td>Approved at once, and marked as automatic</td></tr>
+              <tr><th scope="row">Anything else</th><td>1</td><td>Keeps waiting</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p><strong>Stop all</strong> blocks every send at once, even the ones you approved.</p>
       </div>
-      <p><strong>Stop all</strong> blocks every send at once, even the ones you approved.</p>
     </section>
 
-    <section aria-labelledby="how-title">
+    <section class="split" aria-labelledby="how-title">
       <h2 id="how-title">How it works</h2>
-      <ol class="steps">
-        <li><h3>An app asks</h3><p>It files the exact text, the reason and the conversation.</p></li>
-        <li><h3>Your phone rings</h3><p>The notification says that something waits, and nothing else.</p></li>
-        <li><h3>You answer</h3><p>Your passkey signs that text and your answer.</p></li>
-        <li><h3>The app sends</h3><p>It reads the conversation again, uses the approval once and records the result.</p></li>
-      </ol>
-      <p>A <a href="https://github.com/mdostal/human-review/blob/main/guide/guard.md">guard for Claude Code and Codex</a> stops agents from clicking and typing on mail and social sites, so that they can't go around it.</p>
+      <div>
+        <ol class="steps">
+          <li><h3>An app asks</h3><p>It files the exact text, the reason and the conversation.</p></li>
+          <li><h3>Your phone rings</h3><p>The notification says that something waits, and nothing else.</p></li>
+          <li><h3>You answer</h3><p>Your passkey signs that text and your answer.</p></li>
+          <li><h3>The app sends</h3><p>It reads the conversation again, uses the approval once and records the result.</p></li>
+        </ol>
+        <p>A <a href="https://github.com/mdostal/human-review/blob/main/guide/guard.md">guard for Claude Code and Codex</a> stops agents from clicking and typing on mail and social sites, so that they can't go around it.</p>
+      </div>
     </section>
 
-    <section id="install" aria-labelledby="install-title">
+    <section id="install" class="split" aria-labelledby="install-title">
       <h2 id="install-title">Install</h2>
-      <p>You need Node 22.18 or later, and nothing else for the demo. It uses made-up requests and sends nothing.</p>
-      <div class="code"><pre id="commands"><code>git clone https://github.com/mdostal/human-review.git
+      <div>
+        <p>You need Node 22.18 or later, and nothing else for the demo. It uses made-up requests and sends nothing.</p>
+        <div class="code"><pre id="commands"><code>git clone https://github.com/mdostal/human-review.git
 cd human-review
 npm run demo</code></pre><button type="button" id="copy">Copy</button></div>
-      <h3>For real use</h3>
-      <ol class="plain">
-        <li>Give the page an HTTPS address, for example with Tailscale.</li>
-        <li>Install <a href="https://github.com/mdostal/portunus">Portunus</a>, which checks your passkey. You can also <a href="https://github.com/mdostal/human-review/blob/main/guide/adapter.md">use another check</a>.</li>
-        <li>Add your phone, then the app that wants to send.</li>
-      </ol>
-      <p>The app needs only a few lines:</p>
-      <div class="code"><pre><code>const asked = await review.ask({ kind: "message.send", why, content, thread, contactType });
+        <h3>For real use</h3>
+        <ol class="plain">
+          <li>Give the page an HTTPS address, for example with Tailscale.</li>
+          <li>Install <a href="https://github.com/mdostal/portunus">Portunus</a>, which checks your passkey. You can also <a href="https://github.com/mdostal/human-review/blob/main/guide/adapter.md">use another check</a>.</li>
+          <li>Add your phone, then the app that wants to send.</li>
+        </ol>
+        <p>The app needs only a few lines:</p>
+        <div class="code"><pre><code>const asked = await review.ask({ kind: "message.send", why, content, thread, contactType });
 const answer = await review.wait(asked.requestId);
 if (answer.state === "approved") await review.sendOnce(answer, readThread, send);</code></pre></div>
-      <p class="buttons"><a class="button primary" href="https://github.com/mdostal/human-review/blob/main/guide/setup.md">Setup guide</a> <a class="button" href="https://github.com/mdostal/human-review/blob/main/guide/api.md">Connect an app</a> <a class="button" href="https://github.com/mdostal/human-review/blob/main/SECURITY.md">What it can't stop</a></p>
-      <div class="card">
-        <h3>What isn't there yet</h3>
-        <ul>
-          <li>It hasn't been tried with a real phone or passkey device, only with a virtual one in Chromium.</li>
-          <li>Passkeys are checked by <a href="https://github.com/mdostal/portunus">Portunus</a>. The part it needs is <a href="https://github.com/mdostal/portunus/pull/346">not in a Portunus release yet</a>.</li>
-          <li>No mail or social app is connected. You get a client library and an example.</li>
-          <li>The guard is tested in Claude Code, not in Codex.</li>
-        </ul>
+        <p class="buttons"><a class="button primary" href="https://github.com/mdostal/human-review/blob/main/guide/setup.md">Setup guide</a> <a class="button" href="https://github.com/mdostal/human-review/blob/main/guide/api.md">Connect an app</a> <a class="button" href="https://github.com/mdostal/human-review/blob/main/SECURITY.md">What it can't stop</a></p>
+        <div class="missing">
+          <h3>What isn't there yet</h3>
+          <ul>
+            <li>It hasn't been tried with a real phone or passkey device, only with a virtual one in Chromium.</li>
+            <li>Passkeys are checked by <a href="https://github.com/mdostal/portunus">Portunus</a>. The part it needs is <a href="https://github.com/mdostal/portunus/pull/346">not in a Portunus release yet</a>.</li>
+            <li>No mail or social app is connected. You get a client library and an example.</li>
+            <li>The guard is tested in Claude Code, not in Codex.</li>
+          </ul>
+        </div>
       </div>
     </section>
   </main>

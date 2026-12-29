@@ -1,0 +1,15 @@
+updated_at: "2026-12-29T05:45:00Z"
+briefs:
+  - topic: "app-and-site"
+    surface_kind: "flow"
+    brief_path: ".pHive/design/app-and-site/brief.md"
+    # Frame0 is not installed, so the layouts are text.
+    wireframe_path: ".pHive/design/app-and-site/wireframe.txt"
+    export_paths:
+      - ".pHive/design/app-and-site/v1.png"
+    selected_rendition: 1
+    source: "standalone"
+    created_at: "2026-12-29T05:45:00Z"
+    constraints_bundle_path: ".pHive/design/app-and-site/constraints.md"
+    constraint_doc_path: ".pHive/design/app-and-site/accessibility-constraints.md"
+    animations_constraint_doc_path: ".pHive/design/app-and-site/animations-constraints.md"

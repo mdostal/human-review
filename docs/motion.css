@@ -2,18 +2,21 @@
    With "reduce motion" on, nothing changes place or size: things fade, or change at once. */
 
 /* 1. Arrive. A message about what just happened comes in, so the eye finds it. */
-.notice, #log li { animation: fade var(--hr-dur-fast) linear; }
+.notice, #log li + li { animation: fade var(--hr-dur-fast) linear; }
 
 /* 2. Turn the page. A short fade says that this is another request. app.js skips it with reduced motion. */
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--hr-dur-fast); }
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--hr-dur-fast); }
 
-/* 3. Press. A button answers the finger before the server does. */
+/* 3. Press. A button answers the finger before the server does. "Read on" turns into "Approve" at once, because it works at once. */
 button, .button { transition: background-color var(--hr-dur-fast), border-color var(--hr-dur-fast), color var(--hr-dur-fast); }
+.actions .primary { transition: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .notice, #log li { animation: arrive var(--hr-dur-base) var(--hr-ease-out); }
+  .notice, #log li + li { animation: arrive var(--hr-dur-base) var(--hr-ease-out); }
   button, .button { transition: background-color var(--hr-dur-fast), border-color var(--hr-dur-fast), color var(--hr-dur-fast), transform var(--hr-dur-fast) var(--hr-ease-out); }
   button:active:not(:disabled), .button:active { transform: scale(0.98); }
+
+  .actions .primary { transition: transform var(--hr-dur-fast) var(--hr-ease-out); }
 
   /* 4. Follow. A menu link on the site scrolls, so you see where on the page you went. */
   html:has(.hero) { scroll-behavior: smooth; }

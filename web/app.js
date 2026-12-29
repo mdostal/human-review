@@ -97,9 +97,9 @@ function passkeyProblem(error) {
 let me = null;
 let render = 0;
 
-function notice(message, kind = "good") {
+function notice(message, kind = "") {
   $("notice").replaceChildren(message ? h("p", { className: `notice ${kind}` }, message) : "");
-  if (message && kind === "good") setTimeout(() => { if ($("notice").textContent === message) notice(""); }, 6000);
+  if (message && kind !== "bad") setTimeout(() => { if ($("notice").textContent === message) notice(""); }, 6000);
 }
 
 /** Runs an action once per press, and shows what went wrong next to nothing else. */
@@ -144,7 +144,7 @@ const pill = (entry) => {
   const no = entry.state === "denied" && (entry.asks ?? entry.request?.asks) === "overrule";
   const text = no ? saidNo(entry.decision?.person ?? entry.people[0]) : entry.result ? { sent: "Sent", failed: "Failed", unknown: "Result unknown" }[entry.result.outcome] : (entry.votum ? VOTUM_STATES : STATES)[entry.state] ?? entry.state;
   const tone = entry.result?.outcome === "sent" || ["approved", "used", "overruled"].includes(entry.state) && !entry.result ? "good" : entry.state === "pending" ? "wait" : ["replaced", "abstained"].includes(entry.state) ? "" : "bad";
-  return h("span", { className: `pill ${tone}` }, h("span", { ariaHidden: "true" }, { good: "✓", wait: "●", bad: "✕" }[tone] ?? "→"), ` ${text}`);
+  return h("span", { className: `pill ${tone}` }, h("span", { className: tone === "wait" && "clock", ariaHidden: "true" }, { good: "✓", wait: "", bad: "✕" }[tone] ?? "→"), ` ${text}`);
 };
 const CHANNELS = { email: "Email", linkedin: "LinkedIn message" };
 /** Where a public comment appears. */
@@ -333,7 +333,7 @@ const threadOf = (thread) => thread && h("section", { className: "thread" }, h("
 /** A public comment. That everyone can read it comes before its text. */
 const commentOf = (comment) => h("section", { className: "card comment", "aria-label": "Public comment" },
   h("p", { className: "public" }, h("strong", {}, "Public:"), " everyone can read this"),
-  h("dl", {}, field("From", plain(comment.account)), field("Where", plain(nameOf(PLACES, comment.channel)), ", as a comment under the post below")),
+  h("dl", {}, field("From", plain(comment.account)), field("Where", plain(nameOf(PLACES, comment.channel)), ", as a comment under the post above")),
   h("div", { className: "body" }, plain(comment.body)));
 
 /** A link only to a plain https address. Anything else stays text, written out whole. */
@@ -387,6 +387,7 @@ let fading = null;
 
 /**
  * An "Approve" button that says "Read on", and goes to what is still unread, until every line of these parts has been on the screen.
+ * The second part of the answer is the line that says whether there is more to read.
  * A line counts only once the browser drew a frame with it. A press before that does nothing, so nobody can get ahead of what is shown.
  */
 function approveButton(parts, bar, approve, label = "Approve") {
@@ -424,7 +425,10 @@ function approveButton(parts, bar, approve, label = "Approve") {
     if (parts.some((part) => unread.get(part).gaps.length)) return;
     button.textContent = label;
     button.readyAt = performance.now();
+    button.classList.add("ready");
+    status.textContent = "You have seen every line.";
   };
+  const status = h("p", { className: "seen", role: "status" }, "There is more to read.");
   const button = h("button", { className: "primary", type: "button",
     // Holding Enter would press it again and again.
     onkeydown: (event) => { if (event.repeat) event.preventDefault(); },
@@ -437,7 +441,7 @@ function approveButton(parts, bar, approve, label = "Approve") {
       window.scrollBy(0, line - $("notice").offsetHeight - 40);
     }) }, "Read on");
   whileShown(bar, look);
-  return button;
+  return [button, status];
 }
 
 const NEEDS_PERSON = {
@@ -460,7 +464,7 @@ function request(entry) {
     const proof = await sign(await post(`${path}/challenge`, body));
     const after = await post(`${path}/answer`, { ...body, proof });
     go("/");
-    notice(choice === "reject" ? `Refused. ${entry.app} gets your reason.` : after.state === "approved" ? `Approved. ${entry.app} can use it once, until ${when(after.expiresAt)}.` : `Approved by you. ${after.needed - after.given} more needed.`);
+    notice(choice === "reject" ? `Refused. ${entry.app} gets your reason.` : after.state === "approved" ? `Approved. ${entry.app} can use it once, until ${when(after.expiresAt)}.` : `Approved by you. ${after.needed - after.given} more needed.`, choice === "reject" ? "" : "good");
   };
   const accepts = entry.mustAccept.map((warning) => h("label", { className: "accept" },
     h("input", { type: "checkbox", name: warning }), ACCEPT[warning]));
@@ -495,14 +499,15 @@ function request(entry) {
   const actions = actionBar();
   const others = entry.approvers.filter((person) => !entry.answers.some((given) => given.person === person));
   const mine = entry.answers.some(({ person }) => person === me.person);
-  const yes = entry.canApprove && !me.stopped
-    && approveButton([warnings, ...(unanswered ? [thread, content] : [content, thread]), r.warnings.includes("failed-check") && checks], actions, () => answer("approve", entry.mustAccept.length ? { acknowledged: accepted() } : {}));
+  const [yes, seen] = entry.canApprove && !me.stopped
+    ? approveButton([warnings, ...(unanswered ? [thread, content] : [content, thread]), r.warnings.includes("failed-check") && checks], actions, () => answer("approve", entry.mustAccept.length ? { acknowledged: accepted() } : {})) : [];
   const buttons = () => actions.replaceChildren(
     ...(yes ? accepts : []),
     h("div", { className: "buttons" },
       yes,
       r.content.type === "message" && h("button", { type: "button", onclick: edit }, "Edit"),
       h("button", { className: "danger", type: "button", onclick: refuse }, "Refuse")),
+    ...(seen ? [seen] : []),
     h("p", { className: "meta" }, me.stopped ? "Everything is stopped, so you can only refuse. " : entry.stuck ? "This can't be approved any more, because someone who has to approve it was removed. Refuse it, and the app can ask again. "
       : mine ? `You approved this and can still refuse it. Waiting for ${others.join(", ")}. ` : "Your passkey confirms either answer. ", !entry.stuck && noAnswerText(entry),
       h("span", { className: "keys" }, h("kbd", {}, "a"), " approve ", h("kbd", {}, "r"), " refuse ", h("kbd", {}, "j"), " next ", h("kbd", {}, "k"), " previous")));
@@ -647,10 +652,11 @@ function votumRequest(item) {
   const answer = (choice) => press(() => send(choice));
   const actions = actionBar();
   const { article, parts } = votumArticle(item, `Votum · ${overrule ? "your last word" : "your vote"}`);
-  const yes = me.stopped ? "" : approveButton(parts, actions, () => send(overrule ? "overrule" : "approve"), overrule ? "Let it through" : "Approve");
+  const [yes, seen] = me.stopped ? ["", ""] : approveButton(parts, actions, () => send(overrule ? "overrule" : "approve"), overrule ? "Let it through" : "Approve");
   actions.append(...(me.stopped ? [] : accepts), h("label", {}, overrule ? "Reason (needed to let it through)" : "Reason (needed to refuse or abstain)", reason),
     h("div", { className: "buttons" }, yes, !overrule && h("button", { type: "button", onclick: answer("abstain") }, "Abstain"),
       h("button", { className: "danger", type: "button", onclick: answer("reject") }, overrule ? "No" : "Refuse")),
+    seen,
     overrule ? h("p", { className: "meta" }, "After a no, this version can't go ahead without a person's approval, even if reviewers vote again.") : "",
     r.message || r.comment ? h("p", { className: "meta" }, "To change the text, refuse and say what to change.") : "");
   return h("div", { className: "answering" }, article, actions);
@@ -948,7 +954,7 @@ function deviceSettings() {
       await post("/api/push", { endpoint: subscription.endpoint });
       const { delivered } = await post("/api/push/test");
       me.push = true;
-      notice(delivered ? "Notifications are on. A test is on its way." : "This device is saved, but the test could not be sent.", delivered ? "good" : "bad");
+      notice(delivered ? "Notifications are on. A test is on its way." : "This device is saved, but the test could not be sent.", delivered ? "" : "bad");
     }) }, me.push ? "Notify this device too" : "Turn on notifications"), out)];
 }
 
