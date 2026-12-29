@@ -2,22 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { create } from "../examples/local-verifier.ts";
 import { openBrowser, skipWithoutBrowser } from "./browser.ts";
-import { OWNER, engine, refuses } from "./helpers.ts";
+import { OWNER, engine, invoice, refuses } from "./helpers.ts";
 import { service } from "./service.ts";
-
-export const invoice = (over: any = {}) => ({
-  kind: "new.kind", why: "The bakery sent its invoice for March.", ...over,
-  content: {
-    type: "fields", title: "Pay the bakery's invoice for March",
-    fields: [
-      { label: "Pay to", value: "Rye & Co, example.com" },
-      { label: "Amount", value: "412.50 EUR" },
-      { label: "IBAN", value: "DE00 0000 0000 0000 0000 00", format: "code" },
-      { label: "Note", value: "Invoice 2026-03\nThank you for the bread." },
-    ],
-    ...over.content,
-  },
-});
 
 test("an app's own kind: its fields are checked, signed and given back exactly", (t) => {
   const { ask, approve, use } = engine(t);
