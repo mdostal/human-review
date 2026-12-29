@@ -244,8 +244,7 @@ test("Votum: a panel says no, and the owner says no to one pull request and yes 
   ask("8");
   await reload();
   await browser.sees("Merge pull request 8");
-  await browser.until(`((next) => { if (next.innerText.startsWith("Read on")) next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
-  await browser.click("Let it through");
+  await browser.approve("Let it through");
   await browser.type(".actions textarea", "The test comes on Monday");
   await browser.click("Let it through");
   await browser.sees("Votum has your answer.");

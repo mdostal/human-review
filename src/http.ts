@@ -320,7 +320,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       const busy = challenges.personOf(input.nonce, channel.id);
       if (busy !== undefined && checking.has(`${channel.id}\n${busy}`)) throw new Refusal("busy", "A proof for this person is being checked on this channel. Wait for its answer, then send this again.", 429);
       if (busy !== undefined && (pauses.get(`${channel.id}\n${busy}`) ?? 0) > now()) {
-        throw new Refusal("verifier-unavailable", "The check can't run right now. Send this again in a few seconds, or answer on the page.", 503, { retryAfterSeconds: PAUSE_SECONDS });
+        throw new Refusal("verifier-unavailable", `The check can't run right now. Send this again in ${PAUSE_SECONDS} seconds, or answer on the page.`, 503, { retryAfterSeconds: PAUSE_SECONDS });
       }
       const made = challenges.take(input.nonce, channel.id, id, core.lastStoppedAt);
       if (input.requestHash !== made.payload.requestHash || input.choice !== made.payload.choice) {
@@ -382,7 +382,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     { method: "GET", path: "/api/me", who: "anyone", run: ({ request }) => {
       const person = personOf(request);
       return person
-        ? { person, owner: person === core.settings.owner, logBroken: !core.healthy, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), apps: core.apps.size, votum: !!votum }
+        ? { person, owner: person === core.settings.owner, logBroken: !core.healthy, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), votum: !!votum }
         : { person: null };
     } },
     { method: "POST", path: "/api/enrol/begin", who: "anyone", run: ({ body }) => {
@@ -426,7 +426,9 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
         (requests) => ({ requests: requests.filter(({ request }) => request.person === person).map(viewVotum) }),
         (error) => ({ requests: [], problem: error.message }),
       ) : { requests: [] }]);
-      return { ...state, waiting, votum: fromVotum };
+      // For the first steps on the empty page. Votum holds its own requests, so they don't count here.
+      const setup = { push: push.has(person), apps: core.apps.size > 0, asked: person === core.settings.owner ? core.entries.size > 0 : [...core.entries.values()].some(({ request }) => approversOf(request, core.settings).includes(person)) };
+      return { ...state, waiting, votum: fromVotum, setup };
     } },
     { method: "GET", path: "/api/stops", who: "person", run: askStops },
     { method: "GET", path: "/api/requests/:", who: "person", run: ({ id, person }) => view(core.get(id), person) },

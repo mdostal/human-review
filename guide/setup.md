@@ -7,7 +7,7 @@ You need a computer that stays on, Node 22.18 or later, and Python 3 for Portunu
 ```bash
 git clone https://github.com/mdostal/human-review.git
 cd human-review
-git checkout v0.2.0
+git checkout v0.3.0
 ln -s "$PWD/src/cli.ts" ~/.local/bin/human-review
 ```
 
@@ -73,7 +73,7 @@ If Node isn't on the service's `PATH`, put its full path in front: `ExecStart=/p
 1. Open the address on the phone. On an iPhone, add the page to the Home Screen and open it from there, or it can't notify you.
 2. Choose **Set up a passkey on this device**.
 3. On the computer, run `portunus passkey enroll-code --person you@example.com`, and type the code on the phone.
-4. Sign in, then choose **Settings** → **Turn on notifications**.
+4. Sign in, then choose **Turn on** under **First steps**, or **Settings** → **Turn on notifications**.
 
 A notification says only that something is waiting. It holds no text and can't approve anything.
 

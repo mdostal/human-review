@@ -46,7 +46,8 @@ core.use(vault, core.ask(vault, dev).request.requestId, { requestHash: [...core.
 now = Date.now() - 2 * HOUR;
 core.ask(git, {
   kind: "pull-request.merge", why: "The café opens on Monday and the site still shows last year's menu.", ifRefused: "The old menu stays online.", askedBy: "build-agent",
-  content: { type: "action", title: "Merge pull request 12: add the spring menu", target: "example/cafe#12 into main", revision: "9f1c2ab44e07d1b0c5a8e3f6d2b7a9c0e4f81d35" },
+  content: { type: "action", title: "Merge pull request 12: add the spring menu", target: "example/cafe#12 into main", revision: "9f1c2ab44e07d1b0c5a8e3f6d2b7a9c0e4f81d35",
+    changes: [{ file: "site/menu.md", patch: "@@ -1,5 +1,5 @@\n # Menu\n \n-Winter soup with bread\n-Roast pumpkin\n+Spring salad with radishes\n+Asparagus on toast\n Coffee and cake" }] },
   links: [{ label: "Pull request", url: "https://github.com/example/cafe/pull/12" }], checks: [{ name: "Tests", passed: true, note: "48 of 48" }, { name: "Menu prices match the till", passed: true }],
 });
 now = Date.now() - 40 * 60_000;

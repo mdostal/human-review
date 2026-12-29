@@ -86,6 +86,20 @@ test("R17: settings and apps change with the owner's proof only", async (t) => {
   assert.equal((await call("POST", "/v1/stop", {}, { Authorization: `Bearer ${added.body.token}` })).status, 401);
 });
 
+test("the first steps count a request only for those who can approve it, and for the owner", async (t) => {
+  const { core, app, signIn } = await service(t);
+  const [olive, sam] = [await signIn(OWNER), await signIn(SAM)];
+  const asked = async (who: typeof sam) => (await who.call("GET", "/api/queue")).body.setup.asked;
+  const kinds = (approvers: string[]) => core.changeSettings(OWNER, { ...core.settings, kinds: { ...core.settings.kinds, "message.send": { ...core.settings.kinds.default, approvers } } }, "test");
+  assert.deepEqual([await asked(olive), await asked(sam)], [false, false]);
+  kinds([OWNER]);
+  assert.equal((await app("POST", "/v1/requests", message())).status, 201);
+  assert.deepEqual([await asked(olive), await asked(sam)], [true, false]);
+  kinds([OWNER, SAM]);
+  assert.equal((await app("POST", "/v1/requests", message({ content: { to: ["ben@example.com"] } }))).status, 201);
+  assert.deepEqual([await asked(olive), await asked(sam)], [true, true]);
+});
+
 test("other sites, other hosts and strangers get nothing", async (t) => {
   const { call, app, signIn, origin, port } = await service(t);
   const olive = await signIn();
