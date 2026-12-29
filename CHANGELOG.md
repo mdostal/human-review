@@ -1,11 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Read on:** a press that comes too early, such as while the page fades in, reads on as soon as the lines on the screen count. **Approve** doesn't count in its first 0.3 seconds, so a press meant for **Read on** can't approve. While the button has the focus, only a held Enter is ignored; other keys move the page again.
+- **For screen readers and keyboards** ([#27](https://github.com/mdostal/human-review/issues/27)): each page has its own title, without what a request says. Every **Remove** button says what it removes. An error in a form stands at its field. "Loading" and "Copied" are announced. **Back** puts the focus where it was. The keys `j` and `k` can be switched off in the settings, for each device.
+- **Channels:** when a proof check can't run, the answer says how many seconds to wait.
+
 ## 0.2.0 (2026-12-29)
 
 **New look**
 
 - A new logo: two hands that make an eye. New colours, the typeface Atkinson Hyperlegible, and light and dark designed alike. The page follows your device.
-- Three small movements, and none if your device asks for less motion.
+- Three small movements, and only fades if your device asks for less motion.
+- **The title** counts as something to read before **Approve**, like the rest. Before, a very long title on a low screen could be approved before all its lines had been on it. That was so in 0.1.0 too.
+- Fixed: after a failed load, the list came back only when something new arrived.
 - **A message you haven't answered** is quoted whole in its warning, above the new one.
 - **Approving despite a warning** takes a second press, **Approve anyway**, instead of a tick box.
 - **Keys:** only `j` and `k` are left, to move between requests. The keys that approved or refused are gone.

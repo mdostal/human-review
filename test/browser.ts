@@ -76,11 +76,11 @@ export async function openBrowser(t: TestContext, { mobile = false, passkey = tr
     /** Finds and clicks in one step, because the page can change in between. */
     click: (text: string) => until(`((found) => found && (found.click(), true))(${button(text)})`, `a button "${text}"`),
     /** Approves like a person: first to the end of the text, if the page asks for that. */
-    async approve() {
-      await until(`((next) => { if (next?.innerText.startsWith("Read on")) next.click(); return next?.innerText === "Approve"; })(document.querySelector(".actions .primary"))`);
+    async approve(label = "Approve") {
+      await until(`((next) => { if (next?.innerText.startsWith("Read on")) next.click(); return next?.innerText === ${JSON.stringify(label)}; })(document.querySelector(".actions .primary"))`);
       // The first moment of "Approve" doesn't count, because such a press was meant for "Read on".
       await new Promise((resolve) => setTimeout(resolve, 350));
-      await this.click("Approve");
+      await this.click(label);
     },
     /** Approves although there is a warning. The page ignores this button for its first half second. */
     async approveAnyway() {

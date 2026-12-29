@@ -52,7 +52,7 @@ test("R5: a long message has to be on the screen to its end before Approve works
   assert.equal(await label(), "Approve");
   assert.ok(presses > 1, "one screen at a time");
   assert.equal(state(asked), "pending", "these presses only scrolled");
-  await browser.click("Approve");
+  await browser.approve();
   await browser.sees("Approved.");
   assert.equal(state(asked), "approved");
 });
@@ -550,8 +550,7 @@ test("Votum's request without a deadline can be answered and says so", { skip },
   const item = fake.add(votumRequest({ asks: "overrule", seat: null, rules: { ...rules, deadlineAt: null } }));
   await load();
   await browser.sees("No deadline");
-  await browser.until(`((next) => { if (next.innerText.startsWith("Read on")) next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
-  await browser.click("Let it through");
+  await browser.approve("Let it through");
   await browser.type(".actions textarea", "It is urgent");
   await browser.click("Let it through");
   await browser.sees("Votum has your answer.");
@@ -656,8 +655,7 @@ test("Votum's panel fell short: letting it through needs a reason and reading", 
   const { browser, load } = await signedIn(t, { votum: fake.votum });
   const item = fake.add(fallenShort());
   await load();
-  await browser.until(`((next) => { if (next.innerText.startsWith("Read on")) next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
-  await browser.click("Let it through");
+  await browser.approve("Let it through");
   await browser.until(`document.activeElement === document.querySelector(".actions textarea")`);
   await browser.click("Let it through");
   assert.equal(await browser.run(`document.querySelector(".actions textarea").validity.valueMissing`), true);
@@ -820,7 +818,7 @@ test("#27: titles, names, errors at their field, focus after Back, and the keys 
   await browser.run(`document.querySelector('[aria-label="Remove ${SAM}"]').scrollIntoView()`);
   await browser.run(`[...document.querySelectorAll("label")].find((label) => label.innerText.includes("keys j and k")).querySelector("input").click()`);
   await browser.click("Waiting");
-  await browser.sees("2 waiting");
+  await browser.sees("1 of 2");
   const before = await browser.run(`document.querySelector("main h1").innerText`);
   await browser.run(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true }))`);
   await new Promise((resolve) => setTimeout(resolve, 500));
@@ -832,4 +830,59 @@ test("#27: titles, names, errors at their field, focus after Back, and the keys 
   await browser.click("Create passkey");
   await browser.until(`document.querySelector("[name=code]").getAttribute("aria-invalid") === "true" && document.querySelector("label + .wrong").innerText.includes("wrong or too old")`);
   assert.deepEqual(browser.errors, []);
+});
+
+test("Read on: every line of a long title was on the screen before Approve, for Human Review's and Votum's requests", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, ask, load } = await signedIn(t, { votum: fake.votum });
+  const title = Array.from({ length: 38 }, (_, i) => `word${i}`).join(" ");
+  const read = async (what: string) => {
+    await browser.sees("word37");
+    await browser.until(still);
+    // Which lines of the title were whole above the answers, in any frame.
+    await browser.run(`(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector("main h1")); window.seen = new Set();
+      const look = () => { const tops = [...new Set([...range.getClientRects()].map((r) => Math.round(r.top)))]; window.lines = tops.length; const height = range.getClientRects()[0].height; const low = document.querySelector(".actions").getBoundingClientRect().top;
+        tops.forEach((top, i) => { if (top >= -2 && top + height <= low + 2) window.seen.add(i); }); window.watching = requestAnimationFrame(look); }; look(); })()`);
+    await browser.until(`((next) => { if (next.innerText.startsWith("Read on")) next.click(); return next.innerText === "Approve"; })(document.querySelector(".actions .primary"))`);
+    const [seen, lines] = await browser.run("[window.seen.size, window.lines]");
+    assert.ok(lines > 3, `${what}: the title is long enough, ${lines} lines`);
+    assert.equal(seen, lines, `${what}: all lines of the title were on the screen`);
+  };
+  await browser.resize(667, 320, true);
+  const asked = await ask(action("pull-request.merge", { content: { type: "action", title, target: "example/cafe#12", revision: "a".repeat(40) } }));
+  assert.ok(asked.requestId, JSON.stringify(asked));
+  await load();
+  await read("own");
+  const item = fake.add(votumRequest({ title }));
+  await browser.open(`${await browser.run("location.origin")}/votum/${item.requestHash}`);
+  await read("Votum");
+  assert.deepEqual(browser.errors, []);
+});
+
+test("an error page goes away by itself when the service answers again", { skip }, async (t) => {
+  const { browser, ask } = await signedIn(t);
+  await ask(message());
+  await browser.click("History");
+  await browser.click("Waiting");
+  await browser.sees("Email to priya@example.com");
+  await browser.click("History");
+  await browser.sees("More filters");
+  await browser.run(`(() => { const real = window.fetch; window.fetch = (path, ...rest) => String(path).startsWith("/api/queue") ? Promise.reject(new TypeError("offline")) : real(path, ...rest); window.back = () => { window.fetch = real; }; })()`);
+  await browser.click("Waiting");
+  await browser.sees("This didn't load");
+  await browser.run("window.back()");
+  await browser.until(`!!document.querySelector(".actions")`, "the list came back without a press");
+});
+
+test("Back can't be pressed while the passkey is asked for Approve anyway", { skip }, async (t) => {
+  const { browser, ask, state, load } = await signedIn(t);
+  const asked = await ask(message({ thread: { ...message().thread, unanswered: true } }));
+  await load();
+  await browser.run(`(() => { const real = window.fetch; window.fetch = async (path, ...rest) => { if (String(path).endsWith("/challenge")) await new Promise((done) => { window.goOn = done; }); return real(path, ...rest); }; })()`);
+  await browser.approveAnyway();
+  await browser.until("!!window.goOn");
+  assert.equal(await browser.run(`[...document.querySelectorAll(".actions button")].find((button) => button.innerText === "Back").disabled`), true);
+  await browser.run("window.goOn()");
+  await browser.sees("Approved.");
+  assert.equal(state(asked), "approved");
 });

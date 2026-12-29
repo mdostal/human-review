@@ -354,9 +354,12 @@ const focusOn = (bar, text) => [...bar.querySelectorAll("button")].find((button)
 function askAgain(bar, warnings, back, approve) {
   const text = h("p", { className: "accept", tabIndex: -1 }, warnings.map((warning) => [ACCEPT[warning] ?? ["Votum warns: ", plain(warning)], " "]));
   const from = performance.now() + 500;
-  bar.replaceChildren(text, h("div", { className: "buttons" }, h("button", { type: "button", onclick: () => { back(); bar.querySelector("button").focus(); } }, "Back"),
+  const stay = h("button", { type: "button", onclick: () => { back(); bar.querySelector("button").focus(); } }, "Back");
+  bar.replaceChildren(text, h("div", { className: "buttons" }, stay,
     h("button", { className: "primary ready", type: "button", onclick: press(async (event) => {
       if (event.timeStamp <= from) return;
+      // The passkey is asked now, and going back wouldn't stop that.
+      stay.disabled = true;
       // It didn't work, so refusing has to be possible again at once.
       try { await approve(); } catch (error) { back(); bar.querySelector("button").focus(); throw error; }
     }) }, "Approve anyway")));
@@ -535,6 +538,8 @@ function request(entry) {
     notice(choice === "reject" ? `Refused. ${entry.app} gets your reason.` : after.state === "approved" ? `Approved. ${entry.app} can use it once, until ${when(after.expiresAt)}.` : `Approved by you. ${after.needed - after.given} more needed.`, choice === "reject" ? "" : "good");
   };
   const thread = threadOf(r.thread);
+  // The app writes the title too, and the approval covers it.
+  const title = h("h1", {}, plain(titleOf(r)));
   const parts = inOrder(r, contentOf(r.content), thread);
   const warnings = warningsOf(r.warnings, me.owner ? { ...WARNINGS, offer: "This looks like an offer or names an amount of money." } : WARNINGS, r.thread);
   const checks = r.checks?.length > 0 && h("section", {}, h("h2", {}, r.editedBy ? "The app's checks, from before the edit" : "The app's checks"), h("ul", { className: "checks" }, r.checks.map((check) =>
@@ -542,7 +547,7 @@ function request(entry) {
   const main = h("article", { className: "request" },
     h("header", {},
       h("p", { className: "meta" }, `${entry.app} · ${nameOf(KINDS, r.kind)} · `, time(r.createdAt)),
-      h("h1", {}, plain(titleOf(r))),
+      title,
       entry.state !== "pending" && h("p", {}, pill(entry), entry.replacedBy && [" ", h("a", { href: `/r/${entry.replacedBy}` }, "See the edited version")])),
     warnings,
     parts,
@@ -562,7 +567,7 @@ function request(entry) {
   const others = entry.approvers.filter((person) => !entry.answers.some((given) => given.person === person));
   const mine = entry.answers.some(({ person }) => person === me.person);
   const [yes, seen] = entry.canApprove && !me.stopped
-    ? approveButton([warnings, ...parts, r.warnings.includes("failed-check") && checks], actions,
+    ? approveButton([title, warnings, ...parts, r.warnings.includes("failed-check") && checks], actions,
       () => entry.mustAccept.length ? askAgain(actions, entry.mustAccept, buttons, () => answer("approve", { acknowledged: entry.mustAccept })) : answer("approve")) : [];
   const buttons = () => actions.replaceChildren(
     h("div", { className: "buttons" },
@@ -653,7 +658,8 @@ const votumTitle = ({ request: r, problem }) => problem ? r.title || r.what || "
 /** Votum's own request, with its text shown whole. Returns the parts to read before an approval as well. */
 function votumArticle(item, about, ...more) {
   const { request: r } = item;
-  const head = h("header", {}, h("p", { className: "meta" }, about, " · ", time(Date.parse(r.createdAt) || Date.now())), h("h1", {}, plain(votumTitle(item))), item.state && item.state !== "pending" && h("p", {}, pill({ ...item, votum: true })));
+  const title = h("h1", {}, plain(votumTitle(item)));
+  const head = h("header", {}, h("p", { className: "meta" }, about, " · ", time(Date.parse(r.createdAt) || Date.now())), title, item.state && item.state !== "pending" && h("p", {}, pill({ ...item, votum: true })));
   if (item.problem) return { article: h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here.`), more) };
 
   const overrule = r.asks === "overrule";
@@ -691,7 +697,7 @@ function votumArticle(item, about, ...more) {
     !overrule && where,
     text && h("section", { className: "record" }, h("h2", {}, "What Votum records"), h("dl", {}, record)),
     more);
-  return { article, parts: [warnings, says, overrule && findings, post, ...order, !overrule && findings] };
+  return { article, parts: [title, warnings, says, overrule && findings, post, ...order, !overrule && findings] };
 }
 
 /** A request that waits for this person. The answer goes back to Votum. */
@@ -1068,6 +1074,7 @@ async function load({ quiet = false } = {}) {
     $("say").textContent = "Loading…";
   }, 300);
   let content;
+  let failed = false;
   try {
     if (page === "enrol") content = enrolPage();
     else if (!me?.person) content = signInPage();
@@ -1079,13 +1086,15 @@ async function load({ quiet = false } = {}) {
     if (turn !== render) return;
     if (error.code === "signed-out") { me = null; return show(); }
     if (quiet) return notice(error.message, "bad");
+    failed = true;
     content = h("section", { className: "empty" }, h("h1", {}, "This didn't load"), h("p", {}, error.message), h("button", { type: "button", onclick: press(() => show()) }, "Try again"));
   } finally {
     clearTimeout(slow);
     if (turn === render) $("say").textContent = "";
   }
   if (turn !== render || (quiet && news === drawn)) return;
-  drawn = news;
+  // An error page goes away with the next news, even if that is the same as before.
+  drawn = failed ? undefined : news;
   const focused = document.activeElement !== document.body;
   const update = () => {
     put(content);
