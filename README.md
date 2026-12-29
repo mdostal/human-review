@@ -4,6 +4,13 @@
 
 # Human Review
 
+<!-- shared:tagline -->
+> Approve the exact text before an agent sends it, with your passkey. Free & open source.
+<!-- /shared:tagline -->
+<!-- shared:byline -->
+Built by [Mathew Dostal](https://mdostal.com) — fractional CTO, Dostal Technology.
+<!-- /shared:byline -->
+
 **Nothing an agent writes goes out under your name until you have seen the exact text and approved it.**
 
 An agent or app asks. You see the exact message, the conversation and the reason on your phone or laptop. You approve it with your passkey, and the app may use that approval once, for that exact text.
@@ -82,3 +89,18 @@ You also get warnings for a message that is still unanswered, for a price or off
 See [CONTRIBUTING.md](CONTRIBUTING.md). The plan and the reasons behind it are in [`.pHive/planning`](.pHive/planning/). Colours and the mark are in [`.pHive/brand`](.pHive/brand/).
 
 [MIT](LICENSE) © 2026 Mathew Dostal
+
+<!-- shared:support -->
+## Support this project
+
+Free and open source, always. A few ways to help — or just say hi:
+
+- **Use it, star it, file an issue.** Honestly the best support an open-source project can get. → [this project](https://github.com/mdostal/human-review)
+- **Hire me.** I do fractional-CTO and consulting work — fixing and scaling tech stacks. → [mdostal.com/contact](https://mdostal.com/contact)
+- **[Buy me a coffee](https://www.buymeacoffee.com/mdostal)** if it saved you time.
+- **More tools like this** → [tools.mdostal.com](https://tools.mdostal.com)
+- **Life outside the terminal** → [life.mdostal.com](https://life.mdostal.com)
+- **What we're building at Firefly Events** — event discovery, 8,000+ events/day from 7+ sources → [ff.events](https://ff.events)
+
+Always up for a conversation if any of it's useful to you.
+<!-- /shared:support -->
