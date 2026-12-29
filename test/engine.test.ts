@@ -71,6 +71,21 @@ test("R8: an offer needs the owner and is never automatic", (t) => {
   assert.deepEqual(ask(message({ offer: true })).request.warnings, ["offer"]);
 });
 
+test("R8: an offer in a message doesn't replace anyone the setting asks for", (t) => {
+  const two = engine(t, { "message.send": { approvals: 2, approvers: [OWNER, SAM] } });
+  for (const body of ["ALL 3 of us will come.", "I can do it for $400."]) {
+    const entry = two.ask(message({ content: { body } }));
+    assert.deepEqual(entry.request.warnings, ["offer"], body);
+    assert.equal(two.approve(entry).state, "pending", "Sam still has to approve");
+    assert.throws(() => two.use(entry), refuses("not-approved"));
+    assert.equal(two.approve(entry, SAM).state, "approved");
+  }
+  const sam = engine(t, { "message.send": { approvers: [SAM] } });
+  const entry = sam.ask(message({ offer: true }));
+  assert.equal(sam.approve(entry, SAM).state, "pending", "the owner too");
+  assert.equal(sam.approve(entry).state, "approved");
+});
+
 test("R8: money in an action or own fields needs the setting's approvers and the owner too", (t) => {
   const pay = (over = {}) => ({ kind: "new.kind", why: "The bakery sent its invoice.", content: { type: "fields", title: "Pay the bakery", fields: [{ label: "Amount", value: "5000 EUR", ...over }] } });
   const approvals = (rule: object, people: string[], input: object = pay()) => {
@@ -118,6 +133,10 @@ test("R8: a kind that approves by itself waits with own fields or a number, unle
   const waiting = numbers.map((input) => strict.ask(input));
   for (const entry of waiting) assert.deepEqual([entry.state, entry.request.warnings], ["pending", []], JSON.stringify(entry.request.content));
   assert.equal(strict.ask(act({})).state, "approved");
+  for (const { request } of waiting) assert.deepEqual(strict.core.needsPerson(request), ["amount"]);
+  strict.core.stop(OWNER);
+  assert.deepEqual(strict.core.needsPerson(waiting[0].request), ["stopped", "amount"]);
+  strict.core.resume(OWNER, "proof");
 
   const { settings } = strict.core;
   const allowed = { ...rule, approveNumbers: true };

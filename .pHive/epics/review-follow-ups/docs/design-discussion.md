@@ -12,7 +12,7 @@ What the person sees is what the app asked for, and can't be mistaken for someth
 2. **Money counts everywhere.** An amount of money in own fields (label and value, code values too) or in an action (title, target, text) gives the offer warning. Only amounts count there, not words such as "refund".
    - The setting's rule always holds: the same number of approvals, by the same people. The owner has to approve as well, on top if the setting doesn't name them. So an app can't use an amount, or `offer: true`, to get around an approver.
    - A kind that approves by itself waits for a person with own fields or any number, because a list of currencies always has gaps. The owner can allow it for a kind (`approveNumbers`).
-   - Offers in messages stay the owner's decision alone.
+   - The same holds for offers in messages, since ordinary words such as "ALL 3" can look like money.
 3. **Labels that look the same are refused.** Compared after Unicode's compatibility form, without hidden characters, with lookalike Cyrillic and Greek letters as Latin ones before the case is lowered, white space as one space, no punctuation at the end, and 1, l, i and | as one, 0 and o as one.
 4. **Repeated spaces show** in every label, value, title and list line, also at the end of a line.
 5. **MCP:** whatever isn't an object, a batch included, gets error -32600. Version 2025-03-26 is no longer offered, because it needs batches.

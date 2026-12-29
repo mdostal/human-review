@@ -7,14 +7,11 @@ import type { Rule } from "./settings.ts";
 
 const WARNINGS: Record<string, string> = {
   unanswered: "Your last message in this conversation has no answer yet.",
-  offer: "This looks like an offer or names a price. Only the owner can approve it.",
+  offer: "This looks like an offer or names an amount of money. The owner has to approve it too.",
   placeholder: "This may hold a placeholder that nobody filled in.",
   "hidden-characters": "This holds hidden characters. They are written out as <U+…>.",
   "failed-check": "The app's own check failed.",
 };
-
-/** Outside messages, the people in the settings still have to approve, and the owner as well. */
-const MONEY = "This names an amount of money, or the app calls it an offer. The owner has to approve it too.";
 
 /** Hidden characters are written out, so that a channel can't show something else than what is approved. */
 const visible = (value: string) =>
@@ -41,7 +38,7 @@ export function textOf(request: Request, app: string): string {
   add("If you say no", request.ifRefused);
   add("Asked by (the app says so)", request.askedBy);
   add("Contact", request.contactType?.replace("-", " "));
-  for (const warning of request.warnings) lines.push(`Warning: ${warning === "offer" && content.type !== "message" ? MONEY : WARNINGS[warning] ?? warning}`);
+  for (const warning of request.warnings) lines.push(`Warning: ${WARNINGS[warning] ?? warning}`);
   for (const check of request.checks ?? []) add(`Check ${check.passed ? "passed" : "FAILED"}`, `${check.name}${check.note ? ` (${check.note})` : ""}`);
   for (const link of request.links ?? []) add("Link", `${link.label} ${link.url}`);
   lines.push("");

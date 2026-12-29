@@ -286,7 +286,7 @@ async function requestPage(id) {
 
 const WARNINGS = {
   unanswered: "Your last message in this conversation has no answer yet.",
-  offer: "This looks like an offer or names a price. Only the owner can approve it.",
+  offer: "This looks like an offer or names an amount of money. The owner has to approve it too.",
   placeholder: "This may hold a placeholder that nobody filled in.",
   "hidden-characters": "This holds hidden characters. They are written out below.",
   "failed-check": "The app's own check failed. See below.",
@@ -297,9 +297,6 @@ const warningsOf = (warnings = [], words = WARNINGS) => warnings.length > 0
 
 /** Votum's own policy says who may approve an offer. */
 const VOTUM_WARNINGS = { ...WARNINGS, offer: "This looks like an offer or names a price." };
-
-/** Outside messages, the people in the settings still have to approve, and the owner as well. */
-const MONEY_WARNINGS = { ...WARNINGS, offer: "This names an amount of money, or the app calls it an offer. The owner has to approve it too." };
 
 const ACCEPT = {
   unanswered: "Send anyway, although my last message is unanswered",
@@ -422,9 +419,14 @@ function approveButton(parts, bar, approve, label = "Approve") {
   return button;
 }
 
-function noAnswerText({ rule }, automaticAt) {
+const NEEDS_PERSON = {
+  stopped: "everything is stopped", edited: "it was edited", warning: "it has a warning", setting: "the settings no longer allow it", app: "the app was removed",
+  amount: "it has a digit or an app's own fields, which could be an amount of money",
+};
+
+function noAnswerText({ request: { rule }, automaticAt, needsPerson }) {
   if (rule.noAnswer === "wait") return "Until someone answers, it keeps waiting.";
-  if (!automaticAt) return "It isn't approved by itself, because of a number, an app's own fields, an edit, a warning or the stop switch. It waits for a person.";
+  if (!automaticAt) return `It isn't approved by itself, because ${needsPerson.map((why) => NEEDS_PERSON[why]).join(", and ")}. It waits for a person.`;
   return [`Without an answer it is ${rule.noAnswer === "deny" ? "refused" : "approved"} by itself `, time(automaticAt), "."];
 }
 
@@ -444,7 +446,7 @@ function request(entry) {
   const accepted = () => entry.mustAccept.filter((warning, index) => accepts[index].querySelector("input").checked);
   const thread = threadOf(r.thread);
   const content = contentOf(r.content);
-  const warnings = warningsOf(r.warnings, r.content.type === "message" ? WARNINGS : MONEY_WARNINGS);
+  const warnings = warningsOf(r.warnings);
   const checks = r.checks?.length > 0 && h("section", {}, h("h2", {}, r.editedBy ? "The app's checks, from before the edit" : "The app's checks"), h("ul", { className: "checks" }, r.checks.map((check) =>
     h("li", { className: check.passed ? "good" : "bad" }, h("strong", {}, check.passed ? "Passed: " : "Failed: "), plain(check.name), check.note && [" · ", plain(check.note)]))));
   const main = h("article", { className: "request" },
@@ -466,7 +468,7 @@ function request(entry) {
     checks,
     decisions(entry));
   if (!entry.canApprove && !entry.canReject) {
-    return h("div", {}, main, entry.state === "pending" && h("p", { className: "banner wait" }, h("span", {}, `Waiting for ${entry.approvers.join(", ")}. `, noAnswerText(r, entry.automaticAt))));
+    return h("div", {}, main, entry.state === "pending" && h("p", { className: "banner wait" }, h("span", {}, `Waiting for ${entry.approvers.join(", ")}. `, noAnswerText(entry))));
   }
 
   const actions = actionBar();
@@ -481,7 +483,7 @@ function request(entry) {
       r.content.type === "message" && h("button", { type: "button", onclick: edit }, "Edit"),
       h("button", { className: "danger", type: "button", onclick: refuse }, "Refuse")),
     h("p", { className: "meta" }, me.stopped ? "Everything is stopped, so you can only refuse. " : entry.stuck ? "This can't be approved any more, because someone who has to approve it was removed. Refuse it, and the app can ask again. "
-      : mine ? `You approved this and can still refuse it. Waiting for ${others.join(", ")}. ` : "Your passkey confirms either answer. ", !entry.stuck && noAnswerText(r, entry.automaticAt),
+      : mine ? `You approved this and can still refuse it. Waiting for ${others.join(", ")}. ` : "Your passkey confirms either answer. ", !entry.stuck && noAnswerText(entry),
       h("span", { className: "keys" }, h("kbd", {}, "a"), " approve ", h("kbd", {}, "r"), " refuse ", h("kbd", {}, "j"), " next ", h("kbd", {}, "k"), " previous")));
   const refuse = () => {
     const box = h("textarea", { name: "reason", rows: 2, required: true, maxLength: 2000 });
@@ -878,7 +880,7 @@ function kindSettings(kind, rule, settings, save, readOnly, channels) {
   const choice = (value, text) => h("option", { value, selected: rule.noAnswer === value }, text);
   const after = h("input", { type: "number", name: "after", min: 0, max: 525600, value: (rule.afterSeconds ?? 1800) / 60, step: "any" });
   const afterLabel = h("label", { hidden: rule.noAnswer === "wait" }, "After how many minutes", after);
-  const numbersLabel = h("label", { className: "check", hidden: rule.noAnswer !== "approve" }, h("input", { type: "checkbox", name: "numbers", checked: !!rule.approveNumbers }), "Even with an app's own fields or a number, which may be an amount of money");
+  const numbersLabel = h("label", { className: "check", hidden: rule.noAnswer !== "approve" }, h("input", { type: "checkbox", name: "numbers", checked: !!rule.approveNumbers }), "Even with an app's own fields or a digit, which may be an amount of money");
   // A channel that was removed stays listed while a kind still names it, so that saving doesn't drop it unseen.
   // The default can't allow channels, because it also covers kinds nobody has thought about.
   const channelNames = [...new Set([...kind === "default" ? [] : channels.map(({ name }) => name), ...(rule.channels?.allow ?? [])])];

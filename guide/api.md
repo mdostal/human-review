@@ -64,9 +64,9 @@ An **action** has `title`, `target`, and optionally `revision` and `text`. For a
 
 **Your own fields** are for any other kind of approval, such as paying an invoice. They have `title` and `fields`, a list of up to 50 `{ "label", "value" }` with labels that differ. Two that only look the same, such as with another kind of space or a Cyrillic letter, are refused. A value with `"format": "code"` is shown exactly as it is, in a fixed-width font, and isn't checked for placeholders. Pick your own kind, such as `invoice.pay`. Until the owner sets something for it, it follows the settings for `default`.
 
-An amount of money in an action or in your own fields, or `offer: true`, means that the owner has to approve as well as the people in the settings. An offer in a message is the owner's decision alone. Amounts are found by their currency, so some ways to write one are missed; set `offer: true` when you know it's about money.
+An amount of money in an action or in your own fields, or `offer: true`, or an offer in a message, means that the owner has to approve as well as the people in the settings. Amounts are found by their currency, so some ways to write one are missed; set `offer: true` when you know it's about money.
 
-A kind that the settings approve automatically still waits for a person if the request has a warning, your own fields or any number. The owner can allow own fields and numbers for a kind.
+A kind that the settings approve automatically still waits for a person if the request has a warning, your own fields or any digit in its text: a message's subject and body, or an action's title, target, revision and text. The owner can allow own fields and digits for a kind.
 
 ```json
 { "type": "fields", "title": "Pay invoice 2026-114", "fields": [

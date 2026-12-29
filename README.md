@@ -52,7 +52,7 @@ You decide per kind who approves, how many people it takes, and what no answer m
 
 An app can also bring **its own kind**, such as `invoice.pay`, with its own fields. The page shows each field as it is, and the kind follows the settings for `default` until you set it.
 
-An automatic approval is marked as automatic in the history. It never happens for a request with a warning, after an edit, or while everything is stopped. A request with an app's own fields or any number waits for a person too, because it could be an amount of money. You can allow that for a kind; for `portunus.password.dev` it is allowed from the start.
+An automatic approval is marked as automatic in the history. It never happens for a request with a warning, after an edit, or while everything is stopped. A request with an app's own fields, or with any digit in its text, waits for a person too, because it could be an amount of money. You can allow that for a kind; for `portunus.password.dev` it is allowed from the start.
 
 You also get warnings for a message that is still unanswered, for a price or offer, for a possible placeholder and for hidden characters. **Stop all** blocks every send at once, including approved ones.
 

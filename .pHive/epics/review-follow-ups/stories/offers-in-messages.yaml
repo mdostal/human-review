@@ -1,0 +1,11 @@
+id: offers-in-messages
+title: "What the review of pull request 22 found: offers in messages keep the second approver"
+status: in_review
+depends_on: [money-second-look]
+files: [src/engine.ts, src/channels.ts, src/http.ts, web/app.js]
+acceptance:
+  - "An offer in a message needs everyone the setting asks for, and the owner."
+  - "The page gives the actual reason why a request is not approved by itself."
+  - "After a check that could not run, the next try waits 10 seconds and writes nothing to the log."
+  - "The documents say which text is checked for digits, and what to do before going back."
+tests: [test/engine.test.ts, test/channels.test.ts, test/page.test.ts]
