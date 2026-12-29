@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { HumanReview } from "./client.ts";
-import { DEFAULT_PORT, homeDir, readConfig, writeConfig } from "./config.ts";
+import { DEFAULT_PORT, checkConfig, homeDir, linkPath, readConfig, replaceConfig, writeConfig } from "./config.ts";
 import { Engine } from "./engine.ts";
 import { createService } from "./http.ts";
 import { DAMAGED_LOG_ADVICE, Log, checkLog } from "./log.ts";
@@ -18,12 +18,20 @@ const HELP = `human-review: hold an action until a person has approved it
   init --owner <name> --origin <https://...> --portunus <path>
                         Write the config. --port changes the port (${DEFAULT_PORT})
   serve                 Start the service on 127.0.0.1
+  move --origin <https://...>
+                        Change the address the page is opened at, for example from
+                        localhost to Tailscale. The log stays; passkeys need setting up
+                        again at the new address. See guide/devices.md
   check-log [file] [--last-hash <hash>] [--entries <n>]
                         Check that nobody changed the log, or an export of it, without the
                         service. With the last hash or the number of entries you noted,
                         it also finds entries that are missing at the end. Exit code 0 only if intact
 
-For a sending app. The token is read from HUMAN_REVIEW_TOKEN, never from an argument.
+For a sending app. The token is read from HUMAN_REVIEW_TOKEN, never from an argument,
+or from the file that link writes.
+  link <https://...> < token
+                        On another computer: keep the address and the token that
+                        Settings, Link another computer gave, and check them
   ask < request.json    File a request
   wait <id> [--timeout <seconds>]
                         Wait for the answer. Exit code 0 only if it is approved
@@ -35,7 +43,7 @@ For a sending app. The token is read from HUMAN_REVIEW_TOKEN, never from an argu
   stop                  Block every send
   mcp                   An MCP server on stdin and stdout, for an agent. It can ask, wait, use
                         and report, and nothing else
-  --url <address>       Default: HUMAN_REVIEW_URL, or http://127.0.0.1:${DEFAULT_PORT}
+  --url <address>       Default: HUMAN_REVIEW_URL, the linked address, or http://127.0.0.1:${DEFAULT_PORT}
 
 Files are in ${homeDir()}. Set HUMAN_REVIEW_HOME to change that.`;
 
@@ -61,6 +69,43 @@ async function run(): Promise<number> {
       return 0;
     }
     case "serve": return serve();
+    case "move": {
+      if (!values.origin) throw new Error("move needs --origin, such as https://computer.tailnet.ts.net");
+      const before = readConfig();
+      const config = checkConfig({ ...before, origin: values.origin });
+      if (config.origin === before.origin) {
+        console.log(`The address is already ${config.origin}.`);
+        return 0;
+      }
+      const path = replaceConfig(config);
+      const host = new URL(config.origin).hostname;
+      console.log([
+        `Wrote ${path}: the page is now at ${config.origin}, no longer at ${before.origin}.`,
+        "The log stays as it is, and the move is written into it when the service starts.",
+        "",
+        `Passkeys belong to one address, so the ones for ${new URL(before.origin).hostname} don't work at ${host}. Next:`,
+        `  1. In ~/.portunus/passkey-config.json, set rp_id to "${host}" and origins to ["${config.origin}"].`,
+        "  2. Restart human-review serve.",
+        "  3. Run portunus passkey enroll-code, open the address it gives at the new address, and set up a passkey there.",
+        "  4. Turn notifications on again on each device, at the new address.",
+        "Apps on this computer go on working. Linked computers need: human-review link " + config.origin,
+      ].join("\n"));
+      return 0;
+    }
+    case "link": {
+      const url = args[0];
+      if (!url) throw new Error("link needs the address, such as human-review link https://computer.tailnet.ts.net");
+      if (process.stdin.isTTY) console.error("Paste the token, then press Enter and Ctrl-D.");
+      const token = readFileSync(0, "utf8").trim();
+      if (!/^hr_\S+$/.test(token)) throw new Error("That isn't a token. It starts with hr_.");
+      const origin = new URL(url).origin;
+      const me = await new HumanReview({ url: origin, token }).me();
+      mkdirSync(homeDir(), { recursive: true, mode: 0o700 });
+      writeFileSync(linkPath(), `${JSON.stringify({ url: origin, token }, null, 2)}\n`, { mode: 0o600 });
+      console.log(`Linked as ${me.computer ?? me.name}, to ${origin}. It may ask for: ${me.kinds.join(", ")}.`);
+      console.log(`The token is in ${linkPath()}. human-review ask, wait, use, result, stop and mcp use it.`);
+      return 0;
+    }
     case "check-log": {
       const file = args[0] ?? logPath;
       if (!existsSync(file)) throw new Error(`${file} doesn't exist.`);
@@ -110,9 +155,10 @@ function print(value: unknown): number {
 }
 
 function client() {
-  const token = process.env.HUMAN_REVIEW_TOKEN;
-  if (!token) throw new Error("Set HUMAN_REVIEW_TOKEN to the app's token.");
-  return new HumanReview({ url: values.url ?? process.env.HUMAN_REVIEW_URL, token });
+  const linked = !process.env.HUMAN_REVIEW_TOKEN && existsSync(linkPath()) ? JSON.parse(readFileSync(linkPath(), "utf8")) : undefined;
+  const token = process.env.HUMAN_REVIEW_TOKEN ?? linked?.token;
+  if (!token) throw new Error("Set HUMAN_REVIEW_TOKEN to the app's token, or run human-review link on this computer.");
+  return new HumanReview({ url: values.url ?? process.env.HUMAN_REVIEW_URL ?? linked?.url, token });
 }
 
 async function serve(): Promise<number> {
@@ -120,6 +166,7 @@ async function serve(): Promise<number> {
   const verifier = await loadVerifier(config.verifier);
   const log = new Log(logPath);
   const core = new Engine(log, config.owner);
+  core.noteAddress(config.origin);
   const push = new Push(homeDir(), config.pushContact ?? "https://github.com/mdostal/human-review");
   const votum = config.votum && new Votum(config.votum);
   const portunus = config.portunus && new Portunus(config.portunus);
