@@ -29,7 +29,7 @@ const PAUSE_SECONDS = 10;
 const MAX_NONCES_PER_PERSON = 20;
 const MAX_STRANGERS_AT_ONCE = 6;
 const WEB = join(import.meta.dirname, "../web");
-const TOKENS = join(import.meta.dirname, "../docs/tokens.css");
+const DOCS = join(import.meta.dirname, "../docs");
 
 /** Addresses inside the page. The page itself decides what to show. */
 const PAGES = /^\/(history|settings|enrol|(r|votum)\/[\w-]{1,100})?$/;
@@ -37,15 +37,20 @@ const FILES: Record<string, [string, string]> = {
   "/index.html": [join(WEB, "index.html"), "text/html"],
   "/app.js": [join(WEB, "app.js"), "text/javascript"],
   "/style.css": [join(WEB, "style.css"), "text/css"],
-  "/tokens.css": [TOKENS, "text/css"],
+  "/tokens.css": [join(DOCS, "tokens.css"), "text/css"],
+  "/motion.css": [join(DOCS, "motion.css"), "text/css"],
   "/sw.js": [join(WEB, "sw.js"), "text/javascript"],
   "/manifest.webmanifest": [join(WEB, "manifest.webmanifest"), "application/manifest+json"],
-  "/icon.svg": [join(WEB, "../docs/favicon.svg"), "image/svg+xml"],
-  "/icon-192.png": [join(WEB, "../docs/favicon-192x192.png"), "image/png"],
-  "/apple-touch-icon.png": [join(WEB, "../docs/apple-touch-icon.png"), "image/png"],
+  "/icon.svg": [join(DOCS, "favicon.svg"), "image/svg+xml"],
+  "/icon-192.png": [join(DOCS, "favicon-192x192.png"), "image/png"],
+  "/apple-touch-icon.png": [join(DOCS, "apple-touch-icon.png"), "image/png"],
+  ...Object.fromEntries(["next", "mono"].flatMap((name) => ["latin", "latin-ext"].map((letters) => {
+    const file = `atkinson-hyperlegible-${name}-${letters}-wght-normal.woff2`;
+    return [`/fonts/${file}`, [join(DOCS, "fonts", file), "font/woff2"]];
+  }))),
 };
 const HEADERS = {
-  "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; " +
+  "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; " +
     "manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Resource-Policy": "same-origin",

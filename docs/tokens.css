@@ -1,29 +1,58 @@
-/* Generated from .pHive/brand/tokens.json — single source of truth */
+/* Made by `node scripts/tokens.mjs` from .pHive/brand/tokens.json. Change that file, not this one. */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+20-7E,U+A0-FF,U+131,U+152-153,U+2C6,U+2DA,U+2DC,U+2009,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+20AC,U+2122,U+2212;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+100-107,U+10A-113,U+116-11B,U+11E-123,U+126-127,U+12A-130,U+132-133,U+136-137,U+139-13E,U+141-148,U+150-151,U+154-155,U+158-15B,U+15E-165,U+16A-16B,U+16E-17E,U+192,U+218-21B,U+1E80-1E85,U+1E9E,U+1EF2-1EF3,U+20B9;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+20-7E,U+A0-FF,U+131,U+152-153,U+2C6,U+2DA,U+2DC,U+2009,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+20AC,U+2122,U+2212;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-mono-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+100-107,U+10A-113,U+116-11B,U+11E-123,U+126-127,U+12A-130,U+132-133,U+136-137,U+139-13E,U+141-148,U+150-151,U+154-155,U+158-15B,U+15E-165,U+16A-16B,U+16E-17E,U+192,U+218-21B,U+1E80-1E85,U+1E9E,U+1EF2-1EF3,U+20B9;
+}
 :root {
-  color-scheme: light dark;
-
-  /* Brand & Semantic Colors (Light Theme) */
-  --hr-primary: #0D5C63;
-  --hr-primary-hover: #094348;
-  --hr-secondary: #A85507;
-  --hr-canvas: #F7F6F2;
-  --hr-card: #FFFFFF;
-  --hr-subtle: #ECEAE2;
-  --hr-border: #B5AFA0;
-  --hr-ink: #182026;
-  --hr-muted: #374350;
+  color-scheme: light;
+  --hr-primary: #0553A6;
+  --hr-primary-hover: #063F80;
   --hr-on-primary: #FFFFFF;
-  --hr-approved: #166534;
-  --hr-approved-bg: #DCFCE7;
-  --hr-pending: #9A4D06;
-  --hr-pending-bg: #FEF3C7;
-  --hr-rejected: #B4232C;
-  --hr-rejected-bg: #FEE2E2;
-
-  /* Typography */
-  --hr-font-head: 'Space Grotesk', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --hr-font-body: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --hr-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --hr-secondary: #12355E;
+  --hr-canvas: #F1F5FB;
+  --hr-card: #FFFFFF;
+  --hr-subtle: #E3EBF6;
+  --hr-hairline: #C6D2E3;
+  --hr-border: #6D8099;
+  --hr-border-strong: #4D607A;
+  --hr-ink: #0F1E33;
+  --hr-muted: #40526B;
+  --hr-waiting: #8F5600;
+  --hr-waiting-bg: #FFF0D2;
+  --hr-approved: #00624A;
+  --hr-approved-bg: #DDF3E8;
+  --hr-refused: #8E0B1F;
+  --hr-refused-bg: #FBE5E5;
+  --hr-font-head: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --hr-font-body: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --hr-font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  --hr-weight-regular: 400;
+  --hr-weight-semibold: 600;
+  --hr-weight-bold: 700;
   --hr-text-xs: 0.75rem;
   --hr-text-sm: 0.875rem;
   --hr-text-base: 1rem;
@@ -32,8 +61,8 @@
   --hr-text-2xl: 1.75rem;
   --hr-text-3xl: 2.25rem;
   --hr-text-4xl: 3rem;
-
-  /* Spacing & Radius */
+  --hr-leading-body: 1.55;
+  --hr-leading-head: 1.2;
   --hr-space-1: 4px;
   --hr-space-2: 8px;
   --hr-space-3: 12px;
@@ -47,56 +76,51 @@
   --hr-radius-md: 10px;
   --hr-radius-lg: 16px;
   --hr-radius-full: 9999px;
-
-  /* Motion */
   --hr-dur-fast: 150ms;
   --hr-dur-base: 220ms;
-  --hr-dur-slow: 380ms;
   --hr-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --hr-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 }
-
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --hr-primary: #45C4B0;
-    --hr-primary-hover: #6AD4C3;
-    --hr-secondary: #F2A93B;
-    --hr-canvas: #0F1419;
-    --hr-card: #161D24;
-    --hr-subtle: #1E2730;
-    --hr-border: #455568;
-    --hr-ink: #EDF2F7;
-    --hr-muted: #B8C7D8;
-    --hr-on-primary: #0B1517;
-    --hr-approved: #4ADE80;
-    --hr-approved-bg: #113322;
-    --hr-pending: #F2A93B;
-    --hr-pending-bg: #33220B;
-    --hr-rejected: #FB7185;
-    --hr-rejected-bg: #3B131C;
+    color-scheme: dark;
+    --hr-primary: #8CCAFF;
+    --hr-primary-hover: #B8DEFF;
+    --hr-on-primary: #062038;
+    --hr-secondary: #C9DDF3;
+    --hr-canvas: #0C141F;
+    --hr-card: #142031;
+    --hr-subtle: #1D2C41;
+    --hr-hairline: #2F4159;
+    --hr-border: #748AA6;
+    --hr-border-strong: #93A8C2;
+    --hr-ink: #E8EFF8;
+    --hr-muted: #B0C0D5;
+    --hr-waiting: #F5BE3C;
+    --hr-waiting-bg: #3A2B0A;
+    --hr-approved: #86E5BF;
+    --hr-approved-bg: #0E3529;
+    --hr-refused: #F28482;
+    --hr-refused-bg: #45191E;
   }
 }
-
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --hr-primary: #45C4B0;
-  --hr-primary-hover: #6AD4C3;
-  --hr-secondary: #F2A93B;
-  --hr-canvas: #0F1419;
-  --hr-card: #161D24;
-  --hr-subtle: #1E2730;
-  --hr-border: #455568;
-  --hr-ink: #EDF2F7;
-  --hr-muted: #B8C7D8;
-  --hr-on-primary: #0B1517;
-  --hr-approved: #4ADE80;
-  --hr-approved-bg: #113322;
-  --hr-pending: #F2A93B;
-  --hr-pending-bg: #33220B;
-  --hr-rejected: #FB7185;
-  --hr-rejected-bg: #3B131C;
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
+  --hr-primary: #8CCAFF;
+  --hr-primary-hover: #B8DEFF;
+  --hr-on-primary: #062038;
+  --hr-secondary: #C9DDF3;
+  --hr-canvas: #0C141F;
+  --hr-card: #142031;
+  --hr-subtle: #1D2C41;
+  --hr-hairline: #2F4159;
+  --hr-border: #748AA6;
+  --hr-border-strong: #93A8C2;
+  --hr-ink: #E8EFF8;
+  --hr-muted: #B0C0D5;
+  --hr-waiting: #F5BE3C;
+  --hr-waiting-bg: #3A2B0A;
+  --hr-approved: #86E5BF;
+  --hr-approved-bg: #0E3529;
+  --hr-refused: #F28482;
+  --hr-refused-bg: #45191E;
 }
