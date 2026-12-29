@@ -543,7 +543,7 @@ function votumRequest(item) {
   actions.append(...(me.stopped ? [] : accepts), h("label", {}, overrule ? "Reason (needed to let it through)" : "Reason (needed to refuse or abstain)", reason),
     h("div", { className: "buttons" }, yes, !overrule && h("button", { type: "button", onclick: answer("abstain") }, "Abstain"),
       h("button", { className: "danger", type: "button", onclick: answer("reject") }, overrule ? "No" : "Refuse")),
-    overrule ? h("p", { className: "meta" }, "A no ends this round. You won't be asked about this version again.") : "",
+    overrule ? h("p", { className: "meta" }, "After a no, this version can't go ahead without you, even if reviewers vote again.") : "",
     r.message ? h("p", { className: "meta" }, "To change the text, refuse and say what to change.") : "");
   return h("div", { className: "answering" }, article, actions);
 }

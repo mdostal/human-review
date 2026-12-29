@@ -495,6 +495,7 @@ test("Votum's panel fell short: the owner sees the votes first, says no, and the
   const item = fake.add(fallenShort());
   await load();
   const texts = ["The last word is yours", "1 for, 1 against", "No vote from: qa.", "architect (architect@model): for. Small and clear.", "against. Anyone can change the prices.", "Prices can be changed by anyone", "Pull request 7", "Exact version"];
+  await browser.sees("After a no, this version can't go ahead without you, even if reviewers vote again.");
   for (const text of texts) await browser.sees(text);
   const order = await browser.run(`${JSON.stringify(texts)}.map((text) => document.querySelector("main .request").innerText.lastIndexOf(text))`);
   assert.deepEqual(order, [...order].sort((a, b) => a - b), "the votes, then the findings, the link and the record");
