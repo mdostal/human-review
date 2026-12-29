@@ -327,7 +327,8 @@ export class Engine {
   /** Counts a failed proof. Returns true when this one blocked the channel for the person. */
   proofRefused(channelId: string, person: string, requestId: string, reason: string): boolean {
     if (!this.channels.has(channelId) || this.isBlocked(channelId, person)) return false;
-    this.#write("channel-proof-refused", { channelId, person, requestId, reason });
+    // Not `requestId`: a failed proof doesn't change the request, and mustn't wake anyone about it.
+    this.#write("channel-proof-refused", { channelId, person, forRequest: requestId, reason });
     if ((this.failedProofs.get(pair(channelId, person)) ?? 0) < MAX_FAILED_PROOFS) return false;
     this.#write("channel-blocked", { channelId, person });
     return true;
