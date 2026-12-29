@@ -166,3 +166,9 @@ section.wide > button { justify-self: center; }
 }
 @keyframes arrive { from { opacity: 0; transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+/* What everyone can read: a public comment. */
+.banner.public, .public { background: var(--hr-pending-bg); color: var(--hr-pending); }
+.comment .public { margin: 0 0 var(--hr-space-3); padding: var(--hr-space-2) var(--hr-space-3); border-radius: var(--hr-radius-md); font-weight: 600; }
+.tag.public { border-color: var(--hr-pending); }
+.post { border: 1px solid var(--hr-border); border-radius: var(--hr-radius-md); background: var(--hr-subtle); padding: var(--hr-space-3) var(--hr-space-4); }
+.post .body { white-space: pre-wrap; }
