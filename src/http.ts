@@ -6,10 +6,11 @@ import { hashOf, sha256 } from "./canonical.ts";
 import { Challenges, channelRule, textOf } from "./channels.ts";
 import { type App, type Channel, type Engine, type Entry, approvalsOf, approversOf, mustAccept, neededFor, payloads } from "./engine.ts";
 import { Refusal, invalid } from "./errors.ts";
-import { type Wanted, findPast, historyPage } from "./history.ts";
+import { AUTOMATIC, type Change, type EventRow, PAGE_CHANNEL, PASSKEY, type Wanted, findPast, historyPage } from "./history.ts";
+import { DAMAGED_LOG_ADVICE } from "./log.ts";
 import { API_VERSION, openapi } from "./openapi.ts";
 import type { Push } from "./push.ts";
-import { ruleFor } from "./settings.ts";
+import { firstSettings, ruleFor } from "./settings.ts";
 import { boolean, line, list, object, oneOf, optional, text } from "./validate.ts";
 import type { ProofVerifier, Verifier } from "./verifier.ts";
 import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "./votum.ts";
@@ -115,7 +116,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     const { request, answers } = entry;
     const answered = answers.some((answer) => answer.person === person);
     return {
-      ...entry, app: core.apps.get(request.app)?.name ?? "removed app",
+      ...entry, app: core.apps.get(request.app)?.name ?? "removed app", contentHash: hashOf(request.content),
       needed: neededFor(request), given: approvalsOf(entry, core.settings), mustAccept: mustAccept(request), approvers: approversOf(request, core.settings),
       automaticAt: core.automaticAt(entry),
       canApprove: entry.state === "pending" && !answered && !!person && approversOf(request, core.settings).includes(person),
@@ -324,7 +325,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     { method: "GET", path: "/api/me", who: "anyone", run: ({ request }) => {
       const person = personOf(request);
       return person
-        ? { person, owner: person === core.settings.owner, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), apps: core.apps.size, votum: !!votum }
+        ? { person, owner: person === core.settings.owner, logBroken: !core.healthy, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), apps: core.apps.size, votum: !!votum }
         : { person: null };
     } },
     { method: "POST", path: "/api/enrol/begin", who: "anyone", run: ({ body }) => {
@@ -376,7 +377,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     { method: "POST", path: "/api/requests/:/answer", who: "person", run: async ({ id, person, body }) => {
       const { proof, rest } = split(body);
       await prove(core.checkAnswer(id, person, rest), person, proof);
-      return view(core.answer(id, person, rest, proof), person);
+      return view(core.answer(id, person, rest, proof, undefined, verifier.proofType), person);
     } },
     { method: "POST", path: "/api/requests/:/edit", who: "person", run: ({ id, person, body }) => {
       if (!view(core.get(id), person).canReject) throw new Refusal("not-yours", "Someone else has to answer this.", 403);
@@ -396,13 +397,41 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     } },
 
     { method: "GET", path: "/api/history", who: "person", run: async ({ person, query }) => {
-      const wanted: Wanted = { search: (query.get("search") ?? "").slice(0, 200), state: query.get("state") ?? "", before: query.get("before") };
-      const appName = (id: string) => core.apps.get(id)?.name ?? "removed app";
-      const { rows, problem, votumStoppedAt, next } = await historyPage(all(), votum, person, core.settings.owner, wanted, appName);
-      return {
-        rows: rows.map((row) => "own" in row ? ownRow(row.own, appName(row.own.request.app)) : votumRow(row.votum)),
-        problem, votumStoppedAt, next, events: wanted.before ? [] : otherEvents(core),
+      const word = (name: string) => (query.get(name) ?? "").slice(0, 200) || undefined;
+      const time = (name: string) => {
+        const value = query.get(name);
+        if (!value) return undefined;
+        if (!/^\d{1,15}$/.test(value)) throw invalid(`${name} must be a time in milliseconds.`);
+        return Number(value);
       };
+      const wanted: Wanted = {
+        search: word("search") ?? "", state: word("state") ?? "", before: query.get("before"),
+        person: word("person"), channel: word("channel"), proof: word("proof"), app: word("app"), kind: word("kind"),
+        from: time("from"), to: time("to"), neverUsed: query.get("neverUsed") === "1", events: query.get("events") === "1",
+      };
+      const appName = (id: string) => core.apps.get(id)?.name ?? "removed app";
+      const timeline = eventRows(core);
+      const { rows, problem, votumStoppedAt, next } = await historyPage(all(), votum, person, core.settings.owner, wanted, appName, timeline);
+      return {
+        rows: rows.map((row) => "own" in row ? ownRow(row.own, appName(row.own.request.app)) : "votum" in row ? votumRow(row.votum) : { event: row.event }),
+        problem, votumStoppedAt, next,
+        ...!wanted.before && { events: timeline.slice(-200).reverse(), options: filterOptions(core, !!votum, timeline) },
+      };
+    } },
+    // Anyone who signs in may see whether the log is intact. Only the owner may take a copy: it holds every text.
+    { method: "GET", path: "/api/log", who: "person", run: () => {
+      const check = core.checkLog();
+      return { ...check, healthy: core.healthy, ...check.broken && { advice: DAMAGED_LOG_ADVICE } };
+    } },
+    { method: "GET", path: "/api/log/export", who: "person", run: ({ person, response }) => {
+      if (person !== core.settings.owner) throw new Refusal("owner-only", "Only the owner can do this.", 403);
+      const data = readFileSync(core.logFile);
+      const day = new Date(now()).toISOString().slice(0, 10);
+      response.writeHead(200, {
+        "Content-Type": "application/jsonl; charset=utf-8", "Cache-Control": "no-store",
+        "Content-Disposition": `attachment; filename="human-review-log-${day}.jsonl"`,
+      });
+      response.end(data);
     } },
     { method: "POST", path: "/api/stop", who: "person", run: ({ person }) => stopAll(person) },
     { method: "POST", path: "/api/resume/challenge", who: "person", run: ({ person }) => challengeFor(resumePayload(core, person), person) },
@@ -530,7 +559,8 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     }
     const body = writes ? await readBody(request) : undefined;
     const result = await route.run({ id: found.id!, body, query: url.searchParams, person: person!, app: app!, channel: channel!, request, response });
-    send(response, route.path === "/v1/requests" ? 201 : 200, result);
+    // A route that sends a file has answered already.
+    if (!response.headersSent) send(response, route.path === "/v1/requests" ? 201 : 200, result);
   }
 
   const server = createServer((request, response) => {
@@ -570,9 +600,14 @@ const settingsPayload = (core: Engine, person: string, body: any) => {
 
 /** A line in the history. The text itself comes with the request's own page. A comment has no recipient, only the author of the post it goes under. */
 const headOf = ({ type, channel, to, author, title }: any) => ({ type, channel, to, author, title });
-const ownRow = ({ request, state, result, automatic, answers }: Entry, app: string) => ({
+const ownRow = ({ request, state, result, automatic, automaticRule, answers, usedBy, usedAt, cancelReason }: Entry, app: string) => ({
   href: `/r/${request.requestId}`, app, kind: request.kind, at: request.createdAt, content: headOf(request.content),
-  state, result, automatic, people: answers.map(({ person }) => person),
+  state, result, automatic, automaticRule, usedBy, usedAt, cancelReason, people: answers.map(({ person }) => person),
+  answers: answers.map(howAnswered),
+});
+/** How an answer came in, in words the page writes out. An answer from before this was kept came on the page, with a passkey. */
+export const howAnswered = ({ person, choice, via, checkedBy, at }: Entry["answers"][number]) => ({
+  person, choice, at, channel: via?.channel ?? PAGE_CHANNEL, proof: via?.method ?? PASSKEY, checkedBy: via?.checkedBy ?? checkedBy,
 });
 const votumRow = ({ requestHash, request, state, result, decision, problem }: VotumPast) => ({
   href: `/votum/${requestHash}`, app: "Votum", votum: true, kind: request.subject?.action ?? "unknown", at: Date.parse(request.createdAt),
@@ -580,17 +615,58 @@ const votumRow = ({ requestHash, request, state, result, decision, problem }: Vo
     : request.comment ? headOf({ type: "comment", channel: request.comment.channel, author: request.comment.post.author })
     : request.message ? headOf({ type: "message", ...request.message }) : headOf({ title: request.title || request.what }),
   state, asks: request.asks, result, people: decision ? [decision.person] : [],
+  answers: decision ? [{ person: decision.person, choice: decision.choice, at: decision.at, channel: PAGE_CHANNEL, proof: PASSKEY }] : [],
 });
 
 const EVENTS = ["settings", "app-added", "app-removed", "stopped", "resumed", "channel-added", "channel-removed", "channel-blocked", "channel-unblocked"];
-/** What happened besides requests. Tokens and proofs stay out. */
-const otherEvents = (core: Engine) => {
-  const channels = new Map(core.history.filter(({ type }) => type === "channel-added").map(({ channel }) => [channel.id, channel.name]));
-  return core.history
-    .filter(({ type }) => EVENTS.includes(type))
-    .slice(-200)
-    .reverse()
-    .map(({ seq, at, type, by, app, channel, channelId, person }) => ({ seq, at, type, by, app: app?.name, channel: channel?.name ?? channels.get(channelId), person }));
+/** What happened besides requests, oldest first. A settings change says what changed. Tokens and proofs stay out. */
+const eventRows = (core: Engine): EventRow[] => {
+  const channels = new Map<string, string>();
+  const apps = new Map<string, string>();
+  let settings: unknown = firstSettings(core.settings.owner);
+  const rows: EventRow[] = [];
+  for (const event of core.history) {
+    if (event.type === "channel-added") channels.set(event.channel.id, event.channel.name);
+    if (event.type === "app-added") apps.set(event.app.id, event.app.name);
+    if (!EVENTS.includes(event.type)) continue;
+    const { seq, at, type, by, app, appId, channel, channelId, person } = event;
+    const row: EventRow = { seq, at, type, by, app: app?.name ?? apps.get(appId), channel: channel?.name ?? channels.get(channelId), person };
+    if (type === "settings") {
+      row.changes = changesOf(settings, event.settings);
+      settings = event.settings;
+    }
+    rows.push(row);
+  }
+  return rows;
+};
+
+/** Each value that differs, by its path. A list is written out as one value. */
+export function changesOf(before: unknown, after: unknown, path: string[] = []): Change[] {
+  if (JSON.stringify(before) === JSON.stringify(after)) return [];
+  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+  if ((isObject(before) || before === undefined) && (isObject(after) || after === undefined) && (isObject(before) || isObject(after))) {
+    const a = (before ?? {}) as Record<string, unknown>;
+    const b = (after ?? {}) as Record<string, unknown>;
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].sort().flatMap((key) => changesOf(a[key], b[key], [...path, key]));
+  }
+  const show = (value: unknown) => value === undefined ? undefined
+    : Array.isArray(value) && value.every((part) => typeof part === "string") ? value.join(", ") || "none"
+    : typeof value === "string" ? value : JSON.stringify(value);
+  return [{ what: path.join(" › "), before: show(before), after: show(after) }];
+}
+
+/** The values each filter can take, from what the log holds. */
+const filterOptions = (core: Engine, votum: boolean, timeline: EventRow[]) => {
+  const entries = [...core.entries.values()];
+  const answers = entries.flatMap(({ answers }) => answers);
+  const sorted = (values: Iterable<string | undefined>) => [...new Set(values)].filter((value): value is string => !!value).sort();
+  return {
+    people: sorted([...core.settings.people, ...answers.map(({ person }) => person)]),
+    channels: [PAGE_CHANNEL, ...sorted([...timeline.map(({ channel }) => channel), ...answers.map(({ via }) => via?.channel)]).filter((name) => name !== PAGE_CHANNEL)],
+    proofs: [PASSKEY, ...sorted(answers.map(({ via }) => via?.method)).filter((name) => name !== PASSKEY), AUTOMATIC],
+    apps: sorted([...timeline.map(({ app }) => app), ...entries.map(({ usedBy }) => usedBy), ...core.apps.values().map(({ name }) => name), votum ? "Votum" : undefined]),
+    kinds: sorted(entries.map(({ request }) => request.kind)),
+  };
 };
 
 function match(pattern: string, path: string): string | null {

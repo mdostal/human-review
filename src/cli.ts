@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { HumanReview } from "./client.ts";
 import { DEFAULT_PORT, homeDir, readConfig, writeConfig } from "./config.ts";
 import { Engine } from "./engine.ts";
 import { createService } from "./http.ts";
-import { Log, readLog } from "./log.ts";
+import { DAMAGED_LOG_ADVICE, Log, checkLog } from "./log.ts";
 import { serveMcp } from "./mcp.ts";
 import { Push } from "./push.ts";
 import { loadProofVerifier, loadVerifier } from "./verifier.ts";
@@ -17,7 +17,10 @@ const HELP = `human-review: hold an action until a person has approved it
   init --owner <name> --origin <https://...> --portunus <path>
                         Write the config. --port changes the port (${DEFAULT_PORT})
   serve                 Start the service on 127.0.0.1
-  check-log             Check that nobody changed the log
+  check-log [file] [--last-hash <hash>] [--entries <n>]
+                        Check that nobody changed the log, or an export of it, without the
+                        service. With the last hash or the number of entries you noted,
+                        it also finds entries that are missing at the end. Exit code 0 only if intact
 
 For a sending app. The token is read from HUMAN_REVIEW_TOKEN, never from an argument.
   ask < request.json    File a request
@@ -39,7 +42,7 @@ const { positionals: [command, ...args], values } = parseArgs({
   allowPositionals: true,
   options: {
     owner: { type: "string" }, origin: { type: "string" }, portunus: { type: "string" }, port: { type: "string" },
-    url: { type: "string" }, "thread-state": { type: "string" }, timeout: { type: "string" }, help: { type: "boolean", short: "h" },
+    url: { type: "string" }, "last-hash": { type: "string" }, entries: { type: "string" }, "thread-state": { type: "string" }, timeout: { type: "string" }, help: { type: "boolean", short: "h" },
   },
 });
 
@@ -58,7 +61,18 @@ async function run(): Promise<number> {
     }
     case "serve": return serve();
     case "check-log": {
-      console.log(`${readLog(logPath).length} events, unchanged.`);
+      const file = args[0] ?? logPath;
+      if (!existsSync(file)) throw new Error(`${file} doesn't exist.`);
+      const entries = values.entries === undefined ? undefined : Number(values.entries);
+      if (entries !== undefined && !(Number.isInteger(entries) && entries >= 0)) throw new Error("--entries needs a whole number.");
+      const check = checkLog(file, Date.now(), { lastHash: values["last-hash"], entries });
+      console.log(`${file}\nChecked ${new Date(check.checkedAt).toISOString()}.`);
+      if (check.broken) {
+        console.log(`DAMAGED from entry ${check.broken.entry}: it ${check.broken.problem}. The ${check.entries} entries before it are intact.\n`);
+        console.log(DAMAGED_LOG_ADVICE.join("\n"));
+        return 1;
+      }
+      console.log(`Intact: ${check.entries} ${check.entries === 1 ? "entry" : "entries"}. Last hash: ${check.lastHash ?? "none, the log is empty"}`);
       return 0;
     }
     case "ask": return print(await client().ask(JSON.parse(readFileSync(0, "utf8"))));

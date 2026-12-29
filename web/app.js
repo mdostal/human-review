@@ -503,17 +503,50 @@ function request(entry) {
   return h("div", { className: "answering" }, main, actions);
 }
 
+/** How an answer came in, in words. An answer from before this was kept came on the page, with a passkey. */
+const howOf = (answer) => ({ channel: answer.via?.channel ?? answer.channel ?? "page", proof: answer.via?.method ?? answer.proof ?? "passkey", checkedBy: answer.via?.checkedBy ?? answer.checkedBy });
+const channelText = (channel) => channel === "page" ? "on the page" : `through ${channel}`;
+const PROOFS = { passkey: "Passkey", automatic: "Automatic, by a setting" };
+const proofText = (proof) => PROOFS[proof] ?? proof;
+const howText = (answer) => { const { channel, proof } = howOf(answer); return `${proofText(proof)}, ${channelText(channel)}`; };
+const ruleText = ({ setting, afterSeconds }) => `the setting for ${setting === "default" ? "anything else" : KINDS[setting]?.toLowerCase() ?? setting}, after ${duration(afterSeconds)}`;
+const OUTCOMES = { sent: "Sent", failed: "Failed", unknown: "Result unknown" };
+const CANCELLED = { "thread-changed": "the conversation moved on" };
+
+/** One request from start to end: asked, answered, used, and what came after. */
 function decisions(entry) {
-  const { answers, automatic } = entry;
-  const lines = [
-    ...answers.map((answer) => h("li", {}, `${answer.choice === "approve" ? "Approved" : "Refused"} by ${answer.person}, `, time(answer.at),
-      answer.via && ` through ${answer.via.channel}, ${answer.via.method} proof checked by ${answer.via.checkedBy}`, answer.acknowledged?.length && ` (accepted: ${answer.acknowledged.join(", ")})`, answer.reason && [": ", plain(answer.reason)])),
-    automatic && h("li", {}, `${automatic === "approve" ? "Approved" : "Refused"} automatically by your settings, not by a person, `, time(entry.decidedAt)),
-    entry.state === "approved" && h("li", {}, `The app can use it until ${when(entry.expiresAt)}`),
-    entry.usedAt && h("li", {}, "Used by the app, ", time(entry.usedAt)),
-    entry.result && h("li", {}, `Result: ${entry.result.outcome}, `, time(entry.result.at), entry.result.note && [": ", plain(entry.result.note)]),
+  const { request: r, answers, automatic } = entry;
+  const hash = (value) => h("code", { className: "hash" }, value);
+  const asked = h("dl", {}, field("App", entry.app), r.askedBy && field("Agent", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")),
+    field("Kind", KINDS[r.kind] ? `${KINDS[r.kind]} (${r.kind})` : r.kind), field("Asked", moment(r.createdAt)),
+    field("Content hash", hash(entry.contentHash)), field("Request hash", hash(entry.requestHash)));
+  const answered = [
+    ...answers.map((answer) => {
+      const { checkedBy } = howOf(answer);
+      return h("li", {}, h("strong", {}, `${answer.choice === "approve" ? "Approved" : "Refused"} by ${answer.person}`), ` · ${howText(answer)}`,
+        checkedBy && ` · checked by ${checkedBy}`, " · ", moment(answer.at),
+        answer.acknowledged?.length > 0 && ` (accepted: ${answer.acknowledged.join(", ")})`, answer.reason && [": ", plain(answer.reason)]);
+    }),
+    automatic && h("li", {}, h("strong", {}, `${automatic === "approve" ? "Approved" : "Refused"} automatically`), ", not by a person",
+      entry.automaticRule ? ` · by ${ruleText(entry.automaticRule)}` : " · by your settings", " · ", moment(entry.decidedAt)),
   ].filter(Boolean);
-  return lines.length > 0 && h("section", {}, h("h2", {}, "What happened"), h("ul", {}, lines));
+  const approved = entry.expiresAt !== undefined;
+  const used = entry.usedAt
+    ? [h("li", {}, h("strong", {}, `Used by ${entry.usedBy ?? entry.app}`), " · ", moment(entry.usedAt)),
+      h("li", {}, entry.result
+        ? [h("strong", {}, OUTCOMES[entry.result.outcome] ?? entry.result.outcome), entry.result.app && ` · reported by ${entry.result.app}`, " · ", moment(entry.result.at), entry.result.note && [": ", plain(entry.result.note)]]
+        : "No result reported yet")]
+    : [h("li", {}, entry.state === "pending" ? "Not used: it waits for an answer." : entry.state === "approved" ? `Not used yet. ${entry.app} can use it once, until ${when(entry.expiresAt)}.` : approved ? h("strong", {}, "Never used") : "Never used: it was not approved.")];
+  const ended = entry.endedAt && [
+    entry.state === "replaced" && h("li", {}, h("strong", {}, "Replaced by an edit"), " · ", moment(entry.endedAt), entry.replacedBy && [" · ", h("a", { href: `/r/${entry.replacedBy}` }, "See the edited version")]),
+    entry.state === "expired" && h("li", {}, h("strong", {}, "Expired"), approved ? ": the approval was not used in time" : ": nobody answered in time", " · ", moment(entry.endedAt)),
+    entry.state === "cancelled" && h("li", {}, h("strong", {}, "Cancelled"), `, because ${CANCELLED[entry.cancelReason] ?? entry.cancelReason ?? "the app cancelled it"}`, " · ", moment(entry.endedAt)),
+  ].filter(Boolean);
+  return h("section", { className: "record" }, h("h2", {}, "What happened"),
+    h("h3", {}, "Asked"), asked,
+    h("h3", {}, "Answered"), answered.length ? h("ul", {}, answered) : h("p", {}, "Nobody has answered yet."),
+    h("h3", {}, "Used"), h("ul", {}, used),
+    ended?.length > 0 && [h("h3", {}, "After that"), h("ul", {}, ended)]);
 }
 
 const votumTitle = ({ request: r, problem }) => problem ? r.title || r.what || "A request that can't be shown"
@@ -628,39 +661,111 @@ const EVENTS = {
   "channel-added": "Channel added", "channel-removed": "Channel removed", "channel-blocked": "Channel blocked after failed proofs", "channel-unblocked": "Channel unblocked",
 };
 
+/** A settings change, an app or channel, a stop or a resume. A settings change says what changed and who confirmed it. */
+function eventLine(event, tag = "li") {
+  const title = `${EVENTS[event.type] ?? event.type}${event.app || event.channel ? `: ${event.app ?? event.channel}` : ""}${event.person ? ` for ${event.person}` : ""}`;
+  return h(tag, { className: "event" }, h("span", { className: "what" }, title),
+    h("span", { className: "meta" }, event.by && (event.type === "settings" ? `Confirmed by ${event.by} with a passkey · ` : `${event.by} · `), time(event.at)),
+    event.changes?.length > 0 && h("ul", { className: "changes" }, event.changes.map((change) => h("li", {}, h("span", {}, change.what), ": ",
+      change.before === undefined ? "added " : [h("del", {}, change.before), " → "], change.after === undefined ? "removed" : h("ins", {}, change.after)))));
+}
+
+/** Whether the log is intact. If it isn't, which entry broke first and what to do. */
+function logStatus(log) {
+  if (!log.broken) {
+    return h("section", { className: "banner good log", "aria-label": "Log" }, h("p", {}, h("strong", {}, "The log is intact. "),
+      `${log.entries} ${log.entries === 1 ? "entry" : "entries"}, checked `, moment(log.checkedAt), ". ",
+      log.lastHash ? ["Last hash ", h("code", { className: "hash" }, log.lastHash), "."] : "Nothing is written yet."),
+    me.owner && log.lastHash && h("p", {}, h("a", { href: "/api/log/export", download: "" }, "Export the log"),
+      ". To check a copy without the service: ", h("code", {}, `human-review check-log <file> --last-hash ${log.lastHash}`)));
+  }
+  const { entry, problem } = log.broken;
+  return h("section", { className: "banner bad log", role: "alert", "aria-label": "Log" },
+    h("p", {}, h("strong", {}, `The log is damaged from entry ${entry}: it ${problem}. `), `The ${log.entries} ${log.entries === 1 ? "entry" : "entries"} before it are intact. Checked `, moment(log.checkedAt), "."),
+    h("ol", {}, (log.advice ?? []).map((line) => h("li", {}, line))));
+}
+
+/** On every page, while the log can't be trusted. */
+const brokenBanner = () => me.logBroken && h("section", { className: "banner bad", role: "alert", "aria-label": "Log damaged" },
+  h("p", {}, h("strong", {}, "The log is damaged. "), "Nothing is approved or used until it is fixed. ", h("a", { href: "/history" }, "See what to do")));
+
+const dayStart = (value) => value && new Date(`${value}T00:00`).getTime();
+const dayEnd = (value) => { if (!value) return; const day = new Date(`${value}T00:00`); day.setDate(day.getDate() + 1); return day.getTime() - 1; };
+
 async function historyPage() {
-  const search = h("input", { type: "search", placeholder: "Name, text or kind", oninput: () => { clearTimeout(typing); typing = setTimeout(refill, 250); } });
+  const changed = () => { clearTimeout(typing); typing = setTimeout(refill, 250); };
+  const search = h("input", { type: "search", name: "search", placeholder: "Name, text or kind", oninput: changed });
   const states = { ...STATES, ...(me.votum && { abstained: VOTUM_STATES.abstained, overruled: VOTUM_STATES.overruled, replaced: "Edited or replaced" }) };
-  const state = h("select", { onchange: () => refill() }, h("option", { value: "" }, "All"), Object.entries(states).map(([value, text]) => h("option", { value }, text)));
+  const choose = (name, all, values) => h("select", { name, onchange: () => refill() }, h("option", { value: "" }, all), values.map(([value, text]) => h("option", { value }, text)));
+  const state = choose("state", "All", Object.entries(states));
+  const from = h("input", { type: "date", name: "from", onchange: () => refill() });
+  const to = h("input", { type: "date", name: "to", onchange: () => refill() });
+  const neverUsed = h("input", { type: "checkbox", name: "neverUsed", onchange: () => refill() });
+  const withEvents = h("input", { type: "checkbox", name: "events", onchange: () => refill() });
+  let person, channel, proof, app, kind;
   const rows = h("ul", { className: "history" });
+  const count = h("p", { className: "meta", role: "status" });
   const missing = h("p", { className: "banner wait" });
   const more = h("button", { type: "button", onclick: press(() => fill(next)) }, "Show older");
   let typing;
   let turn = 0;
   let next = null;
+  const wanted = () => {
+    const value = (select) => select?.value || undefined;
+    const query = {
+      search: search.value, state: state.value, person: value(person), channel: value(channel), proof: value(proof), app: value(app), kind: value(kind),
+      from: dayStart(from.value), to: dayEnd(to.value), neverUsed: neverUsed.checked ? "1" : undefined, events: withEvents.checked ? "1" : undefined,
+    };
+    return Object.fromEntries(Object.entries(query).filter(([, part]) => part !== undefined && part !== ""));
+  };
+  const row = (row) => {
+    if (row.event) return eventLine(row.event);
+    const how = row.automatic ? [` · automatic${row.automaticRule ? `, by ${ruleText(row.automaticRule)}` : ""}`]
+      : row.answers?.length ? [` · ${row.answers.map((answer) => `${answer.person} (${howText(answer)})`).join(", ")}`] : [];
+    return h("li", {}, h("a", { href: row.href },
+      h("span", { className: "what" }, plain(titleOf(row))), pill(row),
+      h("span", { className: "meta" }, row.content.type === "comment" && publicTag(), row.votum ? h("span", { className: "tag" }, "Votum") : `${row.app} · `, `${row.kind} · `, time(row.at), how,
+        row.usedBy && row.usedBy !== row.app && ` · used by ${row.usedBy}`)));
+  };
   const fill = async (before) => {
     const mine = ++turn;
-    const page = await api("GET", `/api/history?${new URLSearchParams({ search: search.value, state: state.value, ...(before && { before }) })}`);
+    const asked = wanted();
+    const page = await api("GET", `/api/history?${new URLSearchParams({ ...asked, ...(before && { before }) })}`);
     // A slower answer to an earlier search must not replace this one.
     if (mine !== turn) return page;
     next = page.next;
     more.hidden = !next;
     missing.hidden = !page.problem;
     missing.textContent = `Items from Votum are missing here. ${page.problem}`;
-    const lines = page.rows.map((row) => h("li", {}, h("a", { href: row.href },
-      h("span", { className: "what" }, plain(titleOf(row))), pill(row),
-      h("span", { className: "meta" }, row.content.type === "comment" && publicTag(), row.votum ? h("span", { className: "tag" }, "Votum") : `${row.app} · `, `${row.kind} · `, time(row.at), row.automatic ? " · automatic" : row.people.length ? ` · ${row.people.join(", ")}` : ""))));
+    const lines = page.rows.map(row);
     if (before) rows.append(...lines);
     else rows.replaceChildren(...lines);
-    if (!rows.children.length) rows.append(h("li", { className: "none" }, search.value || state.value ? "Nothing matches." : "Nothing has been asked yet."));
+    const filtered = Object.keys(asked).some((key) => key !== "events");
+    const shown = rows.querySelectorAll(":scope > li:not(.none)").length;
+    if (!shown) rows.replaceChildren(h("li", { className: "none" }, filtered ? "Nothing matches." : "Nothing has been asked yet."));
+    count.textContent = shown ? `${shown} shown${next ? ", more below" : ""}.` : filtered ? "Nothing matches." : "";
     return page;
   };
   const refill = () => fill().catch((error) => notice(error.message, "bad"));
-  const [{ events, votumStoppedAt }] = await Promise.all([fill(), stopsFrom(api("GET", "/api/stops"))]);
+  const [{ events, votumStoppedAt, options }, , log] = await Promise.all([fill(), stopsFrom(api("GET", "/api/stops")), api("GET", "/api/log")]);
+  me.logBroken = !log.healthy || !!log.broken;
+  const named = (values, words = (value) => value) => values.map((value) => [value, words(value)]);
+  person = choose("person", "Anyone", named(options.people));
+  channel = choose("channel", "Any", named(options.channels, (value) => value === "page" ? "On the page" : value));
+  proof = choose("proof", "Any", named(options.proofs, proofText));
+  app = choose("app", "Any", named(options.apps));
+  kind = choose("kind", "Any", named(options.kinds, (value) => KINDS[value] ? `${KINDS[value]} (${value})` : value));
+  const label = (text, control) => h("label", {}, text, control);
   return h("section", { className: "wide" }, h("h1", {}, "History"),
-    h("div", { className: "filters" }, h("label", {}, "Search", search), h("label", {}, "State", state)),
-    votumStoppedAt && !me.stopped && h("p", { className: "banner bad" }, h("span", {}, "Votum has been stopped since ", moment(votumStoppedAt), ". No message or comment approved through it can be sent until you run ", h("code", {}, "votum resume"), " on its computer.")), missing, rows, more,
-    events.length > 0 && [h("h2", {}, "Settings, apps, channels and stops"), h("ul", { className: "events" }, events.map((event) => h("li", {}, h("span", { className: "what" }, `${EVENTS[event.type]}${event.app || event.channel ? `: ${event.app ?? event.channel}` : ""}${event.person ? ` for ${event.person}` : ""}`), h("span", { className: "meta" }, event.by && `${event.by} · `, time(event.at)))))]);
+    logStatus(log),
+    h("form", { className: "filters", role: "search", "aria-label": "History", onsubmit: (event) => { event.preventDefault(); refill(); } },
+      label("Search", search), label("State", state), label("Person", person), label("Channel", channel), label("Proof", proof), label("App", app), label("Kind", kind),
+      label("From", from), label("To", to),
+      h("fieldset", { className: "switches" }, h("legend", {}, "Show"),
+        h("label", { className: "check" }, neverUsed, "Only approved but never used"),
+        h("label", { className: "check" }, withEvents, "Settings, apps, channels and stops in the timeline"))),
+    votumStoppedAt && !me.stopped && h("p", { className: "banner bad" }, h("span", {}, "Votum has been stopped since ", moment(votumStoppedAt), ". No message or comment approved through it can be sent until you run ", h("code", {}, "votum resume"), " on its computer.")), missing, count, rows, more,
+    events.length > 0 && [h("h2", {}, "Settings, apps, channels and stops"), h("ul", { className: "events" }, events.map((event) => eventLine(event)))]);
 }
 
 // ---- settings
@@ -846,7 +951,7 @@ async function load({ quiet = false } = {}) {
     else if (page === "history") content = await historyPage();
     else if (page === "settings") content = await settingsPage();
     else content = await queuePage(id);
-    if (me?.person && page !== "enrol") content = [stoppedBanner(), content];
+    if (me?.person && page !== "enrol") content = [page !== "history" && brokenBanner(), stoppedBanner(), content];
   } catch (error) {
     if (turn !== render) return;
     if (error.code === "signed-out") { me = null; return show(); }
@@ -881,7 +986,7 @@ document.addEventListener("click", (event) => {
   const link = event.target.closest("a");
   if (!link) return;
   notice("");
-  if (link.origin !== location.origin || link.hash || link.target || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (link.origin !== location.origin || link.hasAttribute("download") || link.hash || link.target || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   go(link.pathname);
 });

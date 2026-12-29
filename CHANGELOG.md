@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Who approved, how, and what it was used for** ([#8](https://github.com/mdostal/human-review/issues/8)): each request shows what was asked (app, agent, kind and the hash of the exact content), each answer (who, on the page or through which channel, which proof, who checked it, when), the use (which app, when, sent, failed, unknown or never used) and what came after (replaced by an edit, expired, or cancelled because the conversation moved on). An automatic decision names the setting that made it. Answers from before read **Passkey, on the page**.
+- **History** says at the top whether the log is intact, with the number of entries, when it was checked and the last hash. A damaged log names its first broken entry, stops every approval and use, and says what to do; every page says it is damaged. The owner can export the log, and `human-review check-log <file> --last-hash <hash>` checks the export without a running service. History filters by person, channel, proof, app, kind, state, dates and approved but never used, and can show settings changes (what changed, who confirmed it), apps, channels and stops in the same timeline.
 - **Your own kinds of approval:** an app can send its own fields, such as for paying an invoice, and the page shows each field clearly. A value can be marked as code, to be shown exactly.
 - **MCP server:** `human-review mcp` lets an agent ask, wait, use the approval and report. It can't approve, resume or change settings.
 - **API version and description:** `GET /v1/openapi.json` describes the API, the header `Human-Review-API` gives its version, and the tests check both against the running service.

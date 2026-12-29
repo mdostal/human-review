@@ -64,7 +64,9 @@ export async function service(t: TestContext, over: { verifier?: (origin: string
       const { body: challenge } = await asked("POST", path, body);
       return { nonce: challenge.nonce, proof: { ok: challenge.publicKey?.payloadHash, person } };
     };
-    return { call: asked, proofFor };
+    /** For a file, which isn't JSON. */
+    const raw = (path: string) => fetch(origin + path, { headers: { ...page, Cookie: cookie } });
+    return { call: asked, proofFor, raw };
   };
   return { origin, port, core, token, call, app, signIn, verifier, pushed, push, dir };
 }

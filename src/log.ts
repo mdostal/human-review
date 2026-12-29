@@ -7,33 +7,74 @@ export type LogEvent = { seq: number; at: number; type: string; prev: string; ha
 const NEWLINE = 10;
 const START = "0".repeat(64);
 
+/** What to do about a damaged log. The page and the command line say the same. */
+export const DAMAGED_LOG_ADVICE = [
+  "Nothing is approved or used until the log is fixed.",
+  "Stop the service and keep the damaged file as it is, so that you can find out what changed it.",
+  "Then move it aside and start again with an empty log, or put back an export that `human-review check-log` passes.",
+  "Everything after that export is lost. An approval in it that was used later counts as unused again, so revoke the apps' tokens or wait until those approvals expired.",
+];
+
+export type LogCheck = {
+  intact: boolean;
+  entries: number;
+  lastHash: string | null;
+  checkedAt: number;
+  /** The first entry that can't be trusted, counted from 1, and what is wrong with it. */
+  broken?: { entry: number; problem: string };
+};
+
 /** Checks the chain and returns the events. Throws on any damage: a log that can't be trusted approves nothing. */
 export function readLog(path: string): LogEvent[] {
-  if (!existsSync(path)) return [];
-  const data = readFileSync(path);
-  if (data.length === 0) return [];
-  if (data.at(-1) !== NEWLINE) throw new Error(`${path}: the last line is cut off.`);
-  let prev = START;
+  const { events, broken } = scan(path);
+  if (broken) throw new Error(`${path}: entry ${broken.entry} ${broken.problem}.`);
+  return events;
+}
+
+/**
+ * The same check, as a report instead of an error. With what an earlier check saw (`expected`),
+ * it also finds entries that were cut off the end, which a chain can't show by itself.
+ */
+export function checkLog(path: string, at: number, expected?: { entries?: number; lastHash?: string }): LogCheck {
+  const { events, broken } = scan(path);
+  return report(events, broken ?? missing(events, expected), at);
+}
+
+function report(events: LogEvent[], broken: LogCheck["broken"], at: number): LogCheck {
+  return { intact: !broken, entries: events.length, lastHash: events.at(-1)?.hash ?? null, checkedAt: at, ...broken && { broken } };
+}
+
+function missing(events: LogEvent[], expected?: { entries?: number; lastHash?: string }): LogCheck["broken"] {
+  // A log only grows, so the hash seen earlier is still in it, wherever it ends now.
+  if (expected?.lastHash !== undefined && !events.some(({ hash }) => hash === expected.lastHash)) {
+    return { entry: events.length + 1, problem: "is missing: no entry has the expected last hash" };
+  }
+  if (expected?.entries !== undefined && events.length < expected.entries) return { entry: events.length + 1, problem: "is missing" };
+}
+
+function scan(path: string): { events: LogEvent[]; broken?: { entry: number; problem: string } } {
   const events: LogEvent[] = [];
+  if (!existsSync(path)) return { events };
+  const data = readFileSync(path);
+  let prev = START;
   // Line by line, because one string can't hold a very large log.
   for (let start = 0; start < data.length;) {
     const end = data.indexOf(NEWLINE, start);
-    const index = events.length;
+    const entry = events.length + 1;
+    if (end === -1) return { events, broken: { entry, problem: "is cut off" } };
     let event: LogEvent;
     try {
       event = JSON.parse(data.toString("utf8", start, end));
     } catch {
-      throw new Error(`${path}: line ${index + 1} can't be read.`);
+      return { events, broken: { entry, problem: "can't be read" } };
     }
-    const { hash, ...rest } = event;
-    if (event.seq !== index + 1 || event.prev !== prev || hashOf(rest) !== hash) {
-      throw new Error(`${path}: line ${index + 1} was changed.`);
-    }
+    const { hash, ...rest } = event ?? {};
+    if (event?.seq !== entry || event.prev !== prev || hashOf(rest) !== hash) return { events, broken: { entry, problem: "was changed" } };
     prev = hash;
     events.push(event);
     start = end + 1;
   }
-  return events;
+  return { events };
 }
 
 /** The append-only log. One process owns it at a time. */
@@ -42,9 +83,12 @@ export class Log {
   #fd: number;
   #size: number;
   #lock: string;
+  readonly path: string;
   #broken = false;
+  #damage?: { entry: number; problem: string };
 
   constructor(path: string) {
+    this.path = path;
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.#lock = `${path}.lock`;
     takeLock(this.#lock);
@@ -73,6 +117,26 @@ export class Log {
     this.#broken = false;
     this.events.push(event);
     return event;
+  }
+
+  /**
+   * Reads the file again and holds it against what this process wrote. Damage of any kind,
+   * including entries that went missing at the end, breaks the log: nothing more is written,
+   * so nothing more is approved or used, until someone fixes it and restarts.
+   */
+  check(at: number): LogCheck {
+    if (this.#damage) return report(this.events.slice(0, this.#damage.entry - 1), this.#damage, at);
+    const { events, broken } = scan(this.path);
+    let damage = broken;
+    const differs = events.findIndex((event, index) => event.hash !== this.events[index]?.hash);
+    if (differs !== -1 && (!damage || differs + 1 < damage.entry)) {
+      damage = { entry: differs + 1, problem: differs < this.events.length ? "was replaced" : "was added by something else" };
+    }
+    if (!damage && events.length < this.events.length) damage = { entry: events.length + 1, problem: "is missing" };
+    if (!damage) return report(this.events, undefined, at);
+    this.#broken = true;
+    this.#damage = damage;
+    return report(this.events.slice(0, damage.entry - 1), damage, at);
   }
 
   get healthy(): boolean {
