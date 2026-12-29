@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { chmodSync } from "node:fs";
 import { test } from "node:test";
 import { hashOf } from "../src/canonical.ts";
 import { PROOF_VERIFY, SignedInPresses, askService, serveChecks } from "../src/signedin.ts";
@@ -26,6 +27,10 @@ test("Signed in: never a yes for another method, channel, person, payload or a s
   assert.equal(reasons(check(fresh(), { person: SAM })), "does-not-match");
   assert.equal(reasons(check(fresh(), { payloadHash: "b".repeat(64) })), "does-not-match");
   for (const input of [null, [], "x", check(null), check([]), check({ type: "signed-in", pressId: "short" })]) assert.equal(presses.check(input).verified, false);
+
+  const wrongFormat = fresh();
+  assert.equal(reasons(check(wrongFormat, { format: "x" })), "unknown-format");
+  assert.equal(reasons(check(wrongFormat)), "unknown-or-used", "a check of the wrong kind uses it up too");
 
   const used = fresh();
   assert.equal(presses.check(check(used)).verified, true);
@@ -124,4 +129,21 @@ test("Signed in: no press for a Votum offer, nor to let through what Votum stopp
   // A plain message still takes one press, so the refusal above is about the offer.
   const { requestHash } = fake.add(votumMessage());
   assert.equal((await olive.call("POST", `/api/votum/${requestHash}/answer`, { choice: "approve" })).body.recorded, true);
+});
+
+test("Signed in: no socket in a folder others may enter, and no trust in a socket that isn't private", async (t) => {
+  const dir = tempDir(t);
+  const path = `${dir}/verify.sock`;
+  chmodSync(dir, 0o755);
+  await assert.rejects(serveChecks(new SignedInPresses(), path), /must belong to you alone/);
+  chmodSync(dir, 0o700);
+  const presses = new SignedInPresses();
+  const server = await serveChecks(presses, path);
+  t.after(() => server.close());
+  const proof = presses.issue(HASH, OWNER);
+  // Someone else could have put the socket there: the command doesn't ask it, and the press stays unused.
+  chmodSync(dir, 0o755);
+  assert.deepEqual(await askService(JSON.stringify(check(proof)), path), { verified: false, reason: "unavailable" });
+  chmodSync(dir, 0o700);
+  assert.equal((await askService(JSON.stringify(check(proof)), path)).verified, true);
 });

@@ -192,10 +192,11 @@ async function serve(): Promise<number> {
   const mailer = config.mail && new Mailer({ core, config: config.mail, origin: config.origin });
   const presses = new SignedInPresses();
   const server = createService({ core, verifier, push, mailer, votum, portunus, proofs, origin: config.origin, presses });
+  // First the socket, so the service never runs half started when it can't be made.
+  const checks = votum && await serveChecks(presses, checksPath).catch((error) => { log.close(); throw error; });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject).listen(config.port, "127.0.0.1", resolve);
-  }).catch((error) => { log.close(); throw error; });
-  const checks = votum && await serveChecks(presses, checksPath);
+  }).catch((error) => { checks?.close(); log.close(); throw error; });
   mailer?.catchUp();
   votum?.watch(join(homeDir(), "votum-seen.json"), (item) => { void push.notify([item.request.person]); mailer?.votum(item); });
   portunus?.watch(join(homeDir(), "portunus-seen.json"), (item) => { void push.notify(item.request.approvers); mailer?.portunus(item); });

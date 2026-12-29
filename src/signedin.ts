@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, lstatSync, unlinkSync } from "node:fs";
 import { type Server, createConnection, createServer } from "node:net";
+import { dirname } from "node:path";
 
 /** The only method Human Review vouches for: one press on the page, in a browser signed in with the passkey. */
 export const SIGNED_IN = "signed-in";
@@ -52,6 +53,10 @@ export class SignedInPresses {
   check(input: unknown): VerifyAnswer {
     if (typeof input !== "object" || input === null || Array.isArray(input)) return no("bad-input");
     const { format, payloadHash, person, channel, proof } = input as Record<string, unknown>;
+    // Taken out first, so a press can't be checked twice whatever the answer, also when the rest is wrong.
+    const id = typeof proof === "object" && proof !== null && typeof (proof as { pressId?: unknown }).pressId === "string" ? (proof as { pressId: string }).pressId : undefined;
+    const press = id === undefined ? undefined : this.#open.get(id);
+    if (id !== undefined) this.#open.delete(id);
     if (format !== PROOF_VERIFY) return no("unknown-format");
     if (typeof payloadHash !== "string" || !/^[0-9a-f]{64}$/.test(payloadHash) || typeof person !== "string" || !person) return no("bad-input");
     if (channel !== PAGE) return no("channel-not-page");
@@ -60,9 +65,6 @@ export class SignedInPresses {
     // Human Review knows its sign-ins, and nothing else. A passkey, a code or anything new is never its to vouch for.
     if (type !== SIGNED_IN || Object.keys(rest).length) return no("not-signed-in");
     if (typeof pressId !== "string" || !/^[0-9a-f]{64}$/.test(pressId)) return no("bad-proof");
-    const press = this.#open.get(pressId);
-    // Taken out first, so a press can't be checked twice whatever the answer.
-    this.#open.delete(pressId);
     const now = this.#now();
     if (!press || press.expiresAt < now) return no("unknown-or-used");
     if (press.person !== person || press.payloadHash !== payloadHash) return no("does-not-match");
@@ -70,19 +72,42 @@ export class SignedInPresses {
   }
 }
 
+/** Only a program of this same user can be listening, or start to, in a folder of this user that nobody else may enter. */
+const isPrivate = (folder: string) => {
+  try {
+    const found = lstatSync(folder);
+    return found.isDirectory() && found.uid === process.getuid!() && (found.mode & 0o077) === 0;
+  } catch {
+    return false;
+  }
+};
+const isOwnSocket = (path: string) => {
+  try {
+    const found = lstatSync(path);
+    return isPrivate(dirname(path)) && found.isSocket() && found.uid === process.getuid!();
+  } catch {
+    return false;
+  }
+};
+
 /** Where `human-review verify` asks the running service. Only the user who runs it can reach the socket. */
 export function serveChecks(presses: SignedInPresses, path: string): Promise<Server> {
+  if (!isPrivate(dirname(path))) return Promise.reject(new Error(`${dirname(path)} must belong to you alone (chmod 700) before Votum can check presses there.`));
   try {
     if (lstatSync(path).isSocket()) unlinkSync(path);
   } catch {}
   const server = createServer((socket) => {
     let text = "";
+    let answered = false;
     socket.setEncoding("utf8").setTimeout(5000, () => socket.destroy());
     socket.on("data", (chunk) => {
+      // One question per connection: what comes after it is ignored.
+      if (answered) return;
       text += chunk;
       if (text.length > MAX_INPUT) return socket.destroy();
       const end = text.indexOf("\n");
       if (end < 0) return;
+      answered = true;
       let answer: VerifyAnswer;
       try {
         answer = presses.check(JSON.parse(text.slice(0, end)));
@@ -106,6 +131,8 @@ export function serveChecks(presses: SignedInPresses, path: string): Promise<Ser
  * `unavailable`, which the caller knows doesn't count as a try.
  */
 export function askService(input: string, path: string, timeout = 8000): Promise<VerifyAnswer> {
+  // Someone else's socket could say anything. The proof wasn't looked at, so it is unavailable, not a no.
+  if (!isOwnSocket(path)) return Promise.resolve(no("unavailable"));
   return new Promise((resolve) => {
     let text = "";
     let sent = false;
