@@ -9,8 +9,8 @@ import { service } from "./service.ts";
 
 const skip = skipWithoutBrowser;
 
-async function signedIn(t: any, { votum, portunus, kinds, ...options }: any = {}) {
-  const kit = await service(t, { votum, portunus, kinds, verifier: (origin) => create({ origin }) });
+async function signedIn(t: any, { votum, portunus, kinds, press, mail, ...options }: any = {}) {
+  const kit = await service(t, { votum, portunus, kinds, press, mail, verifier: (origin) => create({ origin }) });
   const browser = await openBrowser(t, options);
   await browser.open(`${kit.origin}/enrol`);
   await browser.type("[name=person]", OWNER);
@@ -482,12 +482,14 @@ test("Read on: a jump to the end leaves the middle unread, and a short message n
   assert.equal(await label(), "Read on to approve", "the conversation is still below");
 });
 
-test("Read on: Why and everything else on a request has to be read too, for Human Review's and Votum's requests", { skip }, async (t) => {
+test("Read on: Why and everything else on a request has to be read too, for Human Review's, Votum's and Portunus's requests", { skip }, async (t) => {
   const fake = await fakeVotum(t);
-  const { browser, ask, state, origin } = await signedIn(t, { votum: fake.votum });
+  const portunus = fakePortunus(t);
+  const { browser, ask, state, origin } = await signedIn(t, { votum: fake.votum, portunus: portunus.portunus });
   await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: watcher });
   const facts = Array.from({ length: 40 }, (_, i) => `Left out: mail ${i} from Priya, on day ${i}.`);
   const why = ["She asked for the menu on Tuesday.", "", ...facts, "", "INCOMPLETE, not ready."].join("\n");
+  const oneLine = [...facts, "INCOMPLETE, not ready."].join(" ");
   const label = `document.querySelector(".actions .primary").innerText`;
   // The lines of the reason that were whole above the answers in any frame, and how many there are.
   const watchWhy = `(() => {
@@ -505,10 +507,10 @@ test("Read on: Why and everything else on a request has to be read too, for Huma
     look();
     return text.innerText;
   })()`;
-  const read = async (what: string, last: string, approve = "Approve", more = "Read on to approve") => {
+  const read = async (what: string, last: string, approve = "Approve", more = "Read on to approve", reason = why, least = facts.length + 2) => {
     await browser.sees("INCOMPLETE, not ready.");
     await browser.until(still);
-    assert.equal(await browser.run(watchWhy), why, `${what}: its line breaks are kept`);
+    assert.equal(await browser.run(watchWhy), reason, `${what}: its line breaks are kept`);
     assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, `${what}: nothing sticks out sideways`);
     await browser.sees(last);
     assert.equal(await browser.run(label), more, `${what}: the reason is still below`);
@@ -516,7 +518,7 @@ test("Read on: Why and everything else on a request has to be read too, for Huma
     const { missing, all } = await browser.run("window.drawn");
     assert.equal(missing, 0, `${what}: ${missing} of ${all} lines of the request never seen`);
     const [seen, lines] = await browser.run("[window.seen.size, window.all]");
-    assert.ok(lines >= facts.length + 2, `${what}: each fact has its own line, ${lines} lines`);
+    assert.ok(lines >= least, `${what}: each fact has its own line, ${lines} lines`);
     assert.equal(seen, lines, `${what}: all lines of the reason were on the screen`);
   };
   for (const [width, height, mobile] of [[390, 844, true], [320, 256], [1280, 900]] as [number, number, boolean?][]) {
@@ -532,6 +534,11 @@ test("Read on: Why and everything else on a request has to be read too, for Huma
       await read(`Votum ${request.title}, ${width}x${height}`, "Exact version", ...(request.asks === "overrule" ? ["Let it through", "Read on"] : []));
       assert.equal(item.state, "pending", "reading answers nothing");
     }
+    // Portunus's reason is one line, so it is only long.
+    const asking = portunus.add(portunusRequest({ requestId: `req-${width}`, reason: oneLine, terminal: `portunus requests show req-${width}` }));
+    await browser.open(`${origin}/portunus/${asking.requestHash}`);
+    await read(`Portunus, ${width}x${height}`, `portunus requests show req-${width}`, "Approve", "Read on to approve", oneLine, 5);
+    assert.equal(portunus.items().find((one) => one.requestHash === asking.requestHash).done, undefined, "reading answers nothing");
   }
   assert.deepEqual(browser.errors, []);
 });
@@ -1151,5 +1158,92 @@ test("First steps: the list stays until every step is done, then it goes away", 
   await browser.sees("When an agent wants to send something, it shows up here.");
   assert.equal(await browser.run(`!!document.querySelector(".setup")`), false);
   assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
+  assert.deepEqual(browser.errors, []);
+});
+
+/** Signed in, with one press for the kinds that allow it out of the box, and every email caught. */
+async function fromEmail(t: any) {
+  const sent: { text: string }[] = [];
+  const kit = await signedIn(t, { press: true, mail: async (_to: string, mail: { text: string }) => { sent.push(mail); } });
+  /** The button of the last email for this request, as the person opens it. */
+  const link = async (asked: any) => {
+    await kit.mailer.flush();
+    const found = sent.flatMap(({ text }) => [...text.matchAll(/Review and approve: (\S+)/g)].map(([, url]) => url)).filter((url) => url.includes(`/r/${asked.requestId}?`)).at(-1);
+    assert.ok(found, `an email for ${asked.requestId}`);
+    return found;
+  };
+  return { ...kit, link, mailOf: (url: string) => new URL(url).searchParams.get("email") };
+}
+
+test("Email: the button opens the request, one press answers it, the reading still counts, and the log says it came from the email", { skip }, async (t) => {
+  const { browser, ask, core, link, mailOf } = await fromEmail(t);
+  const asked = await ask(message({ why: long(60, "Reason") }));
+  const url = await link(asked);
+  // The passkey can't answer here: if the page asked for it, nothing would happen.
+  await browser.verified(false);
+  await browser.open(url);
+  await browser.sees("One press answers this, because you are signed in here.");
+  assert.equal(await browser.run(`document.querySelector(".actions .primary").innerText`), "Read on to approve", "one press replaces the passkey, not the reading");
+  await browser.approve();
+  await browser.sees("Approved.");
+  const { state, answers } = core.get(asked.requestId);
+  assert.deepEqual([state, answers[0].press, answers[0].email], ["approved", true, mailOf(url)]);
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Email: the button opens a request whose kind needs the passkey, and the passkey answers it", { skip }, async (t) => {
+  const { browser, ask, core, link, mailOf } = await fromEmail(t);
+  const { answer, ...rule } = core.settings.kinds["message.send"];
+  core.changeSettings(OWNER, { ...core.settings, kinds: { ...core.settings.kinds, "message.send": rule } }, "test");
+  const asked = await ask(message());
+  const url = await link(asked);
+  await browser.open(url);
+  await browser.sees("Your passkey is needed for this answer.");
+  await browser.approve();
+  await browser.sees("Approved.");
+  const { state, answers } = core.get(asked.requestId);
+  assert.deepEqual([state, answers[0].press, answers[0].email], ["approved", undefined, mailOf(url)]);
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Email: an old email says it is out of date, for an answered and for a changed request, and answers nothing", { skip }, async (t) => {
+  const { browser, ask, core, link } = await fromEmail(t);
+  const answered = await ask(message());
+  const first = await link(answered);
+  await browser.open(first);
+  await browser.approve();
+  await browser.sees("Approved.");
+  await browser.open("about:blank");
+  await browser.open(first);
+  await browser.sees("The email you came from is out of date: this request isn't waiting any more. Nothing was answered from it.");
+  assert.equal(await browser.run(`document.querySelectorAll(".actions").length`), 0, "nothing to answer");
+  assert.equal(core.get(answered.requestId).answers.length, 1);
+
+  const changed = await ask(message());
+  const second = await link(changed);
+  const edited = core.edit(changed.requestId, OWNER, { requestHash: changed.requestHash, subject: "Menu", body: "Hi Priya, the new menu is attached." });
+  await browser.open(second);
+  await browser.sees("The email you came from is out of date: this request was changed. Nothing was answered from it. Read the new version.");
+  assert.equal(core.get(changed.requestId).answers.length, 0);
+  assert.equal(core.get(edited.request.requestId).state, "pending", "the new version waits for its own answer");
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Email: in a browser that isn't signed in, the button asks for the passkey sign-in, then shows the request and the answer still comes from the email", { skip }, async (t) => {
+  const { browser, ask, core, link, mailOf, state } = await fromEmail(t);
+  const asked = await ask(message());
+  const url = await link(asked);
+  await browser.call("Network.clearBrowserCookies");
+  await browser.open(url);
+  await browser.sees("Sign in");
+  assert.equal(await browser.run(`document.body.innerText.includes("Hi Priya")`), false, "nothing of the request before the sign-in");
+  assert.equal(state(asked), "pending", "opening the link answered nothing");
+  await browser.click("Sign in with passkey");
+  await browser.sees("One press answers this, because you are signed in here.");
+  assert.equal(await browser.run("location.pathname + location.search"), new URL(url).pathname + new URL(url).search);
+  await browser.approve();
+  await browser.sees("Approved.");
+  const { answers } = core.get(asked.requestId);
+  assert.deepEqual([state(asked), answers[0].press, answers[0].email], ["approved", true, mailOf(url)]);
   assert.deepEqual(browser.errors, []);
 });
