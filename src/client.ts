@@ -27,6 +27,11 @@ export class HumanReview {
     this.#token = token;
   }
 
+  /** Who the token belongs to. `computer` is set for a token made with Link another computer. */
+  me(): Promise<{ name: string; computer?: string; kinds: string[] }> {
+    return this.#call("GET", "/v1/me");
+  }
+
   ask(request: Ask): Promise<Status> {
     return this.#call("POST", "/v1/requests", request);
   }

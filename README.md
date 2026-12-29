@@ -15,7 +15,7 @@ Built by [Mathew Dostal](https://mdostal.com) — fractional CTO, Dostal Technol
 
 An agent or app asks. You see the exact message, the conversation and the reason on your phone or laptop. You approve it with your passkey, and the app may use that approval once, for that exact text.
 
-**[Site with a demo to try](https://mdostal.github.io/human-review/)** · [Set it up](guide/setup.md) · [Connect an app](guide/api.md) · [More tools](https://tools.mdostal.com)
+**[Site with a demo to try](https://mdostal.github.io/human-review/)** · [Set it up](guide/setup.md) · [Other devices](guide/devices.md) · [Connect an app](guide/api.md) · [More tools](https://tools.mdostal.com)
 
 ![The page on a phone and a laptop, showing a made-up request](docs/assets/preview.png)
 
@@ -70,6 +70,7 @@ You also get warnings for a message that is still unanswered, for a price or off
 | **Service and page** (`src`, `web`) | Holds the requests, shows them, checks the answers and keeps the log |
 | **Passkey check** | [Portunus](https://github.com/mdostal/portunus) by default. You can [use another one](guide/adapter.md) |
 | **Your sending app** | Files the request and sends only what was approved. See [the API](guide/api.md), [the example](examples/sending-app.ts) and [recipes](guide/recipes.md) for a shell script, a CI step, an agent over MCP and Python |
+| **[Other devices](guide/devices.md)** | Approve from your phone over Tailscale or an office network, and let agents on other computers ask. The service still listens only on `127.0.0.1` |
 | **MCP server** (`human-review mcp`) | Lets an agent ask, wait, use the approval and report. It has no tool to approve, resume or change settings |
 | **[Agent guard](guide/guard.md)** (`guard`) | Stops Claude Code and Codex from clicking and typing on mail and social sites |
 | **[Channels](guide/channels.md)** (a proposal) | Let another tool, such as a chat, show a request and pass on the answer with a proof of who gave it. Off until a kind's settings allow a channel |

@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { integer, line, list, object, optional, text } from "./validate.ts";
@@ -78,3 +78,15 @@ export function writeConfig(config: Config, home = homeDir()): string {
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx", mode: 0o600 });
   return path;
 }
+
+/** Writes a changed config over the old one, in one step. */
+export function replaceConfig(config: Config, home = homeDir()): string {
+  checkConfig(config);
+  const path = join(home, "config.json");
+  writeFileSync(`${path}.new`, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  renameSync(`${path}.new`, path);
+  return path;
+}
+
+/** Where `human-review link` keeps the address and token of the computer that holds the page. */
+export const linkPath = (home = homeDir()) => join(home, "link.json");

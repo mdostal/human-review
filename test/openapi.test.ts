@@ -71,6 +71,7 @@ test("every answer of the running service fits its description", async (t) => {
   await check("POST", "/v1/requests", "/v1/requests", { ...message({ key: "m1" }), content: { ...message().content, body: "Other" } });
   await check("POST", "/v1/requests", "/v1/requests", message(), (method: string, path: string, body?: unknown) => call(method, path, body, { Authorization: "Bearer hr_nonsense" }));
   await check("GET", "/v1/requests/nothing", "/v1/requests/{id}");
+  await check("GET", "/v1/me", "/v1/me");
   await check("POST", "/v1/stop", "/v1/stop", {});
   assert.ok(core.stopped);
   assert.deepEqual([...seen].sort(), appRoutes(), "the test called every call");

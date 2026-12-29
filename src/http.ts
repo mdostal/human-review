@@ -12,6 +12,7 @@ import { type Mailer, stillWaits } from "./mail.ts";
 import { API_VERSION, openapi } from "./openapi.ts";
 import type { Portunus, PortunusRequest } from "./portunus.ts";
 import type { Push } from "./push.ts";
+import { type ReachTools, reachOf } from "./reach.ts";
 import { boolean, line, list, object, oneOf, optional, text } from "./validate.ts";
 import type { ProofVerifier, Verifier } from "./verifier.ts";
 import { SignedInPresses } from "./signedin.ts";
@@ -19,7 +20,7 @@ import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "
 
 export type Parts = { core: Engine; verifier: Verifier; push: Push; mailer?: Mailer; votum?: Votum; portunus?: Portunus; proofs?: ProofVerifier; origin: string; now?: () => number; proofCheckLasts?: number;
   /** Only for tests on http://localhost. Browsers send a localhost cookie to every port, so anything listening on another one could answer with it. */
-  pressWithoutHttps?: boolean; presses?: SignedInPresses };
+  pressWithoutHttps?: boolean; presses?: SignedInPresses; reach?: ReachTools };
 
 const DAY = 24 * 60 * 60 * 1000;
 /** How long a sign-in with the passkey lasts. Within it, one press answers the kinds that allow that. */
@@ -37,7 +38,7 @@ const WEB = join(import.meta.dirname, "../web");
 const DOCS = join(import.meta.dirname, "../docs");
 
 /** Addresses inside the page. The page itself decides what to show. */
-const PAGES = /^\/(history|settings|enrol|(r|votum|portunus)\/[\w-]{1,100})?$/;
+const PAGES = /^\/(history|settings|enrol|reach|(r|votum|portunus)\/[\w-]{1,100})?$/;
 const FILES: Record<string, [string, string]> = {
   "/index.html": [join(WEB, "index.html"), "text/html"],
   "/app.js": [join(WEB, "app.js"), "text/javascript"],
@@ -67,7 +68,7 @@ const HEADERS = {
 type Call = { id: string; body: any; query: URLSearchParams; person: string; app: App; channel: Channel; response: ServerResponse; request: IncomingMessage };
 type Route = { method: string; path: string; who: "anyone" | "person" | "app" | "channel"; run: (call: Call) => unknown };
 
-export function createService({ core, verifier, push, mailer, votum, portunus, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS, pressWithoutHttps = false, presses = new SignedInPresses(now) }: Parts): Server {
+export function createService({ core, verifier, push, mailer, votum, portunus, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS, pressWithoutHttps = false, presses = new SignedInPresses(now), reach }: Parts): Server {
   const host = new URL(origin).host;
   const secure = origin.startsWith("https:");
   // One press only where the cookie belongs to this page alone.
@@ -79,6 +80,9 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
   const waiters = new Set<() => void>();
   const waitsOf = new Map<string, number>();
   const challenges = new Challenges(now);
+  /** When each app last called, since the service started. */
+  const seen = new Map<string, number>();
+  const lastSeen = (app: App) => Math.max(seen.get(app.id) ?? 0, ...[...core.entries.values()].filter(({ request }) => request.app === app.id).map(({ request }) => request.createdAt)) || undefined;
 
   const newNonce = (person: string, nonces: Map<string, { person: string; until: number }>) => {
     for (const [nonce, { until }] of nonces) if (until < now()) nonces.delete(nonce);
@@ -296,6 +300,8 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
     } },
 
     { method: "GET", path: "/v1/openapi.json", who: "anyone", run: () => openapi },
+    // So that a linked computer can check its token. The name of the owner and the settings stay out.
+    { method: "GET", path: "/v1/me", who: "app", run: ({ app }) => ({ name: app.name, computer: app.computer, kinds: app.kinds }) },
     { method: "POST", path: "/v1/requests", who: "app", run: ({ app, body }) => forApp(core.ask(app, body)) },
     { method: "GET", path: "/v1/requests/:", who: "app", run: async ({ app, id, query, response }) => {
       const until = now() + Math.min(Number(query.get("wait")) || 0, MAX_WAIT_SECONDS) * 1000;
@@ -567,11 +573,17 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
     } },
 
     { method: "GET", path: "/api/settings", who: "person", run: () => ({
-      settings: core.settings, hash: hashOf(core.settings), apps: [...core.apps.values()].map(({ id, name, kinds }) => ({ id, name, kinds })),
+      settings: core.settings, hash: hashOf(core.settings), apps: [...core.apps.values()].filter((app) => app.computer === undefined).map(({ id, name, kinds }) => ({ id, name, kinds })),
       channels: [...core.channels.values()].map(({ id, name, maxCharacters }) => ({
         id, name, maxCharacters, blocked: core.settings.people.filter((person) => core.isBlocked(id, person)),
       })),
       proofCheck: !!proofs,
+    }) },
+    // The address in use, who can open it, and the other computers whose agents ask here.
+    { method: "GET", path: "/api/devices", who: "person", run: async () => ({
+      origin, reach: await reachOf(origin, reach),
+      computers: [...core.apps.values()].filter((app) => app.computer !== undefined)
+        .map((app) => ({ id: app.id, name: app.name, computer: app.computer, kinds: app.kinds, lastSeenAt: lastSeen(app) })),
     }) },
     { method: "POST", path: "/api/settings/challenge", who: "person", run: ({ person, body }) => challengeFor(settingsPayload(core, person, body), person) },
     { method: "POST", path: "/api/settings", who: "person", run: async ({ person, body }) => {
@@ -584,12 +596,12 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
     { method: "POST", path: "/api/apps/challenge", who: "person", run: async ({ person, body }) => {
       const app = core.checkApp(person, body?.app);
       const nonce = newNonce(person, appNonces);
-      return { nonce, ...await challengeFor(payloads.app(person, app.name, app.kinds, nonce), person) };
+      return { nonce, ...await challengeFor(payloads.app(person, app.name, app.kinds, nonce, app.computer), person) };
     } },
     { method: "POST", path: "/api/apps", who: "person", run: async ({ person, body }) => {
       const app = core.checkApp(person, body?.app);
       const nonce = takeNonce(String(body?.nonce), person, appNonces);
-      await prove(payloads.app(person, app.name, app.kinds, nonce), person, body?.proof);
+      await prove(payloads.app(person, app.name, app.kinds, nonce, app.computer), person, body?.proof);
       return core.addApp(person, app, body.proof);
     } },
     { method: "POST", path: "/api/apps/:/remove/challenge", who: "person", run: ({ id, person }) => challengeFor(core.checkRemoveApp(person, id), person) },
@@ -673,6 +685,7 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
     if (route.who === "app") {
       app = core.appByToken(/^Bearer (hr_[\w-]{43})$/.exec(request.headers.authorization ?? "")?.[1] ?? "");
       if (!app) throw new Refusal("unauthorized", "The token isn't valid.", 401);
+      seen.set(app.id, now());
     }
     // A channel's token works only for a channel, and an app's only for an app.
     if (route.who === "channel") {
@@ -744,19 +757,24 @@ const votumRow = ({ requestHash, request, state, result, decision, problem }: Vo
   answers: decision ? [{ person: decision.person, choice: decision.choice, at: decision.at, channel: PAGE_CHANNEL, proof: PASSKEY }] : [],
 });
 
-const EVENTS = ["settings", "app-added", "app-removed", "stopped", "resumed", "channel-added", "channel-removed", "channel-blocked", "channel-unblocked", "signed-out-everywhere", "mail-sent", "mail-failed"];
+const EVENTS = ["settings", "address", "app-added", "app-removed", "stopped", "resumed", "channel-added", "channel-removed", "channel-blocked", "channel-unblocked", "signed-out-everywhere", "mail-sent", "mail-failed"];
 /** What happened besides requests, oldest first. A settings change says what changed. Tokens and proofs stay out. */
 const eventRows = (core: Engine): EventRow[] => {
   const channels = new Map<string, string>();
   const apps = new Map<string, string>();
+  const computers = new Set<string>();
   let settings: unknown = core.first;
   const rows: EventRow[] = [];
   for (const event of core.history) {
     if (event.type === "channel-added") channels.set(event.channel.id, event.channel.name);
     if (event.type === "app-added") apps.set(event.app.id, event.app.name);
+    if (event.type === "app-added" && event.app.computer !== undefined) computers.add(event.app.id);
     if (!EVENTS.includes(event.type)) continue;
     const { seq, at, type, by, app, appId, channel, channelId, person } = event;
-    const row: EventRow = { seq, at, type, by, app: app?.name ?? apps.get(appId), channel: channel?.name ?? channels.get(channelId), person };
+    // A linked computer is an app underneath, but the history calls it what the page does.
+    const computer = computers.has(app?.id ?? appId);
+    const row: EventRow = { seq, at, type: computer ? type.replace("app-", "computer-") : type, by, app: app?.name ?? apps.get(appId), channel: channel?.name ?? channels.get(channelId), person };
+    if (type === "address") row.changes = [{ what: "address", before: event.before, after: event.origin }];
     if (type === "settings") {
       row.changes = changesOf(settings, event.settings);
       settings = event.settings;
