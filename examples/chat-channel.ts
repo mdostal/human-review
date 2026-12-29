@@ -17,6 +17,8 @@ export class ChatChannel {
   #review: HumanReviewChannel;
   #chat: Chat;
   #prover: Prover;
+  /** The version of the last list, so that the next round waits for something new. */
+  #seen?: string;
 
   constructor(review: HumanReviewChannel, chat: Chat, prover: Prover) {
     this.#review = review;
@@ -26,7 +28,8 @@ export class ChatChannel {
 
   /** Carries every waiting request to everyone who may answer it. Resolves with what each answer came to. */
   async round(waitSeconds = 0): Promise<string[]> {
-    const { stopped, requests } = await this.#review.requests(waitSeconds);
+    const { stopped, requests, version } = await this.#review.requests(waitSeconds, this.#seen);
+    this.#seen = version;
     if (stopped) return ["stopped"];
     const outcomes: string[] = [];
     for (const request of requests) {

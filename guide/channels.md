@@ -48,6 +48,8 @@ Each kind of approval can have `channels`:
 - `allow` names the connected channels that may carry this kind.
 - `proofs` names the kinds of proof that are enough, as the verifier names them, such as `totp`, `hardware-code`, `key-pair` or `master-pass`.
 - Without `channels`, only the passkey on the page counts. **That is how every kind starts.**
+- `default` can't have `channels`, because it also covers kinds nobody has thought about. Name each kind a channel may carry. A kind the settings don't name never goes through a channel.
+- A channel is named by its name. After a channel is removed, a new one can't take its name while a kind still allows that name, so it can't inherit what was allowed for the old one. Take the name out of the settings first, or choose another.
 
 The page always works, whatever the settings say.
 
@@ -55,9 +57,9 @@ The page always works, whatever the settings say.
 
 Send `Authorization: Bearer <channel token>` to `http://127.0.0.1:7806`. Errors look like `{ "error": { "code", "message" } }`, as for apps.
 
-### `GET /v1/channel/requests?wait=25`
+### `GET /v1/channel/requests?wait=25&after=<version>`
 
-The waiting requests that this channel may carry, now or as soon as something changes, for up to 60 seconds.
+The waiting requests that this channel may carry. With `wait`, it waits up to that many seconds, at most 60: while the list is empty, or, with `after`, while the list is still the one with that `version`. Send the `version` of the last answer as `after`, so that a channel with requests it can't carry yet doesn't ask again and again.
 
 ```json
 {
@@ -70,12 +72,16 @@ The waiting requests that this channel may carry, now or as soon as something ch
     "mustAccept": ["unanswered"], "proofs": ["totp"],
     "pageUrl": "https://review.example.com/r/…",
     "automaticAt": null
-  }]
+  }],
+  "version": "<SHA-256>"
 }
 ```
 
 - `people` are those who may still answer and aren't blocked on this channel.
-- `text` is what the person must get, whole: who asks, why, the message or action, the warnings and the conversation. Show it as it is.
+- `text` is what the person must get, whole: who asks, why, the message or action, the warnings and the conversation with its id. Show it as it is.
+  - What an app wrote over several lines (the message, an action's text, its own fields' values and each message in the conversation) is quoted: every line starts with `> `. Everything else is on one line, with ` / ` where the app had a line break. So a line without `> ` was always written by Human Review, and an app can't make up a second recipient or a second message. A phone agent may read `> ` as "quote".
+  - Hidden characters are written out as `<U+…>`.
+- `version` changes whenever anything in the answer does.
 - `fits` is false when `text` is longer than this channel can carry. Then send the person `pageUrl` instead.
 - `mustAccept` are warnings that the person has to accept separately before saying yes. Read each one out and ask.
 
@@ -137,6 +143,7 @@ Stops everything, as the button does. A person on a call may say "stop". Only th
 | `channel-not-allowed` | The settings don't allow this channel for this kind | Sends `pageUrl` |
 | `no-proof-check` | No verifier for channels is set up | Sends `pageUrl` |
 | `blocked` | Too many failed proofs for this person on this channel | Sends `pageUrl`. The owner was told |
+| `busy` | A proof for this person on this channel is being checked | Waits for that answer, then sends the same answer again. The challenge still works |
 | `answered-elsewhere` | Someone answered first, on the page or on another channel | Tells the person that their answer didn't count |
 | `too-late` | The challenge is unknown, used or older than five minutes | Asks for a new challenge |
 | `changed` | `requestHash` or `choice` differs from the challenge | Asks for a new challenge |
@@ -150,7 +157,9 @@ Each person answers a request once. If two channels answer, or a channel and the
 
 ## Failed proofs
 
-After **5 failed proofs in a row** for one person on one channel, that channel is blocked for that person, and the owner gets a notification. A good proof resets the count. The page and other channels still work, so an attacker on one channel can't lock anyone out of the passkey. The owner unblocks the person in **Settings** → **Channels**, with the passkey.
+After **5 failed proofs in a row** for one person on one channel, that channel is blocked for that person, and the owner gets a notification. A good proof resets the count.
+
+Human Review checks one proof at a time for each person and channel; another answer meanwhile gets `busy`. Each try counts before its proof is checked, so a restart meanwhile still counts as a failure until a good proof comes. A check that takes longer than 30 seconds is a failed proof. A proof that the settings don't accept for the request doesn't reset the count. The page and other channels still work, so an attacker on one channel can't lock anyone out of the passkey. The owner unblocks the person in **Settings** → **Channels**, with the passkey.
 
 ## What the log keeps
 
@@ -197,6 +206,7 @@ The file exports `create(options)`, which gives an object with `verify(input)`. 
 - It gives a proof only after this person proved who they are, for exactly this `payloadHash`.
 - `verify` says yes to each proof once, and only within a short time.
 - It never puts a code, a phrase or a recording in the proof, its answer or its errors.
+- **It limits wrong codes itself.** Human Review never sees a code, only proofs, and a wrong code usually gives no proof at all, so the channel has nothing to send and Human Review counts nothing. The limit of 5 above only counts proofs that a channel sent and the verifier refused. A verifier has to count wrong codes, phrases or passes per person itself, refuse more after a few, and tell the owner.
 
 Human Review trusts `verify` completely, so a mistake there is a way around everything else.
 

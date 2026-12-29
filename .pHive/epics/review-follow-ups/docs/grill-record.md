@@ -83,7 +83,7 @@ Code lines are from commit e3c53a1. "Tried" means it was run against that code. 
 
 ## Answers
 
-- **V1** — In own fields and actions the page says "The owner has to approve it too." The same text for channels is part of issue 18, because channels leave out own fields until then.
+- **V1** — In own fields and actions the page says "The owner has to approve it too." The text for channels says the same, now that it holds own fields (issue 18).
 - **H1** — No mark in the log any more. Going back is described in the changelog.
 - **H2** — Yes, before each approval, use and write.
 - **H3** — Taken before a read, and after a write together with a check of the size. A change of the same size during our own write is found by the daily read.

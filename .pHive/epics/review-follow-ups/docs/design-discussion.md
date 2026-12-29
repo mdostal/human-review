@@ -1,6 +1,6 @@
 # Follow-up fixes from the review of main
 
-Source: triage entry t-001. Scale: small. None of this blocks the running service. Channels leave out an app's own fields; that is point 9 of issue 18 and not part of this. The first draft was changed after the questions in grill-record.md; the answers are at the end.
+Source: triage entry t-001. Scale: small. None of this blocks the running service. That channels left out an app's own fields was fixed with issue 18; the wording for channels follows here. The first draft was changed after the questions in grill-record.md; the answers are at the end.
 
 ## Goal
 

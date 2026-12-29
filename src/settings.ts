@@ -78,6 +78,9 @@ export function parseSettings(value: unknown): Settings {
     if (kind === DEFAULT_KIND && rule.noAnswer === "approve") {
       throw invalid("The default kind can't approve by itself, because it also covers kinds nobody has thought about.");
     }
+    if (kind === DEFAULT_KIND && rule.channels) {
+      throw invalid("The default kind can't allow channels, because it also covers kinds nobody has thought about. Name the kind instead.");
+    }
     kinds[kind] = rule;
   }
   return { owner: input.owner, people: input.people, kinds };

@@ -110,6 +110,8 @@ export class Engine {
   /** Failed proofs in a row, per channel and person. */
   readonly failedProofs = new Map<string, number>();
   readonly blocked = new Set<string>();
+  /** Names of removed channels. The settings may still allow one, and a new channel mustn't inherit that. */
+  readonly removedChannels = new Set<string>();
   /** When everything was last stopped. A challenge from before that is worth nothing. */
   lastStoppedAt = 0;
   onChange: (entry: Entry | null) => void = () => {};
@@ -322,6 +324,9 @@ export class Engine {
     this.#owner(by);
     const channel = parseChannelInput(value, "channel");
     if ([...this.channels.values()].some((other) => other.name === channel.name)) throw new Refusal("name-taken", "A channel has this name.");
+    if (this.removedChannels.has(channel.name) && Object.values(this.settings.kinds).some((rule) => rule.channels?.allow.includes(channel.name))) {
+      throw new Refusal("name-taken", "A removed channel had this name, and the settings still allow it. Take it out of the settings first, or choose another name.");
+    }
     return channel;
   }
 
@@ -349,11 +354,21 @@ export class Engine {
     return this.blocked.has(pair(channelId, person));
   }
 
-  /** Counts a failed proof. Returns true when this one blocked the channel for the person. */
-  proofRefused(channelId: string, person: string, requestId: string, reason: string): boolean {
+  /** Counts a try before its proof is checked, so a check that never ends, or a restart meanwhile, still counts. */
+  proofTried(channelId: string, person: string, requestId: string) {
+    // Not `requestId`: a proof doesn't change the request, and mustn't wake anyone about it.
+    this.#write("channel-proof-tried", { channelId, person, forRequest: requestId });
+  }
+
+  /** A good proof that recorded nothing, such as when someone answered first, still resets the count. */
+  proofPassed(channelId: string, person: string, requestId: string) {
+    if (this.failedProofs.has(pair(channelId, person))) this.#write("channel-proof-passed", { channelId, person, forRequest: requestId });
+  }
+
+  /** Counts a failed proof, unless `proofTried` counted it already. Returns true when this one blocked the channel for the person. */
+  proofRefused(channelId: string, person: string, requestId: string, reason: string, counted = false): boolean {
     if (!this.channels.has(channelId) || this.isBlocked(channelId, person)) return false;
-    // Not `requestId`: a failed proof doesn't change the request, and mustn't wake anyone about it.
-    this.#write("channel-proof-refused", { channelId, person, forRequest: requestId, reason });
+    this.#write("channel-proof-refused", { channelId, person, forRequest: requestId, reason, ...counted && { counted } });
     if ((this.failedProofs.get(pair(channelId, person)) ?? 0) < MAX_FAILED_PROOFS) return false;
     this.#write("channel-blocked", { channelId, person });
     return true;
@@ -462,17 +477,25 @@ export class Engine {
       case "app-removed": this.apps.delete(event.appId); break;
       case "channel-added": this.channels.set(event.channel.id, event.channel); break;
       case "channel-removed": {
+        const removed = this.channels.get(event.channelId);
+        if (removed) this.removedChannels.add(removed.name);
         this.channels.delete(event.channelId);
         for (const key of [...this.blocked, ...this.failedProofs.keys()]) {
           if (key.startsWith(`${event.channelId}\n`)) { this.blocked.delete(key); this.failedProofs.delete(key); }
         }
         break;
       }
-      case "channel-proof-refused": {
+      case "channel-proof-tried": {
         const key = pair(event.channelId, event.person);
         this.failedProofs.set(key, (this.failedProofs.get(key) ?? 0) + 1);
         break;
       }
+      case "channel-proof-refused": {
+        const key = pair(event.channelId, event.person);
+        if (!event.counted) this.failedProofs.set(key, (this.failedProofs.get(key) ?? 0) + 1);
+        break;
+      }
+      case "channel-proof-passed": this.failedProofs.delete(pair(event.channelId, event.person)); break;
       case "channel-blocked": this.blocked.add(pair(event.channelId, event.person)); break;
       case "channel-unblocked": {
         const key = pair(event.channelId, event.person);

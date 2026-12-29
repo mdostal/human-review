@@ -27,7 +27,7 @@ export const fakeVerifier = (): Verifier & { seen: string[] } => {
   };
 };
 
-export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[] } = {}) {
+export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number } = {}) {
   const dir = tempDir(t);
   const port = await new Promise<number>((resolve) => {
     const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address() as AddressInfo; probe.close(() => resolve(port)); });
@@ -40,7 +40,7 @@ export async function service(t: TestContext, over: { verifier?: (origin: string
   const pushed: string[] = [];
   const push = new Push(dir, "mailto:olive@example.com", over.send ?? (async (url) => { pushed.push(url); return { status: 201 }; }));
   const verifier = over.verifier?.(origin) ?? fakeVerifier();
-  const server = createService({ core, verifier, push, votum: over.votum, proofs: over.proofs, origin, now: over.now });
+  const server = createService({ core, verifier, push, votum: over.votum, proofs: over.proofs, origin, now: over.now, proofCheckLasts: over.proofCheckLasts });
   await new Promise<void>((resolve) => { server.listen(port, "127.0.0.1", resolve); });
   t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); log.close(); });
 
