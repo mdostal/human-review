@@ -755,21 +755,95 @@ test("a request nobody can approve any more says so, and approving by itself wit
   assert.deepEqual(browser.errors, []);
 });
 
-test("no single key answers, and only j and k move between requests", { skip }, async (t) => {
+test("no single key answers; j, k and g move between requests and / goes to the filter", { skip }, async (t) => {
   const { browser, ask, load } = await signedIn(t);
   await ask(message());
   await ask(message({ content: { to: ["ben@example.com"] } }));
+  await ask(message({ content: { to: ["cleo@example.com"] } }));
   await load();
   await browser.until(`!!document.querySelector(".actions .primary")`);
   const press = (key: string) => browser.run(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true }))`);
   const title = () => browser.run(`document.querySelector("main h1").innerText`);
   const first = await title();
-  for (const key of ["a", "r"]) await press(key);
+  for (const key of ["a", "r", "y", "n", "Enter", " "]) await press(key);
   assert.deepEqual(await browser.run(`[document.querySelectorAll(".actions form, .actions [aria-busy]").length, document.querySelector("#notice").innerText, scrollY]`), [0, "", 0]);
   await press("j");
   await browser.until(`document.querySelector("main h1").innerText !== ${JSON.stringify(first)}`);
   await press("k");
   await browser.until(`document.querySelector("main h1").innerText === ${JSON.stringify(first)}`);
+  await press("j");
+  await browser.sees("2 of 3");
+  await press("j");
+  await browser.sees("3 of 3");
+  await press("g");
+  await browser.sees("1 of 3");
+  assert.equal(await title(), first);
+  await press("/");
+  await browser.until(`document.activeElement?.name === "app" && document.querySelector(".waiting").open`, "the filter open, with the focus in it");
+});
+
+test("the waiting list filters by app, kind and warning, and says what it leaves out", { skip }, async (t) => {
+  const kit = await signedIn(t);
+  const { browser, ask, load, core, call } = kit;
+  const { token } = core.addApp(OWNER, { name: "Merger", kinds: ["pull-request.merge"] }, "test");
+  await ask(message());
+  await ask(message({ content: { to: ["ben@example.com"], body: "Hi Ben,\u200B the menu is attached." } }));
+  await call("POST", "/v1/requests", action("pull-request.merge"), { Authorization: `Bearer ${token}` });
+  await browser.resize(1280, 900);
+  await load();
+  await browser.sees("3 waiting");
+  const choose = (name: string, value: string) => browser.run(`((select) => { select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event("change")); })(document.querySelector('.waiting [name="${name}"]'))`);
+  const rail = (...titles: string[]) => browser.until(`JSON.stringify([...document.querySelectorAll(".rail li .what")].map((node) => node.innerText)) === ${JSON.stringify(JSON.stringify(titles))}`, `the list showing ${titles}`);
+
+  await browser.run(`document.querySelector(".waiting summary").click()`);
+  await choose("app", "Merger");
+  await browser.sees("1 of 3 waiting");
+  await browser.sees("Filter: 1 of 3 shown");
+  await rail("Merge pull request 12");
+  assert.equal(await browser.run(`document.querySelector("main h1").innerText`), "Merge pull request 12");
+  assert.equal(await browser.run(`document.activeElement?.name`), "app", "the focus stays in the filter");
+
+  await choose("app", "");
+  await choose("kind", "message.send");
+  await browser.sees("2 of 3 waiting");
+  await choose("warning", "hidden-characters");
+  await browser.sees("1 of 3 waiting");
+  await rail("Email to ben@example.com");
+  await choose("warning", "-");
+  await rail("Email to priya@example.com");
+  await choose("app", "Merger");
+  await browser.sees("Nothing waiting matches");
+  await browser.sees("3 waiting requests don't match the filter.");
+  await browser.click("Show all");
+  await rail("Email to priya@example.com", "Email to ben@example.com", "Merge pull request 12");
+  assert.equal(await browser.run(`document.querySelector(".waiting").open`), false, "folded again");
+  assert.deepEqual(browser.errors, []);
+});
+
+test("after an answer comes the next request in the list, and each one is read on its own", { skip }, async (t) => {
+  const { browser, ask, load, state } = await signedIn(t);
+  const asked = [];
+  for (const to of ["ana@example.com", "ben@example.com", "cleo@example.com", "dan@example.com"]) asked.push(await ask(message({ content: { to: [to] } })));
+  await browser.resize(1280, 900);
+  await load();
+  await browser.sees("4 waiting");
+  const title = () => browser.run(`document.querySelector("main h1").innerText`);
+  await browser.run(`document.querySelector('.rail a[href="/r/${asked[1].requestId}"]').click()`);
+  await browser.until(`document.querySelector("main h1").innerText === "Email to ben@example.com"`);
+  await browser.approve();
+  await browser.sees("Approved.");
+  assert.equal(state(asked[1]), "approved");
+  await browser.until(`document.querySelector("main h1")?.innerText === "Email to cleo@example.com"`, "the one after it, not the first");
+  assert.equal(await browser.run("location.pathname"), `/r/${asked[2].requestId}`, "its own address, so news can't swap it");
+  await browser.click("Refuse");
+  await browser.type("[name=reason]", "Not today.");
+  await browser.click("Refuse");
+  await browser.sees("Refused.");
+  await browser.until(`document.querySelector("main h1")?.innerText === "Email to dan@example.com"`);
+  await browser.approve();
+  await browser.until(`document.querySelector("main h1")?.innerText === "Email to ana@example.com"`, "from the last, back to the one before");
+  assert.equal(await title(), "Email to ana@example.com");
+  assert.deepEqual(browser.errors, []);
 });
 
 test("while nothing is waiting, looking for news leaves the focus alone", { skip }, async (t) => {
