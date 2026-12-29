@@ -102,7 +102,7 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     }
   };
   const challengeFor = async (payload: object, person: string) => {
-    const { challengeId, publicKey } = await verifier.challenge({ payloadHash: hashOf(payload), person });
+    const { challengeId, publicKey } = await verifier.challenge({ payloadHash: hashOf(payload), person, origin });
     return { challengeId, publicKey, proofType: verifier.proofType };
   };
   const prove = async (payload: object, person: string, proof: unknown) => {
@@ -143,6 +143,14 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
   });
 
   const signIn = object({ person: line(200) });
+  /** The owner may invite anyone listed; everybody else only a new passkey of their own. */
+  const inviteFor = (person: string, body: unknown) => {
+    if (!verifier.invite) throw new Refusal("not-here", "The passkey check in use makes its own codes. See its guide.", 409);
+    const { person: forPerson } = signIn({ person: (body as any)?.person }, "invitation");
+    if (!core.settings.people.includes(forPerson)) throw new Refusal("not-listed", "The owner has to add this person first.", 403);
+    if (forPerson !== person && person !== core.settings.owner) throw new Refusal("owner-only", "Only the owner can do this.", 403);
+    return forPerson;
+  };
   const votumAnswer = object({ choice: oneOf("approve", "reject", "abstain", "overrule"), reason: optional(text(2000)), acknowledged: optional(list(line(60), 20)) });
   const viewVotum = (item: VotumRequest) => ({ ...item, mustAccept: item.problem ? [] : votumMustAccept(item.request) });
   /** Why Votum couldn't be stopped, until it says itself whether it is. */
@@ -402,7 +410,7 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     { method: "POST", path: "/api/enrol/begin", who: "anyone", run: ({ body }) => {
       const input = object({ person: line(200), code: line(100) })(body, "enrolment");
       if (!core.settings.people.includes(input.person)) throw new Refusal("not-listed", "The owner has to add this person first.", 403);
-      return asStranger(() => verifier.registerBegin(input));
+      return asStranger(() => verifier.registerBegin({ ...input, origin }));
     } },
     { method: "POST", path: "/api/enrol/finish", who: "anyone", run: async ({ body }) => {
       const input = object({ person: line(200), code: line(100), registrationId: line(200), label: optional(line(100)), credential: (v) => v as object })(body, "enrolment");
@@ -565,6 +573,23 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
       await prove(core.checkRemoveApp(person, id), person, body?.proof);
       core.removeApp(person, id, body.proof);
       return {};
+    } },
+
+    { method: "GET", path: "/api/passkeys", who: "person", run: ({ person }) => ({
+      passkeys: verifier.list?.(person === core.settings.owner ? undefined : person) ?? null,
+    }) },
+    { method: "POST", path: "/api/passkeys/invite/challenge", who: "person", run: async ({ person, body }) => {
+      const forPerson = inviteFor(person, body);
+      const nonce = newNonce(person, appNonces);
+      return { nonce, ...await challengeFor(payloads.invite(person, forPerson, origin, nonce), person) };
+    } },
+    { method: "POST", path: "/api/passkeys/invite", who: "person", run: async ({ person, body }) => {
+      const forPerson = inviteFor(person, body);
+      const nonce = takeNonce(String(body?.nonce), person, appNonces);
+      await prove(payloads.invite(person, forPerson, origin, nonce), person, body?.proof);
+      // The code goes back only in this answer, in the part after # that the browser never sends on.
+      const code = verifier.invite!(forPerson, origin);
+      return { link: `${origin}/enrol#${new URLSearchParams({ person: forPerson, code })}`, forPerson, minutes: 10 };
     } },
 
     { method: "POST", path: "/api/channels/challenge", who: "person", run: async ({ person, body }) => {

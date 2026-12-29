@@ -15,8 +15,9 @@ import { Votum } from "./votum.ts";
 
 const HELP = `human-review: hold an action until a person has approved it
 
-  init --owner <name> --origin <https://...> --portunus <path>
-                        Write the config. --port changes the port (${DEFAULT_PORT})
+  init --owner <name> --origin <https://...> [--portunus <path>]
+                        Write the config. Without --portunus, Human Review checks passkeys
+                        itself. --port changes the port (${DEFAULT_PORT})
   serve                 Start the service on 127.0.0.1
   check-log [file] [--last-hash <hash>] [--entries <n>]
                         Check that nobody changed the log, or an export of it, without the
@@ -52,10 +53,10 @@ const logPath = join(homeDir(), "log.jsonl");
 async function run(): Promise<number> {
   switch (values.help ? "help" : command) {
     case "init": {
-      if (!values.owner || !values.origin || !values.portunus) throw new Error("init needs --owner, --origin and --portunus.");
+      if (!values.owner || !values.origin) throw new Error("init needs --owner and --origin.");
       const path = writeConfig({
         owner: values.owner, origin: values.origin, port: Number(values.port ?? DEFAULT_PORT),
-        verifier: { command: [values.portunus, "passkey"] },
+        verifier: values.portunus ? { command: [values.portunus, "passkey"] } : {},
       });
       console.log(`Wrote ${path}. Next: human-review serve`);
       return 0;
@@ -117,7 +118,7 @@ function client() {
 
 async function serve(): Promise<number> {
   const config = readConfig();
-  const verifier = await loadVerifier(config.verifier);
+  const verifier = await loadVerifier(config.verifier, { home: homeDir(), origins: [config.origin] });
   const log = new Log(logPath);
   const core = new Engine(log, config.owner);
   const push = new Push(homeDir(), config.pushContact ?? "https://github.com/mdostal/human-review");

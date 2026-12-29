@@ -2,19 +2,25 @@ import { spawn } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Refusal } from "./errors.ts";
+import { Passkeys } from "./passkeys.ts";
 
 /**
- * Proves that a person approved one exact payload hash. Portunus is the default. To use something else, point
- * `verifier.command` at another program or `verifier.module` at a file that exports `create(options)`.
+ * Proves that a person approved one exact payload hash. Human Review's own check (src/passkeys.ts) is the default. To
+ * use Portunus or something else, point `verifier.command` at a program or `verifier.module` at a file that exports
+ * `create(options)`. `origin` is the address the page is open at; a program may ignore it.
  */
 export type Verifier = {
   /** The `type` the page puts in each proof. */
   proofType: string;
-  registerBegin(input: { person: string; code: string }): Promise<{ registrationId: string; publicKey: object }>;
+  registerBegin(input: { person: string; code: string; origin?: string }): Promise<{ registrationId: string; publicKey: object }>;
   registerFinish(input: { person: string; code: string; registrationId: string; label?: string; credential: object }): Promise<{ registered: true }>;
-  challenge(input: { payloadHash: string; person: string }): Promise<{ challengeId: string; publicKey: object }>;
+  challenge(input: { payloadHash: string; person: string; origin?: string }): Promise<{ challengeId: string; publicKey: object }>;
   /** Resolves only when the proof is good and the device checked the person. Rejects in every other case. */
   verify(input: { payloadHash: string; person: string; proof: Record<string, unknown> }): Promise<void>;
+  /** Only the built-in check: a one-time code for a new passkey. The service asks for an approval before it calls this. */
+  invite?(person: string, origin?: string): string;
+  /** Only the built-in check: the passkeys, without their keys. */
+  list?(person?: string): { id: string; person: string; origin: string; label: string; createdAt: number }[];
 };
 export type VerifierConfig = {
   command?: string[];
@@ -25,7 +31,9 @@ export type VerifierConfig = {
   options?: unknown;
 };
 
-export async function loadVerifier(config: VerifierConfig): Promise<Verifier> {
+/** Without a command or a module, Human Review checks passkeys itself, with its files in `home`. */
+export async function loadVerifier(config: VerifierConfig, builtIn?: { home: string; origins: string[] }): Promise<Verifier> {
+  if (!config.module && !config.command && builtIn) return new Passkeys(builtIn);
   if (!config.module) return commandVerifier(config);
   if (!isAbsolute(config.module)) throw new Error("verifier.module must be an absolute path.");
   const { create } = await import(pathToFileURL(config.module).href);
@@ -53,7 +61,7 @@ export function commandVerifier(config: VerifierConfig): Verifier {
   };
   return {
     proofType,
-    registerBegin: (input) => run(["register-begin"], input),
+    registerBegin: ({ person, code }) => run(["register-begin"], { person, code }),
     registerFinish: (input) => run(["register-finish"], input),
     challenge: ({ payloadHash, person }) => run(["challenge", "--payload-hash", payloadHash, `--person=${person}`]),
     async verify({ payloadHash, person, proof }) {
