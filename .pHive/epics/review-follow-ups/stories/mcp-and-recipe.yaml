@@ -1,6 +1,6 @@
 id: mcp-and-recipe
 title: "MCP survives odd lines, and the recipe keeps the token"
-status: in_review
+status: done
 depends_on: []
 files: [src/mcp.ts, examples/recipes/approve-then-run.sh]
 acceptance:

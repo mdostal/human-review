@@ -1,0 +1,12 @@
+id: money-second-look
+title: "What the review of pull request 21 found: amounts that slip past, stuck requests, checks that could not run"
+status: in_review
+depends_on: [own-fields-and-money]
+files: [src/content.ts, src/settings.ts, src/engine.ts, src/http.ts, src/verifier.ts, web/app.js]
+acceptance:
+  - "A kind that approves by itself waits for a person with own fields or any number, unless the owner allowed that for the kind."
+  - "A currency and a number in different fields, currencies outside a short list and an amount in a revision need the owner."
+  - "Whoever approved can still refuse, and the page says when nobody can approve a request any more."
+  - "A check that could not run does not count as a failed proof. One that ends without an answer does."
+  - "The changelog and the guide promise only what holds, and say what to do before going back to an older version."
+tests: [test/engine.test.ts, test/channels.test.ts, test/page.test.ts]

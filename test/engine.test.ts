@@ -98,7 +98,52 @@ test("R8: money in an action or own fields needs the setting's approvers and the
   }
   const act = (title: string, target: string) => auto.ask(action("new.kind", { content: { type: "action", title, target } }));
   assert.deepEqual(act("Pay $20", "bakery").request.warnings, ["offer"]);
-  assert.equal(act("Restart", "refund-service, 10k users").state, "approved");
+  assert.equal(act("Restart", "refund-service").state, "approved");
+  for (const revision of ["EUR 5000", "PLN 5000"]) assert.deepEqual(auto.ask(action("new.kind", { content: { type: "action", title: "Pay", target: "bakery", revision } })).request.warnings, ["offer"], revision);
+  for (const text of ["PLN 5000", "5000 US dollars", "５０００ EUR", "KES5,000", "5 000 zł"]) {
+    assert.deepEqual(act("Pay", text).request.warnings, ["offer"], text);
+    assert.deepEqual(auto.ask(pay({ value: text })).request.warnings, ["offer"], text);
+    if (!text.endsWith("zł")) assert.deepEqual(auto.ask(message({ content: { body: `It comes to ${text}.` } })).request.warnings, ["offer"], text);
+  }
+  const fields = (...pairs: string[][]) => auto.ask({ ...pay(), content: { type: "fields", title: "Pay", fields: pairs.map(([label, value]) => ({ label, value })) } });
+  for (const entry of [fields(["Amount (EUR)", "5000"]), fields(["Currency", "EUR"], ["Amount", "5000"]), fields(["Amount ($)", "5000"])]) assert.deepEqual([entry.state, entry.request.warnings], ["pending", ["offer"]]);
+});
+
+test("R8: a kind that approves by itself waits with own fields or a number, unless the owner allowed that for the kind", (t) => {
+  const rule = { noAnswer: "approve", afterSeconds: 0 } as const;
+  const own = { kind: "new.kind", why: "The bakery sent its invoice.", content: { type: "fields", title: "Pay", fields: [{ label: "Amount", value: "five thousand" }] } };
+  const act = (over: object) => action("new.kind", { content: { type: "action", title: "Restart", target: "shop", ...over } });
+  const numbers = [own, act({ target: "shop 5000" }), act({ revision: "5000" }), act({ text: "٥٠٠٠" }), message({ content: { body: "It comes to 5000 all in." } })];
+  const strict = engine(t, { "new.kind": rule, "message.send": rule });
+  const waiting = numbers.map((input) => strict.ask(input));
+  for (const entry of waiting) assert.deepEqual([entry.state, entry.request.warnings], ["pending", []], JSON.stringify(entry.request.content));
+  assert.equal(strict.ask(act({})).state, "approved");
+
+  const { settings } = strict.core;
+  const allowed = { ...rule, approveNumbers: true };
+  strict.core.changeSettings(OWNER, { ...settings, kinds: { ...settings.kinds, "new.kind": { ...settings.kinds["new.kind"], ...allowed }, "message.send": { ...settings.kinds["message.send"], ...allowed } } }, "proof");
+  strict.live(MINUTE);
+  for (const { request } of waiting) assert.equal(strict.core.get(request.requestId).state, "pending", "asked before the owner allowed it");
+  for (const input of numbers) assert.equal(strict.ask(input).state, "approved", JSON.stringify(input));
+  assert.equal(strict.ask(act({ target: "EUR 5000" })).state, "pending", "an amount that is recognised still needs the owner");
+  assert.throws(() => strict.core.changeSettings(OWNER, { ...settings, kinds: { ...settings.kinds, "new.kind": { ...settings.kinds.default, approveNumbers: true } } }, "proof"), refuses("invalid-input"));
+});
+
+test("whoever approved can still refuse while others are asked, also after one of them was removed", (t) => {
+  const kit = engine(t, { "new.kind": { approvers: [SAM] } });
+  const pay = { kind: "new.kind", why: "The bakery sent its invoice.", content: { type: "fields", title: "Pay", fields: [{ label: "Amount", value: "5000 EUR" }] } };
+  const entry = kit.approve(kit.ask(pay));
+  assert.equal(entry.state, "pending");
+  assert.throws(() => kit.approve(entry), refuses("already-answered"));
+  const { "new.kind": _, ...kinds } = kit.core.settings.kinds;
+  kit.core.changeSettings(OWNER, { ...kit.core.settings, people: [OWNER], kinds }, "proof");
+  assert.equal(kit.core.get(entry.request.requestId).state, "pending", "removing someone approves nothing");
+  assert.throws(() => kit.use(entry, {}), refuses("not-approved"));
+  const after = kit.core.answer(entry.request.requestId, OWNER, { requestHash: entry.requestHash, choice: "reject", reason: "Ask again" }, "proof");
+  assert.equal(after.state, "denied");
+  kit.restart();
+  assert.equal(kit.core.get(entry.request.requestId).state, "denied");
+  assert.throws(() => kit.approve(entry), refuses("not-pending"));
 });
 
 test("own fields: two labels that look the same are refused", (t) => {
@@ -150,7 +195,7 @@ test("R11: no answer waits, denies or approves as set, and says it was automatic
 });
 
 test("R12: no automatic approval while stopped, with a failed check, for downtime, or after the setting is gone", (t) => {
-  const kit = engine(t, { "new.kind": { noAnswer: "approve", afterSeconds: 600 } });
+  const kit = engine(t, { "new.kind": { noAnswer: "approve", afterSeconds: 600, approveNumbers: true } });
   const { ask, pass, live } = kit;
   const checked = ask(action("new.kind", { checks: [{ name: "tests", passed: false }] }));
   const plain = ask(action("new.kind"));

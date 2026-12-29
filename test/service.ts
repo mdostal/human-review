@@ -1,4 +1,4 @@
-import type { AddressInfo } from "node:net";
+import { randomInt } from "node:crypto";
 import { createServer } from "node:net";
 import type { TestContext } from "node:test";
 import { create } from "../examples/local-verifier.ts";
@@ -27,11 +27,18 @@ export const fakeVerifier = (): Verifier & { seen: string[] } => {
   };
 };
 
+/** Below the ports a system gives out by itself, so that nothing else takes it before the service listens. */
+async function freePort(): Promise<number> {
+  const port = randomInt(20_000, 32_000);
+  const free = await new Promise<boolean>((resolve) => {
+    const probe = createServer().once("error", () => resolve(false)).listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+  });
+  return free ? port : freePort();
+}
+
 export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number } = {}) {
   const dir = tempDir(t);
-  const port = await new Promise<number>((resolve) => {
-    const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address() as AddressInfo; probe.close(() => resolve(port)); });
-  });
+  const port = await freePort();
   const origin = `http://localhost:${port}`;
   const log = new Log(`${dir}/log.jsonl`);
   const core = new Engine(log, OWNER, over.now);

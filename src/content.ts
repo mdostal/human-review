@@ -137,9 +137,10 @@ const wordsOf = (content: Message) => `${content.subject ?? ""}\n${content.body}
 /** The words in an app's own fields. A value shown as code is meant exactly as it is. */
 const fieldWords = (content: Fields) => [content.title, ...content.fields.filter(({ format }) => format !== "code").map(({ value }) => value)].join("\n");
 
-/** Each value with its label, because "Amount in EUR" and "5000" say it only together. */
-const everythingIn = (content: Action | Fields) => content.type === "action" ? [content.title, content.target, content.text].join("\n")
-  : [content.title, ...content.fields.flatMap(({ label, value }) => [`${label} ${value}`, `${value} ${label}`])].join("\n");
+/** Everything that is approved, in the compatibility form, so that a full-width 5 is a 5. */
+const everythingIn = (content: Content) => (content.type === "message" ? wordsOf(content)
+  : content.type === "action" ? [content.title, content.target, content.revision, content.text].join("\n")
+  : [content.title, ...content.fields.flatMap(({ label, value }) => [label, value])].join("\n")).normalize("NFKC");
 
 export function refusePlaceholders(content: Content) {
   if (content.type === "action") return;
@@ -148,9 +149,21 @@ export function refusePlaceholders(content: Content) {
 }
 
 /** Broad on purpose. A false alarm only means that the owner has to approve, and that's the usual case anyway. */
-const AMOUNT = String.raw`[$€£¥₹]\s?\d|\b(?:usd|eur|gbp|cad|aud|chf|sek|nok|dkk|inr|jpy)\s?\d|\d\s?(?:[€£¥₹]|(?:usd|eur|gbp|cad|aud|chf|sek|nok|dkk|inr|jpy|dollars?|euros?|pounds?|bucks)\b)`;
-/** In an action or an app's own fields only an amount of money counts: "refund-service" is no offer. */
+const AMOUNT = String.raw`[$€£¥₹]\s?\d|\b(?:usd|eur|gbp|cad|aud|chf|sek|nok|dkk|inr|jpy)\s?\d|\d\s?(?:[€£¥₹]|(?:usd|eur|gbp|cad|aud|chf|sek|nok|dkk|inr|jpy|(?:\p{L}{2,12}\s)?(?:dollars?|euros?|pounds?|francs?)|bucks)\b)`;
+const CODES = [...Intl.supportedValuesOf("currency"), "BTC", "ETH", "USDT", "USDC"].join("|");
+/** A currency code in capitals next to a number. */
+const CODE_AMOUNT = new RegExp(String.raw`(?<!\p{L})(?:${CODES})\s?\p{N}|\p{N}\s?(?:${CODES})(?!\p{L})`, "u");
+const CURRENCY = new RegExp(String.raw`(?!\$)\p{Sc}|\$(?![\w{(])|(?<!\p{L})(?:${CODES})(?!\p{L})`, "u");
+const CURRENCY_WORD = /(?<!\p{L})(?:usd|eur|gbp|chf|dollars?|euros?|pounds?|bucks|cents?|francs?|yen|yuan|rupees?|pesos?|kron(?:or|er|a|e)|z[lł]oty(?:ch)?|zł|kr)(?!\p{L})/iu;
+const NUMBER = /\p{N}/u;
 const MONEY = new RegExp(AMOUNT, "iu");
+/**
+ * In an action or an app's own fields a currency and a number anywhere count, because they can stand in two fields.
+ * Words such as "refund" don't. There are always amounts this misses, so see `mayHoldAmount`.
+ */
+const namesMoney = (text: string) => MONEY.test(text) || NUMBER.test(text) && (CURRENCY.test(text) || CURRENCY_WORD.test(text));
+/** Whether an amount could be in it that no pattern finds. Nothing like that is approved without a person, unless the owner allowed it. */
+export const mayHoldAmount = (content: Content) => content.type === "fields" || NUMBER.test(everythingIn(content));
 const OFFER = new RegExp([
   AMOUNT,
   String.raw`\b\d[\d.,]{0,12}\s?k\b|\b(?:it|this|that|all|everything|job|work|project)\s(?:for|at)\s\d{2,}|\b(?:would be|costs?|charge|price[ds]?(?:\sat)?|total(?:\sis)?|budget(?:\sof)?)\s(?:is\s|around\s|about\s)?\d{2,}`,
@@ -170,7 +183,7 @@ export function warningsFor(ask: Ask): Warning[] {
   const words = content.type === "message" ? wordsOf(content) : "";
   // The messages themselves count too, in case the app got the flag wrong.
   if (thread?.unanswered || thread?.messages.at(-1)?.mine) warnings.push("unanswered");
-  if (ask.offer || (content.type === "message" ? OFFER.test(words) : MONEY.test(everythingIn(content)))) warnings.push("offer");
+  if (ask.offer || (content.type === "message" ? OFFER.test(words) || CODE_AMOUNT.test(words) : namesMoney(everythingIn(content)))) warnings.push("offer");
   if (MAYBE_PLACEHOLDER.test(content.type === "fields" ? fieldWords(content) : words)) warnings.push("placeholder");
   if (HIDDEN.test(everyText(ask).join(" "))) warnings.push("hidden-characters");
   if (ask.checks?.some((check) => !check.passed)) warnings.push("failed-check");

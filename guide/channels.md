@@ -148,18 +148,19 @@ Stops everything, as the button does. A person on a call may say "stop". Only th
 | `too-late` | The challenge is unknown, used or older than five minutes | Asks for a new challenge |
 | `changed` | `requestHash` or `choice` differs from the challenge | Asks for a new challenge |
 | `proof-refused` | The verifier said no, or the proof is for something else | Counts as a failed proof |
+| `verifier-unavailable` | The verifier gave no answer | Tells the person, and sends `pageUrl` from the list. Counts as a failed proof unless it certainly never looked at the proof |
 | `proof-not-enough` | The proof is good, but its kind isn't in `proofs` for this kind | Sends `pageUrl` |
 | `not-yours`, `warning-not-accepted`, `missing-reason`, `hash-mismatch` | As on the page | |
 
 ## A request is answered once
 
-Each person answers a request once. If two channels answer, or a channel and the page, the first valid answer counts, and the other gets `answered-elsewhere`. Human Review checks this again after the verifier said yes, so two answers at the same moment can't both count.
+Each person approves a request once, and can still refuse it while others are asked. If two channels answer, or a channel and the page, the first valid answer counts, and the other gets `answered-elsewhere`. Human Review checks this again after the verifier said yes, so two answers at the same moment can't both count.
 
 ## Failed proofs
 
 After **5 failed proofs in a row** for one person on one channel, that channel is blocked for that person, and the owner gets a notification. A good proof resets the count.
 
-Human Review checks one proof at a time for each person and channel; another answer meanwhile gets `busy`. Each try counts before its proof is checked, so a restart meanwhile still counts as a failure until a good proof comes. A check that takes longer than 30 seconds is a failed proof. A proof that the settings don't accept for the request doesn't reset the count. The page and other channels still work, so an attacker on one channel can't lock anyone out of the passkey. The owner unblocks the person in **Settings** → **Channels**, with the passkey.
+Human Review checks one proof at a time for each person and channel; another answer meanwhile gets `busy`. Each try counts before its proof is checked, so a restart meanwhile still counts as a failure until a good proof comes. A check that takes longer than 30 seconds or ends without an answer is a failed proof, because that may be how a program says no. Only a program that can't be started, or a verifier that says `unavailable`, doesn't count. A proof that the settings don't accept for the request doesn't reset the count. The page and other channels still work, so an attacker on one channel can't lock anyone out of the passkey. The owner unblocks the person in **Settings** → **Channels**, with the passkey.
 
 ## What the log keeps
 
@@ -189,7 +190,7 @@ It answers with one JSON object:
 { "verified": true, "payloadHash": "…", "person": "olive@example.com", "method": "totp", "checkedBy": "portunus" }
 ```
 
-`payloadHash` and `person` must be the ones it got. `method` is the kind of proof, in lowercase words joined by dashes. Any other answer, an `error`, an exit code other than 0 or no answer within 10 seconds counts as a no.
+`payloadHash` and `person` must be the ones it got. `method` is the kind of proof, in lowercase words joined by dashes. Any other answer, an `error`, an exit code other than 0 or no answer within 10 seconds counts as a no. If it can't check at all, for example because it is offline, it answers `{ "verified": false, "reason": "unavailable" }`. It must say that before it looks at the proof, because such a try isn't counted.
 
 **Portunus doesn't have this command yet.** Its side is the issue "one proof, several methods".
 
@@ -199,7 +200,7 @@ It answers with one JSON object:
 "proofs": { "module": "/opt/my-proofs.ts", "options": {} }
 ```
 
-The file exports `create(options)`, which gives an object with `verify(input)`. It resolves with `{ method, checkedBy }` and rejects in every other case. [`examples/code-verifier.ts`](../examples/code-verifier.ts) is a made-up one.
+The file exports `create(options)`, which gives an object with `verify(input)`. It resolves with `{ method, checkedBy }` and rejects in every other case. An error with the `code` `unavailable` means that it couldn't check at all. [`examples/code-verifier.ts`](../examples/code-verifier.ts) is a made-up one.
 
 ### What it has to guarantee
 

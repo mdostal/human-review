@@ -1,6 +1,6 @@
 id: log-check
 title: "The log is read again when something touched it, or after a day"
-status: in_review
+status: done
 depends_on: []
 files: [src/log.ts, src/engine.ts]
 acceptance:

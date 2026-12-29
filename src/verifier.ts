@@ -95,8 +95,8 @@ export async function loadProofVerifier(config: VerifierConfig): Promise<ProofVe
 export function moduleProofVerifier(verifier: { verify(input: Parameters<ProofVerifier["verify"]>[0]): Promise<unknown> }): ProofVerifier {
   return {
     async verify(input) {
-      // Any failure is a no, without its message: it might hold what the person entered.
-      const answer = await verifier.verify(input).catch(() => { throw new Refusal("proof-refused", "The proof check said no.", 422); });
+      // Any failure but "unavailable" is a no, without its message: it might hold what the person entered.
+      const answer = await verifier.verify(input).catch((error) => { throw error?.code === "unavailable" ? notChecked() : new Refusal("proof-refused", "The proof check said no.", 422); });
       return proofAnswer(answer);
     },
   };
@@ -110,12 +110,16 @@ export function commandProofVerifier(config: VerifierConfig): ProofVerifier {
     async verify({ payloadHash, person, channel, proof }) {
       const { code, answer } = await runJson([...command, "verify", "--json"], env, timeoutSeconds, { format: "human-review.proof-verify/1", payloadHash, person, channel, proof });
       const good = code === 0 && answer?.verified === true && !answer.error && answer.payloadHash === payloadHash && answer.person === person;
+      if (answer?.verified === false && answer.reason === "unavailable") throw notChecked();
       // The reason is a short word from the program. It never echoes the proof.
       if (!good) throw new Refusal("proof-refused", `The proof check said no: ${String(answer?.reason ?? answer?.error ?? "no").replace(/[^\w-]/g, "").slice(0, 40) || "no"}.`, 422);
       return proofAnswer(answer);
     },
   };
 }
+
+/** Only for a check that certainly didn't look at the proof. A program that just ends may mean no, so that counts as a failed proof. */
+const notChecked = () => new Refusal("verifier-unavailable", "The check can't run. Nothing was approved.", 503, { checked: false });
 
 const MAX_OUTPUT = 64 * 1024;
 
@@ -139,7 +143,7 @@ function runJson(command: string[], env: Record<string, string>, timeoutSeconds:
       if (output.length > MAX_OUTPUT) { kill(); failed(); }
     });
     child.stdin.on("error", () => {});
-    child.on("error", () => { clearTimeout(timer); failed(); });
+    child.on("error", () => { clearTimeout(timer); reject(notChecked()); });
     child.on("close", (code) => {
       clearTimeout(timer);
       try {

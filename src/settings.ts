@@ -1,5 +1,5 @@
 import { invalid } from "./errors.ts";
-import { integer, line, list, object, oneOf, optional } from "./validate.ts";
+import { boolean, integer, line, list, object, oneOf, optional } from "./validate.ts";
 
 export type Rule = {
   approvals: number;
@@ -7,6 +7,8 @@ export type Rule = {
   noAnswer: "wait" | "deny" | "approve";
   /** When `noAnswer` applies. Missing for "wait". */
   afterSeconds?: number;
+  /** Approve by itself even a request with an app's own fields or with a number, which may be an amount nobody recognised. */
+  approveNumbers?: boolean;
   approvalLastsSeconds: number;
   ask: ("push" | "queue")[];
   /** Which channels may carry this kind, and which kinds of proof are enough there. Missing: only the passkey on the page. */
@@ -31,6 +33,7 @@ const parseRule = object<Rule>({
   approvers: list(line(200), 50, 1),
   noAnswer: oneOf("wait", "deny", "approve"),
   afterSeconds: optional(integer(0, YEAR)),
+  approveNumbers: optional(boolean),
   approvalLastsSeconds: integer(60, 30 * DAY),
   ask: list(oneOf("push", "queue"), 2, 1),
   channels: optional(object({
@@ -75,6 +78,7 @@ export function parseSettings(value: unknown): Settings {
     for (const [what, names] of Object.entries(rule.channels ?? {})) {
       if (new Set(names).size !== names.length) throw invalid(`${name}: channels.${what} lists something twice.`);
     }
+    if (rule.approveNumbers !== undefined && rule.noAnswer !== "approve") throw invalid(`${name}: approveNumbers is only for a kind that approves by itself.`);
     if (kind === DEFAULT_KIND && rule.noAnswer === "approve") {
       throw invalid("The default kind can't approve by itself, because it also covers kinds nobody has thought about.");
     }
@@ -96,7 +100,7 @@ export function firstSettings(owner: string): Settings {
       "message.send": rule,
       "pull-request.merge": rule,
       "portunus.password": { ...rule, noAnswer: "deny", afterSeconds: 30 * 60 },
-      "portunus.password.dev": { ...rule, noAnswer: "approve", afterSeconds: 0 },
+      "portunus.password.dev": { ...rule, noAnswer: "approve", afterSeconds: 0, approveNumbers: true },
     },
   });
 }

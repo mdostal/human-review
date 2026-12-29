@@ -9,7 +9,7 @@ import { HumanReviewChannel } from "../src/client.ts";
 import { MAX_FAILED_PROOFS } from "../src/engine.ts";
 import { Refusal } from "../src/errors.ts";
 import type { Rule } from "../src/settings.ts";
-import { type ProofVerifier, loadProofVerifier, moduleProofVerifier } from "../src/verifier.ts";
+import { type ProofVerifier, commandProofVerifier, loadProofVerifier, moduleProofVerifier } from "../src/verifier.ts";
 import { OWNER, SAM, action, engine, invoice, message, refuses } from "./helpers.ts";
 import { service } from "./service.ts";
 
@@ -378,6 +378,27 @@ test(`after ${MAX_FAILED_PROOFS} failed proofs the channel is blocked for that p
   assert.equal((await challenge(chat, asked)).status, 200);
 });
 
+test("a check that couldn't run doesn't count as a failed proof, but one that ends without an answer does", async (t) => {
+  const run = async (proofs: ProofVerifier, tries: number) => {
+    const { chat, ask, challenge, answer, core } = await setup(t, { proofs }) as any;
+    const asked = await ask();
+    const codes = new Set<string>();
+    for (let i = 0; i < tries && !core.isBlocked(chat.id, OWNER); i += 1) {
+      const { body: made } = await challenge(chat, asked);
+      codes.add((await answer(chat, asked, made, proofOf(made))).body.error.code);
+    }
+    assert.equal(core.get(asked.requestId).state, "pending");
+    return { codes: [...codes], blocked: core.isBlocked(chat.id, OWNER), failed: core.failedProofs.size };
+  };
+  const program = (script: string) => commandProofVerifier({ command: [process.execPath, "-e", script] });
+  const notRun = { codes: ["verifier-unavailable"], blocked: false, failed: 0 };
+  assert.deepEqual(await run(commandProofVerifier({ command: ["/nonexistent"] }), MAX_FAILED_PROOFS + 1), notRun);
+  assert.deepEqual(await run(program(`console.log('{"verified":false,"reason":"unavailable"}')`), MAX_FAILED_PROOFS + 1), notRun);
+  assert.deepEqual(await run(moduleProofVerifier({ verify: async () => { throw Object.assign(new Error("offline"), { code: "unavailable" }); } }), MAX_FAILED_PROOFS + 1), notRun);
+  // It may be how a program says no, so it can't be a way around the limit.
+  assert.deepEqual(await run(program("process.exit(1)"), MAX_FAILED_PROOFS + 1), { codes: ["verifier-unavailable"], blocked: true, failed: 1 });
+});
+
 test("60 answers at once run one proof check at a time, and the try is counted before the check", async (t) => {
   let running = 0;
   let most = 0;
@@ -450,6 +471,10 @@ test("blocks and counts are rebuilt from the log after a restart", (t) => {
   kit.core.proofTried(id, OWNER, "r");
   kit.restart();
   assert.equal(kit.core.failedProofs.get(`${id}\n${OWNER}`), 2);
+  kit.core.proofTried(id, OWNER, "r");
+  kit.core.proofNotChecked(id, OWNER, "r");
+  kit.restart();
+  assert.equal(kit.core.failedProofs.get(`${id}\n${OWNER}`), 2, "a check that couldn't run doesn't count");
   kit.core.proofPassed(id, OWNER, "r");
   kit.restart();
   assert.equal(kit.core.failedProofs.has(`${id}\n${OWNER}`), false);
