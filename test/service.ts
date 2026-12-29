@@ -8,6 +8,7 @@ import { createService } from "../src/http.ts";
 import { Log } from "../src/log.ts";
 import { Mailer, type Send as SendMail } from "../src/mail.ts";
 import { Push, type Send } from "../src/push.ts";
+import type { SignedInPresses } from "../src/signedin.ts";
 import type { ProofVerifier, Verifier } from "../src/verifier.ts";
 import type { Portunus } from "../src/portunus.ts";
 import type { Votum } from "../src/votum.ts";
@@ -38,7 +39,7 @@ async function freePort(): Promise<number> {
   return free ? port : freePort();
 }
 
-export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; portunus?: Portunus; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number; press?: boolean; httpsOnly?: boolean; mail?: SendMail } = {}) {
+export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; portunus?: Portunus; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number; press?: boolean; httpsOnly?: boolean; mail?: SendMail; presses?: SignedInPresses } = {}) {
   const dir = tempDir(t);
   const port = await freePort();
   const origin = `http://localhost:${port}`;
@@ -54,7 +55,7 @@ export async function service(t: TestContext, over: { verifier?: (origin: string
   const mailer = over.mail && new Mailer({ core, origin, send: over.mail, retrySeconds: [], now: over.now, pressWithoutHttps: over.press && !over.httpsOnly, config: {
     from: "review@example.com", to: { [OWNER]: "olive@example.com", [SAM]: "sam@example.com" }, sender: { type: "command", command: ["/usr/sbin/sendmail", "-t"] }, waitSeconds: 3600,
   } });
-  const server = createService({ core, verifier, push, mailer, votum: over.votum, portunus: over.portunus, proofs: over.proofs, origin, now: over.now, proofCheckLasts: over.proofCheckLasts, pressWithoutHttps: over.press && !over.httpsOnly });
+  const server = createService({ core, verifier, push, mailer, votum: over.votum, portunus: over.portunus, proofs: over.proofs, origin, now: over.now, proofCheckLasts: over.proofCheckLasts, pressWithoutHttps: over.press && !over.httpsOnly, presses: over.presses });
   await new Promise<void>((resolve) => { server.listen(port, "127.0.0.1", resolve); });
   t.after(async () => { mailer?.stop(); server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); log.close(); });
 

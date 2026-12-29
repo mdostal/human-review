@@ -10,6 +10,7 @@ import { DAMAGED_LOG_ADVICE, Log, checkLog } from "./log.ts";
 import { serveMcp } from "./mcp.ts";
 import { Mailer, onlyHere } from "./mail.ts";
 import { Push } from "./push.ts";
+import { SignedInPresses, askService, serveChecks } from "./signedin.ts";
 import { loadProofVerifier, loadVerifier } from "./verifier.ts";
 import { Portunus } from "./portunus.ts";
 import { Votum } from "./votum.ts";
@@ -34,6 +35,11 @@ For a sending app. The token is read from HUMAN_REVIEW_TOKEN, never from an argu
   result <id> sent|failed|unknown
                         Record what happened
   stop                  Block every send
+
+For Votum. It checks a press with this, once.
+  verify --json < check.json
+                        Answer a human-review.proof-verify/1 check for the method signed-in
+                        on the channel page, from the running service. Never for another method
   mcp                   An MCP server on stdin and stdout, for an agent. It can ask, wait, use
                         and report, and nothing else
   --url <address>       Default: HUMAN_REVIEW_URL, or http://127.0.0.1:${DEFAULT_PORT}
@@ -44,11 +50,12 @@ const { positionals: [command, ...args], values } = parseArgs({
   allowPositionals: true,
   options: {
     owner: { type: "string" }, origin: { type: "string" }, portunus: { type: "string" }, port: { type: "string" },
-    url: { type: "string" }, "last-hash": { type: "string" }, entries: { type: "string" }, "thread-state": { type: "string" }, timeout: { type: "string" }, help: { type: "boolean", short: "h" },
+    url: { type: "string" }, "last-hash": { type: "string" }, entries: { type: "string" }, "thread-state": { type: "string" }, timeout: { type: "string" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" },
   },
 });
 
 const logPath = join(homeDir(), "log.jsonl");
+const checksPath = join(homeDir(), "verify.sock");
 
 async function run(): Promise<number> {
   switch (values.help ? "help" : command) {
@@ -76,6 +83,10 @@ async function run(): Promise<number> {
       }
       console.log(`Intact: ${check.entries} ${check.entries === 1 ? "entry" : "entries"}. Last hash: ${check.lastHash ?? "none, the log is empty"}`);
       return 0;
+    }
+    case "verify": {
+      if (!values.json) throw new Error("verify needs --json.");
+      return print(await askService(readFileSync(0, "utf8"), checksPath));
     }
     case "ask": return print(await client().ask(JSON.parse(readFileSync(0, "utf8"))));
     case "wait": {
@@ -126,10 +137,12 @@ async function serve(): Promise<number> {
   const portunus = config.portunus && new Portunus(config.portunus);
   const proofs = config.proofs && await loadProofVerifier(config.proofs);
   const mailer = config.mail && new Mailer({ core, config: config.mail, origin: config.origin });
-  const server = createService({ core, verifier, push, mailer, votum, portunus, proofs, origin: config.origin });
+  const presses = new SignedInPresses();
+  const server = createService({ core, verifier, push, mailer, votum, portunus, proofs, origin: config.origin, presses });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject).listen(config.port, "127.0.0.1", resolve);
   }).catch((error) => { log.close(); throw error; });
+  const checks = votum && await serveChecks(presses, checksPath);
   mailer?.catchUp();
   votum?.watch(join(homeDir(), "votum-seen.json"), (item) => { void push.notify([item.request.person]); mailer?.votum(item); });
   portunus?.watch(join(homeDir(), "portunus-seen.json"), (item) => { void push.notify(item.request.approvers); mailer?.portunus(item); });
@@ -140,6 +153,7 @@ async function serve(): Promise<number> {
       process.once(signal, () => {
         server.close();
         server.closeAllConnections();
+        checks?.close();
         log.close();
         resolve(0);
       });

@@ -14,11 +14,12 @@ import type { Portunus, PortunusRequest } from "./portunus.ts";
 import type { Push } from "./push.ts";
 import { boolean, line, list, object, oneOf, optional, text } from "./validate.ts";
 import type { ProofVerifier, Verifier } from "./verifier.ts";
+import { SignedInPresses } from "./signedin.ts";
 import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "./votum.ts";
 
 export type Parts = { core: Engine; verifier: Verifier; push: Push; mailer?: Mailer; votum?: Votum; portunus?: Portunus; proofs?: ProofVerifier; origin: string; now?: () => number; proofCheckLasts?: number;
   /** Only for tests on http://localhost. Browsers send a localhost cookie to every port, so anything listening on another one could answer with it. */
-  pressWithoutHttps?: boolean };
+  pressWithoutHttps?: boolean; presses?: SignedInPresses };
 
 const DAY = 24 * 60 * 60 * 1000;
 /** How long a sign-in with the passkey lasts. Within it, one press answers the kinds that allow that. */
@@ -66,7 +67,7 @@ const HEADERS = {
 type Call = { id: string; body: any; query: URLSearchParams; person: string; app: App; channel: Channel; response: ServerResponse; request: IncomingMessage };
 type Route = { method: string; path: string; who: "anyone" | "person" | "app" | "channel"; run: (call: Call) => unknown };
 
-export function createService({ core, verifier, push, mailer, votum, portunus, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS, pressWithoutHttps = false }: Parts): Server {
+export function createService({ core, verifier, push, mailer, votum, portunus, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS, pressWithoutHttps = false, presses = new SignedInPresses(now) }: Parts): Server {
   const host = new URL(origin).host;
   const secure = origin.startsWith("https:");
   // One press only where the cookie belongs to this page alone.
@@ -115,6 +116,13 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
     await verifier.verify({ payloadHash: hashOf(payload), person, proof: proof as Record<string, unknown> });
   };
 
+  /** One press: the session proves who it is, and the Origin that it came from the page. A browser says where a call came from as well. */
+  const samePage = (request: IncomingMessage) => {
+    const site = request.headers["sec-fetch-site"];
+    if (site !== undefined && site !== "same-origin") throw new Refusal("bad-origin", "This must come from the page itself.", 403);
+    if (!pressWorks) throw new Refusal("passkey-needed", "One press works only on an https address. Use your passkey.", 422);
+  };
+
   const { onChange } = core;
   core.onChange = (entry) => {
     onChange(entry);
@@ -160,6 +168,7 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
     stopFailed = undefined;
     let votumStop: { stopped: boolean; problem?: string } | undefined;
     challenges.clear();
+    presses.clear();
     try {
       core.stop(by);
     } finally {
@@ -470,10 +479,7 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
       const { email, rest: answer } = fromEmail(body);
       const { proof, rest } = split(answer);
       if (proof === undefined) {
-        // One press: the session proves who it is, and the Origin that it came from the page. A browser says where a call came from as well.
-        const site = request.headers["sec-fetch-site"];
-        if (site !== undefined && site !== "same-origin") throw new Refusal("bad-origin", "This must come from the page itself.", 403);
-        if (!pressWorks) throw new Refusal("passkey-needed", "One press works only on an https address. Use your passkey.", 422);
+        samePage(request);
         return view(core.pressAnswer(id, person, rest, email), person);
       }
       await prove(core.checkAnswer(id, person, rest), person, proof);
@@ -489,10 +495,12 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
       return viewVotum(item);
     } },
     { method: "POST", path: "/api/votum/:/challenge", who: "person", run: async ({ id, person, body }) => challengeFor(await checkVotum(id, person, body), person) },
-    { method: "POST", path: "/api/votum/:/answer", who: "person", run: async ({ id, person, body }) => {
+    { method: "POST", path: "/api/votum/:/answer", who: "person", run: async ({ id, person, body, request }) => {
       const { proof, rest } = split(body);
       const decision = await checkVotum(id, person, rest);
-      await votum!.decide({ ...decision, proof });
+      // One press: Votum checks it once with human-review verify, and accepts it only for the kinds its policy allows.
+      if (proof === undefined) samePage(request);
+      await votum!.decide({ ...decision, proof: proof ?? presses.issue(hashOf(decision), person) });
       return { recorded: true };
     } },
 
