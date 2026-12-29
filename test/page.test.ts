@@ -9,8 +9,8 @@ import { service } from "./service.ts";
 
 const skip = skipWithoutBrowser;
 
-async function signedIn(t: any, { votum, portunus, kinds, ...options }: any = {}) {
-  const kit = await service(t, { votum, portunus, kinds, verifier: (origin) => create({ origin }) });
+async function signedIn(t: any, { votum, portunus, kinds, press, mail, ...options }: any = {}) {
+  const kit = await service(t, { votum, portunus, kinds, press, mail, verifier: (origin) => create({ origin }) });
   const browser = await openBrowser(t, options);
   await browser.open(`${kit.origin}/enrol`);
   await browser.type("[name=person]", OWNER);
@@ -1158,5 +1158,92 @@ test("First steps: the list stays until every step is done, then it goes away", 
   await browser.sees("When an agent wants to send something, it shows up here.");
   assert.equal(await browser.run(`!!document.querySelector(".setup")`), false);
   assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
+  assert.deepEqual(browser.errors, []);
+});
+
+/** Signed in, with one press for the kinds that allow it out of the box, and every email caught. */
+async function fromEmail(t: any) {
+  const sent: { text: string }[] = [];
+  const kit = await signedIn(t, { press: true, mail: async (_to: string, mail: { text: string }) => { sent.push(mail); } });
+  /** The button of the last email for this request, as the person opens it. */
+  const link = async (asked: any) => {
+    await kit.mailer.flush();
+    const found = sent.flatMap(({ text }) => [...text.matchAll(/Review and approve: (\S+)/g)].map(([, url]) => url)).filter((url) => url.includes(`/r/${asked.requestId}?`)).at(-1);
+    assert.ok(found, `an email for ${asked.requestId}`);
+    return found;
+  };
+  return { ...kit, link, mailOf: (url: string) => new URL(url).searchParams.get("email") };
+}
+
+test("Email: the button opens the request, one press answers it, the reading still counts, and the log says it came from the email", { skip }, async (t) => {
+  const { browser, ask, core, link, mailOf } = await fromEmail(t);
+  const asked = await ask(message({ why: long(60, "Reason") }));
+  const url = await link(asked);
+  // The passkey can't answer here: if the page asked for it, nothing would happen.
+  await browser.verified(false);
+  await browser.open(url);
+  await browser.sees("One press answers this, because you are signed in here.");
+  assert.equal(await browser.run(`document.querySelector(".actions .primary").innerText`), "Read on to approve", "one press replaces the passkey, not the reading");
+  await browser.approve();
+  await browser.sees("Approved.");
+  const { state, answers } = core.get(asked.requestId);
+  assert.deepEqual([state, answers[0].press, answers[0].email], ["approved", true, mailOf(url)]);
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Email: the button opens a request whose kind needs the passkey, and the passkey answers it", { skip }, async (t) => {
+  const { browser, ask, core, link, mailOf } = await fromEmail(t);
+  const { answer, ...rule } = core.settings.kinds["message.send"];
+  core.changeSettings(OWNER, { ...core.settings, kinds: { ...core.settings.kinds, "message.send": rule } }, "test");
+  const asked = await ask(message());
+  const url = await link(asked);
+  await browser.open(url);
+  await browser.sees("Your passkey is needed for this answer.");
+  await browser.approve();
+  await browser.sees("Approved.");
+  const { state, answers } = core.get(asked.requestId);
+  assert.deepEqual([state, answers[0].press, answers[0].email], ["approved", undefined, mailOf(url)]);
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Email: an old email says it is out of date, for an answered and for a changed request, and answers nothing", { skip }, async (t) => {
+  const { browser, ask, core, link } = await fromEmail(t);
+  const answered = await ask(message());
+  const first = await link(answered);
+  await browser.open(first);
+  await browser.approve();
+  await browser.sees("Approved.");
+  await browser.open("about:blank");
+  await browser.open(first);
+  await browser.sees("The email you came from is out of date: this request isn't waiting any more. Nothing was answered from it.");
+  assert.equal(await browser.run(`document.querySelectorAll(".actions").length`), 0, "nothing to answer");
+  assert.equal(core.get(answered.requestId).answers.length, 1);
+
+  const changed = await ask(message());
+  const second = await link(changed);
+  const edited = core.edit(changed.requestId, OWNER, { requestHash: changed.requestHash, subject: "Menu", body: "Hi Priya, the new menu is attached." });
+  await browser.open(second);
+  await browser.sees("The email you came from is out of date: this request was changed. Nothing was answered from it. Read the new version.");
+  assert.equal(core.get(changed.requestId).answers.length, 0);
+  assert.equal(core.get(edited.request.requestId).state, "pending", "the new version waits for its own answer");
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Email: in a browser that isn't signed in, the button asks for the passkey sign-in, then shows the request and the answer still comes from the email", { skip }, async (t) => {
+  const { browser, ask, core, link, mailOf, state } = await fromEmail(t);
+  const asked = await ask(message());
+  const url = await link(asked);
+  await browser.call("Network.clearBrowserCookies");
+  await browser.open(url);
+  await browser.sees("Sign in");
+  assert.equal(await browser.run(`document.body.innerText.includes("Hi Priya")`), false, "nothing of the request before the sign-in");
+  assert.equal(state(asked), "pending", "opening the link answered nothing");
+  await browser.click("Sign in with passkey");
+  await browser.sees("One press answers this, because you are signed in here.");
+  assert.equal(await browser.run("location.pathname + location.search"), new URL(url).pathname + new URL(url).search);
+  await browser.approve();
+  await browser.sees("Approved.");
+  const { answers } = core.get(asked.requestId);
+  assert.deepEqual([state(asked), answers[0].press, answers[0].email], ["approved", true, mailOf(url)]);
   assert.deepEqual(browser.errors, []);
 });
