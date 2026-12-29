@@ -10,7 +10,9 @@ export type Message = {
   body: string;
   attachments?: { name: string; sha256: string; bytes: number }[];
 };
-export type Action = { type: "action"; title: string; target: string; revision?: string; text?: string };
+/** The changed lines of one file, as a unified diff without its header: hunks that start with "@@". */
+export type Change = { file: string; previousFile?: string; patch: string };
+export type Action = { type: "action"; title: string; target: string; revision?: string; text?: string; changes?: Change[] };
 /** An app's own kind of approval: its own fields, shown in this order. `code` shows a value exactly, in a fixed font. */
 export type Fields = { type: "fields"; title: string; fields: { label: string; value: string; format?: "text" | "code" }[] };
 export type Content = Message | Action | Fields;
@@ -50,13 +52,45 @@ const parseMessage = object<Message>({
   body: text(50_000),
   attachments: optional(list(object({ name: line(255), sha256: sha256Hex, bytes: integer(0, 2 ** 40) }), 20)),
 });
-const parseAction = object<Action>({
+/** A person reads every changed line before approving, so a change longer than this is refused. */
+export const MAX_CHANGED_CHARACTERS = 100_000;
+export const MAX_CHANGED_FILES = 300;
+/**
+ * A line of a hunk: its header, an added, removed or unchanged line, or "\ No newline at end of file". A carriage return
+ * only ends a line, because anywhere else the page would start a new line there that doesn't start with +, - or a space.
+ */
+const DIFF_LINE = /^(?:@@ [^\r]*|[+\- \\][^\r]*|)\r?$/u;
+const patch = (value: unknown, name: string) => {
+  // The limit is for all files together, see parseAction.
+  const result = text(Infinity)(value, name);
+  const lines = result.split("\n");
+  if (!lines[0].startsWith("@@ ")) throw invalid(`${name} must start with a hunk, a line such as "@@ -1,4 +1,5 @@", and not with the diff's header.`);
+  const odd = lines.findIndex((one) => !DIFF_LINE.test(one));
+  if (odd >= 0) throw invalid(`${name} line ${odd + 1} isn't a line of a diff. Each starts with @@, +, - or a space.`);
+  return result;
+};
+const parseChange = object<Change>({ file: line(500), previousFile: optional(line(500)), patch });
+const parseActionFields = object<Action>({
   type: oneOf("action"),
   title: line(300),
   target: line(500),
   revision: optional(line(200)),
   text: optional(text(50_000)),
+  changes: optional(list(parseChange, MAX_CHANGED_FILES, 1)),
 });
+const parseAction = (value: unknown, name: string): Action => {
+  const content = parseActionFields(value, name);
+  if (!content.changes) return content;
+  // The lines belong to one commit, and the approval covers both.
+  if (!content.revision) throw invalid(`${name}.changes needs the commit they belong to in ${name}.revision.`);
+  const characters = content.changes.reduce((sum, { patch }) => sum + patch.length, 0);
+  if (characters > MAX_CHANGED_CHARACTERS) {
+    throw new Refusal("too-many-changes", `The changed lines have ${characters} characters, more than the ${MAX_CHANGED_CHARACTERS} a person can read here. Split the change into smaller ones.`, 422);
+  }
+  const files = content.changes.map(({ file }) => file);
+  if (new Set(files).size !== files.length) throw invalid(`${name}.changes names a file twice.`);
+  return content;
+};
 
 const parseFieldList = object<Fields>({
   type: oneOf("fields"),
@@ -139,7 +173,7 @@ const fieldWords = (content: Fields) => [content.title, ...content.fields.filter
 
 /** Everything that is approved, in the compatibility form, so that a full-width 5 is a 5. */
 const everythingIn = (content: Content) => (content.type === "message" ? wordsOf(content)
-  : content.type === "action" ? [content.title, content.target, content.revision, content.text].join("\n")
+  : content.type === "action" ? [content.title, content.target, content.revision, content.text, ...(content.changes ?? []).flatMap(({ file, previousFile, patch }) => [file, previousFile, patch])].join("\n")
   : [content.title, ...content.fields.flatMap(({ label, value }) => [label, value])].join("\n")).normalize("NFKC");
 
 export function refusePlaceholders(content: Content) {
