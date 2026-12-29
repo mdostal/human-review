@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { Passkeys, makeCode } from "../src/passkeys.ts";
 import { authenticator } from "./authenticator.ts";
@@ -87,4 +89,21 @@ test("built-in: nobody signed in gets no invitation", async (t) => {
   const page = { Origin: origin };
   assert.equal((await call("POST", "/api/passkeys/invite/challenge", { person: SAM }, page)).status, 401);
   assert.equal((await call("POST", "/api/passkeys/invite", { person: SAM, nonce: "x", proof: {} }, page)).status, 401);
+});
+
+test("built-in: the practice approval needs the passkey, works once, and writes nothing", async (t) => {
+  const { signIn, device, origin, call, dir } = await withPasskeys(t);
+  assert.equal((await call("POST", "/api/sample/challenge", {}, { Origin: origin })).status, 401);
+  const as = await signIn();
+  const before = readFileSync(join(dir, "log.jsonl"), "utf8");
+  const begun = (await as("POST", "/api/sample/challenge", {})).body;
+  assert.equal((await as("POST", "/api/sample", { nonce: begun.nonce })).status, 400, "no proof");
+  const other = (await as("POST", "/api/sample/challenge", {})).body;
+  assert.equal((await as("POST", "/api/sample", { nonce: begun.nonce, proof: device.get(other, { origin }) })).status, 422, "a proof for another nonce");
+  const again = (await as("POST", "/api/sample/challenge", {})).body;
+  const proof = device.get(again, { origin });
+  assert.deepEqual((await as("POST", "/api/sample", { nonce: again.nonce, proof })).body, { approved: true });
+  assert.equal((await as("POST", "/api/sample", { nonce: again.nonce, proof })).status, 422, "once");
+  assert.equal(readFileSync(join(dir, "log.jsonl"), "utf8"), before);
+  assert.equal((await call("GET", "/api/me")).body.passkeys, "built-in");
 });
