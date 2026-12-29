@@ -208,6 +208,11 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       mustAccept: mustAccept(entry.request), proofs: ruleOf(entry, channel).proofs, pageUrl: pageUrl(entry), automaticAt: core.automaticAt(entry),
     };
   };
+  /** What a channel may carry now. `version` changes whenever anything in it does. */
+  const listFor = (channel: Channel) => {
+    const list = { stopped: !!core.stopped, requests: carried(channel).map((entry) => forChannel(entry, channel)) };
+    return { ...list, version: sha256(JSON.stringify(list)) };
+  };
   const pageOnly = (code: string, message: string, entry: Entry, status = 409) => new Refusal(code, message, status, { pageUrl: pageUrl(entry) });
   /** What has to hold for an answer through this channel, before and again after the proof. */
   const channelMay = (entry: Entry, channel: Channel, person: string) => {
@@ -266,11 +271,14 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     { method: "GET", path: "/v1/channel/requests", who: "channel", run: async ({ channel, query, response }) => {
       const until = now() + Math.min(Number(query.get("wait")) || 0, MAX_WAIT_SECONDS) * 1000;
       const waiter = `channel ${channel.id}`;
-      if (until > now() && !carried(channel).length && (waitsOf.get(waiter) ?? 0) >= MAX_WAITS_PER_APP) {
+      // With `after`, it waits until the list differs from the one with that version. Without, while the list is empty.
+      const after = query.get("after");
+      const waiting = () => after ? listFor(channel).version === after : !core.stopped && !carried(channel).length;
+      if (until > now() && waiting() && (waitsOf.get(waiter) ?? 0) >= MAX_WAITS_PER_APP) {
         throw new Refusal("too-many-waits", `A channel can wait ${MAX_WAITS_PER_APP} times at once.`, 429);
       }
-      await waitWhile(waiter, until, response, () => !core.stopped && !carried(channel).length);
-      return { stopped: !!core.stopped, requests: carried(channel).map((entry) => forChannel(entry, channel)) };
+      await waitWhile(waiter, until, response, waiting);
+      return listFor(channel);
     } },
     { method: "GET", path: "/v1/channel/requests/:", who: "channel", run: ({ id, channel }) => {
       const entry = core.get(id);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { TestContext } from "node:test";
 import { test } from "node:test";
@@ -14,6 +14,7 @@ import { OWNER, SAM, action, engine, invoice, message, refuses } from "./helpers
 import { service } from "./service.ts";
 
 const code = ({ status, body }: any) => [status, body.error?.code];
+const listVersion = (stopped: boolean, requests: unknown[]) => createHash("sha256").update(JSON.stringify({ stopped, requests })).digest("hex");
 const SECRET = "482915-never-logged";
 
 /** Says yes to { ok: payload hash, person } once per id, and names the method the proof says. */
@@ -171,7 +172,7 @@ test("a new channel doesn't inherit what the settings allowed a removed one with
 test("out of the box only the passkey counts: no channel may carry anything", async (t) => {
   const { chat, ask, core, origin } = await setup(t, { channels: null });
   const asked = await ask();
-  assert.deepEqual((await chat.call("GET", "/v1/channel/requests")).body, { stopped: false, requests: [] });
+  assert.deepEqual((await chat.call("GET", "/v1/channel/requests")).body, { stopped: false, requests: [], version: listVersion(false, []) });
   const refused = await chat.call("POST", `/v1/channel/requests/${asked.requestId}/challenge`, { requestHash: asked.requestHash, person: OWNER, choice: "approve", shown: { textHash: "x", full: true } });
   assert.deepEqual(code(refused), [403, "channel-not-allowed"]);
   assert.equal(refused.body.error.pageUrl, `${origin}/r/${asked.requestId}`);
@@ -282,6 +283,26 @@ test("an action's text and an app's own fields are quoted line by line too", asy
   assert.ok(pay.split("\n").includes("> Rye & Co"), "a field's value is in the text");
   assert.ok(pay.split("\n").includes("> Amount: 1 EUR"));
   assert.equal(pay.split("\n").filter((line) => line === "Amount: 1 EUR").length, 0);
+});
+
+test("a channel waits for something new: with the last version it gets no answer until the list changes", async (t) => {
+  const { chat, ask, challenge, answer } = await setup(t);
+  const asked = await ask();
+  const first = (await chat.call("GET", "/v1/channel/requests")).body;
+  assert.equal(first.requests.length, 1);
+  let started = Date.now();
+  const same = (await chat.call("GET", `/v1/channel/requests?wait=1&after=${first.version}`)).body;
+  assert.ok(Date.now() - started >= 900, "nothing changed, so it waited");
+  assert.equal(same.version, first.version);
+  started = Date.now();
+  const waiting = chat.call("GET", `/v1/channel/requests?wait=20&after=${first.version}`);
+  const { body: made } = await challenge(chat, asked);
+  await answer(chat, asked, made, proofOf(made));
+  const changed = (await waiting).body;
+  assert.ok(Date.now() - started < 5000, "it answered when the list changed");
+  assert.deepEqual(changed.requests, []);
+  assert.notEqual(changed.version, first.version);
+  assert.equal((await chat.call("GET", "/v1/channel/requests?wait=20&after=0")).body.version, changed.version, "an unknown version answers at once");
 });
 
 // ---- once, failures, stop and the log
@@ -406,7 +427,7 @@ test("stop all also stops channels, and no challenge from before counts after re
   const { body: before } = await challenge(chat, asked);
   assert.deepEqual((await chat.call("POST", "/v1/channel/stop", {})).body, { stopped: true });
   assert.ok(core.stopped);
-  assert.deepEqual((await chat.call("GET", "/v1/channel/requests")).body, { stopped: true, requests: [] });
+  assert.deepEqual((await chat.call("GET", "/v1/channel/requests")).body, { stopped: true, requests: [], version: listVersion(true, []) });
   assert.deepEqual(code(await challenge(chat, asked)), [409, "stopped"]);
   assert.deepEqual(code(await answer(chat, asked, before, proofOf(before))), [409, "stopped"]);
   assert.deepEqual(code(await chat.call("POST", "/api/resume", {})), [403, "bad-origin"], "a channel can't resume");
