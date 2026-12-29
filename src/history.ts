@@ -8,7 +8,7 @@ const PAGE = 50;
 /** Where the next page starts: the last one shown of each kind, and the page of Votum's own history that held it. */
 type Place = { own?: string; votum?: string; page?: string; event?: number; without?: string };
 /** A settings change, an app or channel added or removed, a stop or a resume. Without tokens or proofs. */
-export type EventRow = { seq: number; at: number; type: string; by?: string; app?: string; channel?: string; person?: string; changes?: Change[] };
+export type EventRow = { seq: number; at: number; type: string; by?: string; app?: string; channel?: string; person?: string; changes?: Change[]; requests?: number; problem?: string };
 export type Change = { what: string; before?: string; after?: string };
 type Row = { own: Entry } | { votum: VotumPast } | { event: EventRow };
 export type Wanted = {

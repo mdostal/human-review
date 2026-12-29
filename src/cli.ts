@@ -8,6 +8,7 @@ import { Engine } from "./engine.ts";
 import { createService } from "./http.ts";
 import { DAMAGED_LOG_ADVICE, Log, checkLog } from "./log.ts";
 import { serveMcp } from "./mcp.ts";
+import { Mailer } from "./mail.ts";
 import { Push } from "./push.ts";
 import { loadProofVerifier, loadVerifier } from "./verifier.ts";
 import { Portunus } from "./portunus.ts";
@@ -124,12 +125,14 @@ async function serve(): Promise<number> {
   const votum = config.votum && new Votum(config.votum);
   const portunus = config.portunus && new Portunus(config.portunus);
   const proofs = config.proofs && await loadProofVerifier(config.proofs);
-  const server = createService({ core, verifier, push, votum, portunus, proofs, origin: config.origin });
+  const mailer = config.mail && new Mailer({ core, config: config.mail, origin: config.origin });
+  const server = createService({ core, verifier, push, mailer, votum, portunus, proofs, origin: config.origin });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject).listen(config.port, "127.0.0.1", resolve);
   }).catch((error) => { log.close(); throw error; });
-  votum?.watch(join(homeDir(), "votum-seen.json"), ({ request }) => void push.notify([request.person]));
-  portunus?.watch(join(homeDir(), "portunus-seen.json"), ({ request }) => void push.notify(request.approvers));
+  mailer?.catchUp();
+  votum?.watch(join(homeDir(), "votum-seen.json"), (item) => { void push.notify([item.request.person]); mailer?.votum(item); });
+  portunus?.watch(join(homeDir(), "portunus-seen.json"), (item) => { void push.notify(item.request.approvers); mailer?.portunus(item); });
   console.log(`Human Review is on 127.0.0.1:${config.port}. Open ${config.origin}`);
   return new Promise((resolve) => {
     for (const signal of ["SIGINT", "SIGTERM"] as const) {

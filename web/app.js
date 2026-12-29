@@ -947,11 +947,13 @@ const portunusGone = () => h("section", { className: "empty" }, h("h1", {}, "Por
 const EVENTS = {
   settings: "Settings changed", "app-added": "App added", "app-removed": "App removed", stopped: "Stopped", resumed: "Resumed",
   "channel-added": "Channel added", "channel-removed": "Channel removed", "channel-blocked": "Channel blocked after failed proofs", "channel-unblocked": "Channel unblocked",
+  "signed-out-everywhere": "Signed out on every device", "mail-sent": "Email sent", "mail-failed": "Email not sent",
 };
 
 /** A settings change, an app or channel, a stop or a resume. A settings change says what changed and who confirmed it. */
 function eventLine(event) {
-  const title = `${EVENTS[event.type] ?? event.type}${event.app || event.channel ? `: ${event.app ?? event.channel}` : ""}${event.person ? ` for ${event.person}` : ""}`;
+  const held = event.requests === undefined ? "" : event.requests ? ` about ${event.requests === 1 ? "1 request" : `${event.requests} requests`}` : ", a test";
+  const title = `${EVENTS[event.type] ?? event.type}${event.app || event.channel ? `: ${event.app ?? event.channel}` : ""}${event.person ? ` ${held ? "to" : "for"} ${event.person}` : ""}${held}${event.problem ? `: ${event.problem}` : ""}`;
   return h("li", { className: "event" }, h("span", { className: "what" }, title),
     h("span", { className: "meta" }, event.by && (event.type === "settings" ? `Confirmed by ${event.by} with a passkey · ` : `${event.by} · `), time(event.at)),
     event.changes?.length > 0 && h("ul", { className: "changes" }, event.changes.map((change) => h("li", {}, h("span", {}, change.what), ": ",

@@ -6,6 +6,7 @@ import { Refusal } from "../src/errors.ts";
 import { Engine } from "../src/engine.ts";
 import { createService } from "../src/http.ts";
 import { Log } from "../src/log.ts";
+import { Mailer, type Send as SendMail } from "../src/mail.ts";
 import { Push, type Send } from "../src/push.ts";
 import type { ProofVerifier, Verifier } from "../src/verifier.ts";
 import type { Portunus } from "../src/portunus.ts";
@@ -37,7 +38,7 @@ async function freePort(): Promise<number> {
   return free ? port : freePort();
 }
 
-export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; portunus?: Portunus; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number; press?: boolean } = {}) {
+export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; portunus?: Portunus; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number; press?: boolean; mail?: SendMail } = {}) {
   const dir = tempDir(t);
   const port = await freePort();
   const origin = `http://localhost:${port}`;
@@ -50,9 +51,12 @@ export async function service(t: TestContext, over: { verifier?: (origin: string
   const pushed: string[] = [];
   const push = new Push(dir, "mailto:olive@example.com", over.send ?? (async (url) => { pushed.push(url); return { status: 201 }; }));
   const verifier = over.verifier?.(origin) ?? fakeVerifier();
-  const server = createService({ core, verifier, push, votum: over.votum, portunus: over.portunus, proofs: over.proofs, origin, now: over.now, proofCheckLasts: over.proofCheckLasts });
+  const mailer = over.mail && new Mailer({ core, origin, send: over.mail, retrySeconds: [], now: over.now, config: {
+    from: "review@example.com", to: { [OWNER]: "olive@example.com", [SAM]: "sam@example.com" }, sender: { type: "command", command: ["/usr/sbin/sendmail", "-t"] }, waitSeconds: 3600,
+  } });
+  const server = createService({ core, verifier, push, mailer, votum: over.votum, portunus: over.portunus, proofs: over.proofs, origin, now: over.now, proofCheckLasts: over.proofCheckLasts });
   await new Promise<void>((resolve) => { server.listen(port, "127.0.0.1", resolve); });
-  t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); log.close(); });
+  t.after(async () => { mailer?.stop(); server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); log.close(); });
 
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const response = await fetch(origin + path, {
@@ -78,5 +82,5 @@ export async function service(t: TestContext, over: { verifier?: (origin: string
     const raw = (path: string) => fetch(origin + path, { headers: { ...page, Cookie: cookie } });
     return { call: asked, proofFor, raw, cookie };
   };
-  return { origin, port, core, token, call, app, signIn, verifier, pushed, push, dir };
+  return { origin, port, core, token, call, app, signIn, verifier, pushed, push, dir, mailer: mailer! };
 }

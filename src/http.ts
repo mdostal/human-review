@@ -8,6 +8,7 @@ import { type App, type Channel, type Engine, type Entry, approvalsOf, approvers
 import { Refusal, invalid } from "./errors.ts";
 import { AUTOMATIC, type Change, type EventRow, PAGE_CHANNEL, PASSKEY, PRESS, type Wanted, findPast, historyPage, proofOf } from "./history.ts";
 import { DAMAGED_LOG_ADVICE } from "./log.ts";
+import { type Mailer, stillWaits } from "./mail.ts";
 import { API_VERSION, openapi } from "./openapi.ts";
 import type { Portunus, PortunusRequest } from "./portunus.ts";
 import type { Push } from "./push.ts";
@@ -15,7 +16,7 @@ import { boolean, line, list, object, oneOf, optional, text } from "./validate.t
 import type { ProofVerifier, Verifier } from "./verifier.ts";
 import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "./votum.ts";
 
-export type Parts = { core: Engine; verifier: Verifier; push: Push; votum?: Votum; portunus?: Portunus; proofs?: ProofVerifier; origin: string; now?: () => number; proofCheckLasts?: number };
+export type Parts = { core: Engine; verifier: Verifier; push: Push; mailer?: Mailer; votum?: Votum; portunus?: Portunus; proofs?: ProofVerifier; origin: string; now?: () => number; proofCheckLasts?: number };
 
 const DAY = 24 * 60 * 60 * 1000;
 /** How long a sign-in with the passkey lasts. Within it, one press answers the kinds that allow that. */
@@ -63,7 +64,7 @@ const HEADERS = {
 type Call = { id: string; body: any; query: URLSearchParams; person: string; app: App; channel: Channel; response: ServerResponse; request: IncomingMessage };
 type Route = { method: string; path: string; who: "anyone" | "person" | "app" | "channel"; run: (call: Call) => unknown };
 
-export function createService({ core, verifier, push, votum, portunus, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS }: Parts): Server {
+export function createService({ core, verifier, push, mailer, votum, portunus, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS }: Parts): Server {
   const host = new URL(origin).host;
   const secure = origin.startsWith("https:");
   const cookieName = secure ? "__Host-human-review" : "human-review";
@@ -119,6 +120,7 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     if (entry?.state === "pending" && !settled && !entry.answers.length && !entry.request.editedBy && entry.request.rule.ask.includes("push")) {
       void push.notify(approversOf(entry.request, core.settings));
     }
+    if (entry && mailer && stillWaits(core, entry, now())) mailer.request(entry);
   };
 
   const view = (entry: Entry, person?: string) => {
@@ -400,7 +402,7 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
     { method: "GET", path: "/api/me", who: "anyone", run: ({ request }) => {
       const person = personOf(request);
       return person
-        ? { person, owner: person === core.settings.owner, logBroken: !core.healthy, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), votum: !!votum, portunus: !!portunus }
+        ? { person, owner: person === core.settings.owner, logBroken: !core.healthy, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), votum: !!votum, portunus: !!portunus, mail: mailer?.statusOf(person) ?? null }
         : { person: null };
     } },
     { method: "POST", path: "/api/enrol/begin", who: "anyone", run: ({ body }) => {
@@ -610,6 +612,10 @@ export function createService({ core, verifier, push, votum, portunus, proofs, o
 
     { method: "POST", path: "/api/push", who: "person", run: ({ person, body }) => { push.subscribe(person, body?.endpoint); return {}; } },
     { method: "POST", path: "/api/push/test", who: "person", run: async ({ person }) => ({ delivered: await push.notify([person]) }) },
+    { method: "POST", path: "/api/mail/test", who: "person", run: ({ person }) => {
+      if (!mailer) throw new Refusal("no-mail", "No mail sender is set up. See the guide.", 409);
+      return mailer.test(person);
+    } },
   ];
 
   const cookieOf = (request: IncomingMessage) =>
@@ -725,7 +731,7 @@ const votumRow = ({ requestHash, request, state, result, decision, problem }: Vo
   answers: decision ? [{ person: decision.person, choice: decision.choice, at: decision.at, channel: PAGE_CHANNEL, proof: PASSKEY }] : [],
 });
 
-const EVENTS = ["settings", "app-added", "app-removed", "stopped", "resumed", "channel-added", "channel-removed", "channel-blocked", "channel-unblocked", "signed-out-everywhere"];
+const EVENTS = ["settings", "app-added", "app-removed", "stopped", "resumed", "channel-added", "channel-removed", "channel-blocked", "channel-unblocked", "signed-out-everywhere", "mail-sent", "mail-failed"];
 /** What happened besides requests, oldest first. A settings change says what changed. Tokens and proofs stay out. */
 const eventRows = (core: Engine): EventRow[] => {
   const channels = new Map<string, string>();
@@ -741,6 +747,11 @@ const eventRows = (core: Engine): EventRow[] => {
     if (type === "settings") {
       row.changes = changesOf(settings, event.settings);
       settings = event.settings;
+    }
+    // Which requests an email held, and why it wasn't sent. The address and the sender's key are never in the log.
+    if (type === "mail-sent" || type === "mail-failed") {
+      row.requests = event.requests.length + (event.votum?.length ?? 0) + (event.portunus?.length ?? 0);
+      if (event.problem) row.problem = event.problem;
     }
     rows.push(row);
   }
