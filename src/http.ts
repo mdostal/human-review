@@ -421,7 +421,9 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
         (requests) => ({ requests: requests.filter(({ request }) => request.person === person).map(viewVotum) }),
         (error) => ({ requests: [], problem: error.message }),
       ) : { requests: [] }]);
-      return { ...state, waiting, votum: fromVotum };
+      // For the first steps on the empty page. Votum holds its own requests, so they don't count here.
+      const setup = { push: push.has(person), apps: core.apps.size, asked: core.entries.size > 0 };
+      return { ...state, waiting, votum: fromVotum, setup };
     } },
     { method: "GET", path: "/api/stops", who: "person", run: askStops },
     { method: "GET", path: "/api/requests/:", who: "person", run: ({ id, person }) => view(core.get(id), person) },

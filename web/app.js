@@ -262,10 +262,7 @@ async function queuePage(id) {
     return [problem, h("section", { className: "empty" },
       h("img", { src: "/icon.svg", alt: "", width: 56, height: 56 }),
       h("h1", {}, "Nothing is waiting"),
-      h("p", {}, "When an agent wants to send something, it shows up here."),
-      (!me.push || (me.owner && !me.apps)) && h("section", { className: "card" }, h("h2", {}, "To finish setting up"), h("ul", {},
-        me.owner && !me.apps && h("li", {}, h("a", { href: "/settings" }, "Add the app that wants to send"), ", then ", h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/api.md", target: "_blank", rel: "noopener noreferrer" }, "connect it")),
-        !me.push && h("li", {}, h("a", { href: "/settings" }, "Turn on notifications on this device")))))];
+      firstSteps(queue.setup) ?? h("p", {}, "When an agent wants to send something, it shows up here."))];
   }
   return [problem, h("div", { className: "queue" },
     h("nav", { className: "rail", "aria-label": "Waiting requests" },
@@ -276,6 +273,25 @@ async function queuePage(id) {
       items.length > 1 && h("nav", { className: "step", "aria-label": "Requests one by one" },
         h("a", { href: items.at(index - 1).href, rel: "prev" }, "Previous"), h("span", {}, `${index + 1} of ${items.length}`), h("a", { href: items[(index + 1) % items.length].href, rel: "next" }, "Next")),
       current.votum ? votumRequest(current.votum) : request(current.entry)))];
+}
+
+/** Until everything is set up. Each step that isn't done says how to do it, here if it can. With Votum, Votum files the requests. */
+function firstSteps({ push, apps, asked }) {
+  const guide = h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/api.md", target: "_blank", rel: "noopener noreferrer" }, "how it asks");
+  const steps = [
+    ["A passkey on this device", true],
+    ["Notifications on this device", push, "PushManager" in window
+      ? h("button", { className: "small", type: "button", onclick: press(async () => { await turnOnPush(); await show(); }) }, "Turn on")
+      : "This browser can't show them here. On an iPhone, add this page to the Home Screen first and open it from there."],
+    !me.votum && ["An app that wants to send", apps > 0, me.owner ? h("a", { href: "/settings" }, "Add it in Settings") : "The owner adds it."],
+    !me.votum && ["A first request", asked, ["It shows up here. See ", guide, "."]],
+  ].filter(Boolean);
+  const done = steps.filter(([, ok]) => ok).length;
+  if (done === steps.length) return null;
+  return h("section", { className: "card", "aria-labelledby": "first-steps" },
+    h("h2", { id: "first-steps" }, "First steps ", h("span", { className: "meta" }, `${done} of ${steps.length} done`)),
+    h("ol", { className: "setup" }, steps.map(([what, ok, how]) => h("li", { className: ok ? "done" : "" },
+      h("span", { className: "mark", ariaHidden: "true" }, ok ? "✓" : ""), h("strong", {}, what), ok ? h("span", { className: "meta" }, "Done") : h("span", {}, how)))));
 }
 
 async function requestPage(id) {
@@ -941,15 +957,17 @@ function deviceSettings() {
   const who = h("p", {}, `Signed in as ${me.person}.`);
   if (!("PushManager" in window)) return [who, h("p", {}, "This browser can't show notifications here. On an iPhone, add this page to the Home Screen first and open it from there."), out];
   return [who, h("div", { className: "buttons" },
-    h("button", { type: "button", onclick: press(async () => {
-      if (await Notification.requestPermission() !== "granted") throw new Error("Notifications are blocked for this page in the browser.");
-      const worker = await navigator.serviceWorker.ready;
-      const subscription = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(me.pushKey) });
-      await post("/api/push", { endpoint: subscription.endpoint });
-      const { delivered } = await post("/api/push/test");
-      me.push = true;
-      notice(delivered ? "Notifications are on. A test is on its way." : "This device is saved, but the test could not be sent.", delivered ? "good" : "bad");
-    }) }, me.push ? "Notify this device too" : "Turn on notifications"), out)];
+    h("button", { type: "button", onclick: press(turnOnPush) }, me.push ? "Notify this device too" : "Turn on notifications"), out)];
+}
+
+async function turnOnPush() {
+  if (await Notification.requestPermission() !== "granted") throw new Error("Notifications are blocked for this page in the browser.");
+  const worker = await navigator.serviceWorker.ready;
+  const subscription = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(me.pushKey) });
+  await post("/api/push", { endpoint: subscription.endpoint });
+  const { delivered } = await post("/api/push/test");
+  me.push = true;
+  notice(delivered ? "Notifications are on. A test is on its way." : "This device is saved, but the test could not be sent.", delivered ? "good" : "bad");
 }
 
 // ---- routes
