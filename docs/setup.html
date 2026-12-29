@@ -28,7 +28,24 @@
     </nav>
     <article>
 <h1>Set it up</h1>
-<p>You need a computer that stays on, Node 22.18 or later, and Python 3 for Portunus.</p>
+<h2 id="the-short-way">The short way</h2>
+<p>On a Mac or Linux, in your own Terminal (not in an agent's):</p>
+<pre class="code"><code>curl -fsSL https://mdostal.github.io/human-review/install.sh | sh
+</code></pre>
+<p>On Windows, in PowerShell:</p>
+<pre class="code"><code>irm https://mdostal.github.io/human-review/install.ps1 | iex
+</code></pre>
+<p>It installs Human Review for you alone, with no administrator password, and opens the setup page in your browser. There you type your name, make a passkey and approve a sample request. That's all: nothing else is switched on until you choose it in <strong>Settings</strong>.</p>
+<ul>
+<li><strong>To read the script first,</strong> download it, open it, then run it: <code>curl -fsSLo install.sh https://mdostal.github.io/human-review/install.sh</code>, then <code>less install.sh</code>, then <code>sh install.sh</code>. On Windows: <code>irm https://mdostal.github.io/human-review/install.ps1 -OutFile install.ps1</code>, read it in Notepad, then <code>powershell -ExecutionPolicy Bypass -File install.ps1</code>. The script checks what it downloads against SHA-256 sums written in it, and installs nothing if one is wrong. It needs Node 22.18 or later and downloads Node from nodejs.org if you have none.</li>
+<li><strong>It starts when you log in,</strong> so agents always find it. <code>human-review login off</code> stops that.</li>
+<li><strong>Later:</strong> <code>human-review start</code> opens the page again. Your passkey works on this computer, at <code>localhost</code>. To approve from your phone, follow <a href="#5-add-your-phone">Add your phone</a>.</li>
+<li><strong>Run it yourself.</strong> Setup makes you the owner. In a terminal that looks like a coding agent's, <code>start</code> explains this and does nothing.</li>
+<li><strong>To start over,</strong> run <code>human-review reset</code>. It moves the old files to a folder and deletes nothing.</li>
+</ul>
+<p>The scripts work from the first release after 0.3.0. Until then, use the long way.</p>
+<h2 id="the-long-way">The long way</h2>
+<p>You need a computer that stays on and Node 22.18 or later. Portunus, and Python 3 for it, are optional.</p>
 <h2 id="1-get-human-review">1. Get Human Review</h2>
 <pre class="code"><code>git clone https://github.com/mdostal/human-review.git
 cd human-review
@@ -43,8 +60,8 @@ ln -s &quot;$PWD/src/cli.ts&quot; ~/.local/bin/human-review
 </code></pre>
 <p>It prints an address such as <code>https://computer.example.ts.net</code>. Another reverse proxy works too, if it passes the <code>Host</code> header on unchanged.</p>
 <p>To try it on the same computer, use <code>http://localhost:7806</code> instead.</p>
-<h2 id="3-set-up-portunus">3. Set up Portunus</h2>
-<p>Portunus checks the passkeys. The commands for that are merged (<a href="https://github.com/mdostal/portunus/pull/346">pull request 346</a>) but not in a release yet, so install the version that Human Review is tested with:</p>
+<h2 id="3-set-up-portunus-if-you-want-it">3. Set up Portunus, if you want it</h2>
+<p>Without it, Human Review checks passkeys itself; skip to the next step. With Portunus, Portunus checks the passkeys. The commands for that are merged (<a href="https://github.com/mdostal/portunus/pull/346">pull request 346</a>) but not in a release yet, so install the version that Human Review is tested with:</p>
 <pre class="code"><code>pipx install 'pantheon-portunus[passkey] @ git+https://github.com/mdostal/portunus@021bbbea4765d39118179d16266b124e449f4725'
 </code></pre>
 <p>Tell it your address in <code>~/.portunus/passkey-config.json</code>:</p>
@@ -53,9 +70,10 @@ ln -s &quot;$PWD/src/cli.ts&quot; ~/.local/bin/human-review
 <p>Passkeys belong to <code>rp_id</code>. If you change it later, everyone has to set up a new passkey.</p>
 <p>Then run <code>portunus approval enroll</code> to add an authenticator app. Without it, any program that can open a terminal as you can make a code and add its own passkey.</p>
 <h2 id="4-start-human-review">4. Start Human Review</h2>
-<pre class="code"><code>human-review init --owner you@example.com --origin https://computer.example.ts.net --portunus &quot;$(which portunus)&quot;
+<pre class="code"><code>human-review init --owner you@example.com --origin https://computer.example.ts.net
 human-review serve
 </code></pre>
+<p>With Portunus, add <code>--portunus &quot;$(which portunus)&quot;</code> to <code>init</code>.</p>
 <p>To keep it running on Linux, save this as <code>~/.config/systemd/user/human-review.service</code> and run <code>systemctl --user enable --now human-review</code>:</p>
 <pre class="code"><code>[Unit]
 Description=Human Review

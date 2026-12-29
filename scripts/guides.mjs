@@ -7,6 +7,7 @@ const escape = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").rep
 
 function href(path) {
   if (path.startsWith("https://")) return escape(path);
+  if (/^#[a-z0-9-]+$/.test(path)) return path;
   if (Object.hasOwn(guides, path.replace(/\.md$/, ""))) return path.replace(/\.md$/, ".html");
   if (!/^\.\.\/(examples|src)\/[\w./-]+$/.test(path)) throw Error("Unknown link " + path);
   const file = path.slice(3);

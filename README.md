@@ -35,6 +35,16 @@ npm run demo
 
 Open the address it prints and set up a passkey with the code `DEMO`. To file your own first request, run the two lines it prints in another terminal and approve it on the page.
 
+## Use it
+
+In your own Terminal, on a Mac or Linux:
+
+```bash
+curl -fsSL https://mdostal.github.io/human-review/install.sh | sh
+```
+
+Your browser opens: type your name, make a passkey, approve a sample. On Windows, how to read the script first, and the long way: [Set it up](guide/setup.md). The script works from the first release after 0.3.0.
+
 ## What an approval covers
 
 - **One exact text.** Change a character and it needs a new approval.

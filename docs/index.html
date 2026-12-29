@@ -138,11 +138,9 @@
 cd human-review
 npm run demo</code></pre><button type="button" id="copy">Copy</button><span id="copied" class="hide" role="status"></span></div>
         <h3>For real use</h3>
-        <ol class="plain">
-          <li>Give the page an HTTPS address, for example with Tailscale.</li>
-          <li>Install <a href="https://github.com/mdostal/portunus">Portunus</a>, which checks your passkey. The part it needs is <a href="https://github.com/mdostal/portunus/pull/346">not in a Portunus release yet</a>. You can also <a href="adapter.html">use another check</a>.</li>
-          <li>Add your phone, then the app that wants to send.</li>
-        </ol>
+        <p>In your own Terminal, on a Mac or Linux. It opens the setup page: your name, a passkey, a sample approval.</p>
+        <div class="code"><pre><code>curl -fsSL https://mdostal.github.io/<wbr>human-review/<wbr>install.sh | sh</code></pre></div>
+        <p>Windows, how to read the script first, adding your phone and the long way: the <a href="setup.html">setup guide</a>. The script works from the first release after 0.3.0.</p>
         <p>The app needs only a few lines:</p>
         <div class="code"><pre><code>const asked = await review.ask({
   kind: "message.send",
