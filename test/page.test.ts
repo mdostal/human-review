@@ -169,7 +169,7 @@ test("a merge shows its changed lines with the commit, hidden characters written
   assert.deepEqual(await browser.run(`[...document.querySelectorAll(".diff")][0].querySelectorAll("div").length`), 5, "one row for each line");
   assert.deepEqual(await browser.run(`["hunk", "same", "removed", "added", "same"].map((name, index) => document.querySelector(".diff").children[index].className === name)`), [true, true, true, true, true]);
   assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
-  assert.equal(await browser.run(`document.querySelector(".actions .primary").innerText`), "Read on", "the lines count as part of what has to be read");
+  assert.equal(await browser.run(`document.querySelector(".actions .primary").innerText`), "Read on to approve", "the lines count as part of what has to be read");
   await browser.approve();
   await browser.sees("Approved.");
   assert.equal(state(asked), "approved");
