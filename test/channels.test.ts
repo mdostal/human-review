@@ -332,8 +332,9 @@ test("60 answers at once run one proof check at a time, and the try is counted b
   const all = await Promise.all(made.map((one) => answer(chat, asked, one, { wrong: true })));
   assert.equal(most, 1, "one check at a time");
   assert.ok(slow.calls <= MAX_FAILED_PROOFS, `${slow.calls} checks`);
-  assert.equal(core.isBlocked(chat.id, OWNER), true);
-  assert.ok(all.every(({ status }) => status !== 200));
+  assert.equal(core.failedProofs.get(`${chat.id}\n${OWNER}`), slow.calls, "each check counted");
+  assert.ok(all.every((one) => ["proof-refused", "busy", "blocked"].includes(code(one)[1])));
+  assert.ok(all.filter((one) => code(one)[1] === "busy").length > 0, "the others are told to wait");
   assert.equal(core.get(asked.requestId).state, "pending");
 
   // While a check runs, it already counts.
@@ -356,6 +357,15 @@ test("blocks and counts are rebuilt from the log after a restart", (t) => {
   kit.core.unblock(OWNER, id, OWNER, "proof");
   kit.restart();
   assert.equal(kit.core.isBlocked(id, OWNER), false);
+  // A try counts once, whether its check said no or never ended, and a good proof resets the count.
+  kit.core.proofTried(id, OWNER, "r");
+  kit.core.proofRefused(id, OWNER, "r", "no", true);
+  kit.core.proofTried(id, OWNER, "r");
+  kit.restart();
+  assert.equal(kit.core.failedProofs.get(`${id}\n${OWNER}`), 2);
+  kit.core.proofPassed(id, OWNER, "r");
+  kit.restart();
+  assert.equal(kit.core.failedProofs.has(`${id}\n${OWNER}`), false);
   kit.close();
 });
 

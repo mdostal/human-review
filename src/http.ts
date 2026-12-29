@@ -230,8 +230,10 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
   const channelAnswer = object({ requestHash: line(64), person: line(200), choice: oneOf("approve", "reject"), reason: optional(text(2000)), acknowledged: optional(list(line(60), 5)) });
   const failedProof = (channel: Channel, person: string, requestId: string, reason: string) => {
     // The owner learns of a block at once. The push itself says nothing; the page says what happened.
-    if (core.proofRefused(channel.id, person, requestId, reason)) void push.notify([core.settings.owner]);
+    if (core.proofRefused(channel.id, person, requestId, reason, true)) void push.notify([core.settings.owner]);
   };
+  /** Channel and person pairs whose proof is being checked. One at a time, so many tries at once can't pass the block. */
+  const checking = new Set<string>();
 
   const routes: Route[] = [
     // The service is up only if it can still write its log.
@@ -302,20 +304,34 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       firstWins(() => core.checkAnswer(id, person, answer));
       if (typeof proof !== "object" || proof === null || Array.isArray(proof)) throw invalid("The proof is missing.");
       const signed = payloads.channelAnswer(made.payload);
-      let checked: { method: string; checkedBy: string };
+      const key = `${channel.id}\n${person}`;
+      if (checking.has(key)) throw new Refusal("busy", "A proof for this person is being checked on this channel. Wait for its answer.", 429);
+      checking.add(key);
       try {
-        checked = await proofs!.verify({ payloadHash: hashOf(signed), person, channel: channel.name, proof });
-      } catch (error) {
-        if (error instanceof Refusal && error.code === "proof-refused") failedProof(channel, person, id, error.message);
-        throw error;
+        // The try counts before the check. Whatever the check says, nothing else runs for this pair meanwhile.
+        core.proofTried(channel.id, person, id);
+        let checked: { method: string; checkedBy: string };
+        try {
+          checked = await proofs!.verify({ payloadHash: hashOf(signed), person, channel: channel.name, proof });
+        } catch (error) {
+          failedProof(channel, person, id, error instanceof Refusal ? error.message : "The proof check failed.");
+          throw error;
+        }
+        try {
+          // Everything is checked again: the settings, a stop or another answer may have come meanwhile.
+          const enough = channelMay(core.get(id), channel, person);
+          if (core.lastStoppedAt >= made.madeAt) throw new Refusal("stopped", "Everything was stopped meanwhile. Nothing was recorded.");
+          if (!enough.includes(checked.method)) throw pageOnly("proof-not-enough", `A ${checked.method} proof isn't enough for this. Answer on the page.`, entry, 403);
+          const via = { channel: channel.name, channelId: channel.id, ...checked, proofHash: sha256(JSON.stringify(proof)) };
+          const after = firstWins(() => core.answer(id, person, answer, undefined, via));
+          return { recorded: true, state: after.state };
+        } catch (error) {
+          if (core.healthy) core.proofPassed(channel.id, person, id);
+          throw error;
+        }
+      } finally {
+        checking.delete(key);
       }
-      // Everything is checked again: the settings, a stop or another answer may have come meanwhile.
-      const enough = channelMay(core.get(id), channel, person);
-      if (core.lastStoppedAt >= made.madeAt) throw new Refusal("stopped", "Everything was stopped meanwhile. Nothing was recorded.");
-      if (!enough.includes(checked.method)) throw pageOnly("proof-not-enough", `A ${checked.method} proof isn't enough for this. Answer on the page.`, entry, 403);
-      const via = { channel: channel.name, channelId: channel.id, ...checked, proofHash: sha256(JSON.stringify(proof)) };
-      const after = firstWins(() => core.answer(id, person, answer, undefined, via));
-      return { recorded: true, state: after.state };
     } },
     { method: "POST", path: "/v1/channel/stop", who: "channel", run: async ({ channel }) => {
       const { votumStop } = await stopAll(`channel ${channel.name}`);

@@ -341,11 +341,21 @@ export class Engine {
     return this.blocked.has(pair(channelId, person));
   }
 
-  /** Counts a failed proof. Returns true when this one blocked the channel for the person. */
-  proofRefused(channelId: string, person: string, requestId: string, reason: string): boolean {
+  /** Counts a try before its proof is checked, so a check that never ends, or a restart meanwhile, still counts. */
+  proofTried(channelId: string, person: string, requestId: string) {
+    // Not `requestId`: a proof doesn't change the request, and mustn't wake anyone about it.
+    this.#write("channel-proof-tried", { channelId, person, forRequest: requestId });
+  }
+
+  /** A good proof that recorded nothing, such as when someone answered first, still resets the count. */
+  proofPassed(channelId: string, person: string, requestId: string) {
+    if (this.failedProofs.has(pair(channelId, person))) this.#write("channel-proof-passed", { channelId, person, forRequest: requestId });
+  }
+
+  /** Counts a failed proof, unless `proofTried` counted it already. Returns true when this one blocked the channel for the person. */
+  proofRefused(channelId: string, person: string, requestId: string, reason: string, counted = false): boolean {
     if (!this.channels.has(channelId) || this.isBlocked(channelId, person)) return false;
-    // Not `requestId`: a failed proof doesn't change the request, and mustn't wake anyone about it.
-    this.#write("channel-proof-refused", { channelId, person, forRequest: requestId, reason });
+    this.#write("channel-proof-refused", { channelId, person, forRequest: requestId, reason, ...counted && { counted } });
     if ((this.failedProofs.get(pair(channelId, person)) ?? 0) < MAX_FAILED_PROOFS) return false;
     this.#write("channel-blocked", { channelId, person });
     return true;
@@ -460,11 +470,17 @@ export class Engine {
         }
         break;
       }
-      case "channel-proof-refused": {
+      case "channel-proof-tried": {
         const key = pair(event.channelId, event.person);
         this.failedProofs.set(key, (this.failedProofs.get(key) ?? 0) + 1);
         break;
       }
+      case "channel-proof-refused": {
+        const key = pair(event.channelId, event.person);
+        if (!event.counted) this.failedProofs.set(key, (this.failedProofs.get(key) ?? 0) + 1);
+        break;
+      }
+      case "channel-proof-passed": this.failedProofs.delete(pair(event.channelId, event.person)); break;
       case "channel-blocked": this.blocked.add(pair(event.channelId, event.person)); break;
       case "channel-unblocked": {
         const key = pair(event.channelId, event.person);
