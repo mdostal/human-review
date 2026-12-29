@@ -341,7 +341,8 @@ async function queuePage(id) {
   const all = itemsOf(queue);
   const items = all.filter(matches);
   const problem = [queue.votum.problem && h("p", { className: "banner wait" }, `Requests from Votum are missing here. ${queue.votum.problem}`),
-    queue.portunus?.problem && h("p", { className: "banner wait" }, `Requests from Portunus are missing here. ${queue.portunus.problem}`)];
+    queue.portunus?.problem && h("p", { className: "banner wait" }, `Requests from Portunus are missing here. ${queue.portunus.problem}`),
+    me.mail?.problem && h("p", { className: "banner bad", role: "alert" }, "An email to you couldn't be sent, ", time(me.mail.problemAt), `: ${me.mail.problem} Nothing was answered. Requests still wait here.`)];
   const filters = all.length > 1 && filtersOf(all, items.length);
   listed = items.map((item) => item.id);
   const after = !id && upNext?.map((next) => items.find((item) => item.id === next)).find(Boolean);
@@ -637,13 +638,22 @@ function noAnswerText({ request: { rule }, automaticAt, needsPerson }) {
   return [`Without an answer it is ${rule.noAnswer === "deny" ? "refused" : "approved"} by itself `, time(automaticAt), "."];
 }
 
+/** The request and the email it was opened from, when the page was opened from an email's button. */
+const emailed = (() => {
+  const id = location.pathname.match(/^\/r\/([\w-]+)$/)?.[1];
+  const mail = new URLSearchParams(location.search).get("email");
+  return id && mail && /^[0-9a-f]{32}$/.test(mail) ? { id, mail } : null;
+})();
+
 function request(entry) {
   const { request: r } = entry;
   const path = `/api/requests/${r.requestId}`;
+  const email = emailed?.id === r.requestId ? { email: emailed.mail } : {};
   const answer = async (choice, extra = {}) => {
-    const body = { requestHash: entry.requestHash, choice, ...extra };
-    const proof = await sign(await post(`${path}/challenge`, body));
-    const after = await post(`${path}/answer`, { ...body, proof });
+    const body = { requestHash: entry.requestHash, choice, ...extra, ...email };
+    // One press: this browser's sign-in is the proof. The service checks again that the kind allows it.
+    const proof = entry.press ? undefined : await sign(await post(`${path}/challenge`, body));
+    const after = await post(`${path}/answer`, proof ? { ...body, proof } : body);
     answered(r.requestId);
     go("/");
     notice(choice === "reject" ? `Refused. ${entry.app} gets your reason.` : after.state === "approved" ? `Approved. ${entry.app} can use it once, until ${when(after.expiresAt)}.` : `Approved by you. ${after.needed - after.given} more needed.`, choice === "reject" ? "" : "good");
@@ -660,6 +670,9 @@ function request(entry) {
       h("p", { className: "meta" }, `${entry.app}${r.computer && r.computer !== entry.app ? ` on ${r.computer}` : ""} · ${nameOf(KINDS, r.kind)} · `, time(r.createdAt)),
       title,
       entry.state !== "pending" && h("p", {}, pill(entry), entry.replacedBy && [" ", h("a", { href: `/r/${entry.replacedBy}` }, "See the edited version")])),
+    email.email && entry.state !== "pending" && h("p", { className: "banner wait", role: "status" }, entry.replacedBy
+      ? "The email you came from is out of date: this request was changed. Nothing was answered from it. Read the new version."
+      : "The email you came from is out of date: this request isn't waiting any more. Nothing was answered from it."),
     warnings,
     parts,
     h("section", {}, h("h2", {}, "Why"), h("p", { className: "lines" }, plain(r.why)),
@@ -687,7 +700,8 @@ function request(entry) {
       h("button", { className: "danger", type: "button", onclick: refuse }, "Refuse")),
     ...(seen ? [seen] : []),
     h("p", { className: "meta" }, me.stopped ? "Everything is stopped, so you can only refuse. " : entry.stuck ? "This can't be approved any more, because someone who has to approve it was removed. Refuse it, and the app can ask again. "
-      : mine ? `You approved this and can still refuse it. Waiting for ${others.join(", ")}. ` : "", !entry.stuck && noAnswerText(entry)));
+      : mine ? `You approved this and can still refuse it. Waiting for ${others.join(", ")}. ` : "", !entry.stuck && noAnswerText(entry),
+      " ", entry.press ? "One press answers this, because you are signed in here." : "Your passkey is needed for this answer."));
   const refuse = () => {
     const box = h("textarea", { name: "reason", rows: 2, required: true, maxLength: 2000 });
     actions.replaceChildren(h("form", { onsubmit: press(() => answer("reject", { reason: box.value.trim() })) },
@@ -716,11 +730,11 @@ function request(entry) {
 }
 
 /** How an answer came in, in words. An answer from before this was kept came on the page, with a passkey. */
-const howOf = (answer) => ({ channel: answer.via?.channel ?? answer.channel ?? "page", proof: answer.via?.method ?? answer.proof ?? "passkey", checkedBy: answer.via?.checkedBy ?? answer.checkedBy });
+const howOf = (answer) => ({ channel: answer.via?.channel ?? answer.channel ?? "page", proof: answer.via?.method ?? answer.proof ?? (answer.press ? "signed-in" : "passkey"), checkedBy: answer.via?.checkedBy ?? answer.checkedBy });
 const channelText = (channel) => channel === "page" ? "on the page" : `through ${channel}`;
-const PROOFS = { passkey: "Passkey", automatic: "Automatic, by a setting" };
+const PROOFS = { passkey: "Passkey", "signed-in": "One press, signed in", automatic: "Automatic, by a setting" };
 const proofText = (proof) => nameOf(PROOFS, proof);
-const howText = (answer) => { const { channel, proof } = howOf(answer); return `${proofText(proof)}, ${channelText(channel)}`; };
+const howText = (answer) => { const { channel, proof } = howOf(answer); return `${proofText(proof)}, ${channelText(channel)}${answer.email ? ", from an email" : ""}`; };
 const ruleText = ({ setting, afterSeconds }) => `the setting for ${setting === "default" ? "anything else" : Object.hasOwn(KINDS, setting) ? KINDS[setting].toLowerCase() : setting}, after ${duration(afterSeconds)}`;
 const OUTCOMES = { sent: "Sent", failed: "Failed", unknown: "Result unknown" };
 const CANCELLED = { "thread-changed": "the conversation moved on" };
@@ -834,7 +848,7 @@ function votumRequest(item) {
   const buttons = () => actions.replaceChildren(
     h("div", { className: "buttons" }, yes, !overrule && h("button", { type: "button", onclick: () => explain("abstain", "Abstain") }, "Abstain"),
       h("button", { className: "danger", type: "button", onclick: overrule ? answer("reject") : () => explain("reject", "Refuse") }, overrule ? "Keep it blocked" : "Refuse")),
-    seen);
+    seen, h("p", { className: "meta" }, "Votum checks the answer itself, so your passkey is needed."));
   const explain = (choice, word) => {
     actions.replaceChildren(h("form", { onsubmit: answer(choice) },
       choice === "overrule" && mustAccept.length > 0 && h("p", { className: "accept" }, mustAccept.map((warning) => [ACCEPT[warning] ?? ["Votum warns: ", plain(warning)], " "])),
@@ -928,7 +942,8 @@ function portunusRequest(item) {
   const article = portunusArticle(item);
   const [yes, seen] = me.stopped ? ["", ""] : approveButton(article, actions, () => send("approve"));
   const buttons = () => actions.replaceChildren(
-    h("div", { className: "buttons" }, yes, h("button", { className: "danger", type: "button", onclick: refuse }, "Refuse")), seen);
+    h("div", { className: "buttons" }, yes, h("button", { className: "danger", type: "button", onclick: refuse }, "Refuse")), seen,
+    h("p", { className: "meta" }, "Portunus checks the answer itself, so your passkey is needed."));
   const refuse = () => {
     actions.replaceChildren(h("form", { onsubmit: press(() => send("reject")) },
       h("label", {}, "Why? Portunus gets this answer. You can leave it empty.", reason),
@@ -949,11 +964,13 @@ const EVENTS = {
   settings: "Settings changed", "app-added": "App added", "app-removed": "App removed", stopped: "Stopped", resumed: "Resumed",
   "computer-added": "Computer linked", "computer-removed": "Computer removed", address: "Address changed",
   "channel-added": "Channel added", "channel-removed": "Channel removed", "channel-blocked": "Channel blocked after failed proofs", "channel-unblocked": "Channel unblocked",
+  "signed-out-everywhere": "Signed out on every device", "mail-sent": "Email sent", "mail-failed": "Email not sent",
 };
 
 /** A settings change, an app or channel, a stop or a resume. A settings change says what changed and who confirmed it. */
 function eventLine(event) {
-  const title = `${EVENTS[event.type] ?? event.type}${event.app || event.channel ? `: ${event.app ?? event.channel}` : ""}${event.person ? ` for ${event.person}` : ""}`;
+  const held = event.requests === undefined ? "" : event.requests ? ` about ${event.requests === 1 ? "1 request" : `${event.requests} requests`}` : ", a test";
+  const title = `${EVENTS[event.type] ?? event.type}${event.app || event.channel ? `: ${event.app ?? event.channel}` : ""}${event.person ? ` ${held ? "to" : "for"} ${event.person}` : ""}${held}${event.problem ? `: ${event.problem}` : ""}`;
   return h("li", { className: "event" }, h("span", { className: "what" }, title),
     h("span", { className: "meta" }, event.by && (event.type === "settings" ? `Confirmed by ${event.by} with a passkey · ` : `${event.by} · `), time(event.at)),
     event.changes?.length > 0 && h("ul", { className: "changes" }, event.changes.map((change) => h("li", {}, h("span", {}, change.what), ": ",
@@ -1241,7 +1258,7 @@ const KINDS = {
 const kindText = (kind) => Object.hasOwn(KINDS, kind) ? `${KINDS[kind]} (${kind})` : kind;
 
 function kindSettings(kind, rule, settings, save, readOnly, channels) {
-  const summary = `${rule.approvals === 1 ? "1 approval" : `${rule.approvals} approvals`}; no answer: ${rule.noAnswer === "wait" ? "keeps waiting" : `${rule.noAnswer === "deny" ? "refuse" : "approve"} ${rule.afterSeconds === 0 ? "at once" : `after ${duration(rule.afterSeconds)}`}`}${rule.channels ? `; also through ${rule.channels.allow.join(", ")}` : ""}`;
+  const summary = `${rule.answer === "signed-in" ? "one press" : "passkey"}; ${rule.approvals === 1 ? "1 approval" : `${rule.approvals} approvals`}; no answer: ${rule.noAnswer === "wait" ? "keeps waiting" : `${rule.noAnswer === "deny" ? "refuse" : "approve"} ${rule.afterSeconds === 0 ? "at once" : `after ${duration(rule.afterSeconds)}`}`}${rule.channels ? `; also through ${rule.channels.allow.join(", ")}` : ""}`;
   const choice = (value, text) => h("option", { value, selected: rule.noAnswer === value }, text);
   const after = h("input", { type: "number", name: "after", min: 0, max: 525600, value: (rule.afterSeconds ?? 1800) / 60, step: "any" });
   const afterLabel = h("label", { hidden: rule.noAnswer === "wait" }, "After how many minutes", after);
@@ -1259,6 +1276,7 @@ function kindSettings(kind, rule, settings, save, readOnly, channels) {
         ...(noAnswer !== "wait" && { afterSeconds: Math.round(Number(data.get("after")) * 60) }),
         ...(noAnswer === "approve" && data.get("numbers") && { approveNumbers: true }),
         approvalLastsSeconds: Math.round(Number(data.get("lasts")) * 3600), ask: data.get("push") ? ["push", "queue"] : ["queue"],
+        ...(data.get("answer") === "signed-in" && { answer: "signed-in" }),
       };
       const allow = data.getAll("channels");
       const proofs = [...new Set(data.get("proofs").split(",").map((proof) => proof.trim()).filter(Boolean))];
@@ -1272,7 +1290,11 @@ function kindSettings(kind, rule, settings, save, readOnly, channels) {
           choice("wait", "Keep waiting"), choice("deny", "Refuse"), kind !== "default" && choice("approve", "Approve without a person"))),
         afterLabel, numbersLabel,
         h("label", {}, "An approval lasts this many hours", h("input", { type: "number", name: "lasts", min: 0.02, max: 720, step: "any", required: true, value: rule.approvalLastsSeconds / 3600 })),
-        h("label", { className: "check" }, h("input", { type: "checkbox", name: "push", checked: rule.ask.includes("push") }), "Also notify phones"),
+        // The default covers kinds nobody has thought about, so it always takes a passkey.
+        kind !== "default" && h("label", {}, "On the page, an answer takes", h("select", { name: "answer" },
+          h("option", { value: "passkey", selected: rule.answer !== "signed-in" }, "A passkey each time"),
+          h("option", { value: "signed-in", selected: rule.answer === "signed-in" }, "One press in a signed-in browser"))),
+        h("label", { className: "check" }, h("input", { type: "checkbox", name: "push", checked: rule.ask.includes("push") }), "Also notify phones and email"),
         channelNames.length > 0 && h("fieldset", {}, h("legend", {}, "Channels that may carry it (none: only the page)"),
           channelNames.map((name) => h("label", { className: "check" }, h("input", { type: "checkbox", name: "channels", value: name, checked: !!rule.channels?.allow.includes(name) }), name))),
         h("label", { hidden: !channelNames.length }, "Proofs that are enough there, such as code", h("input", { name: "proofs", value: rule.channels?.proofs.join(", ") ?? "", autocapitalize: "none", spellcheck: false })),
@@ -1285,10 +1307,20 @@ const keysOff = () => localStorage.getItem("keys") === "off";
 function deviceSettings() {
   const keys = h("label", { className: "check" }, h("input", { type: "checkbox", checked: !keysOff(), onchange: (event) => localStorage.setItem("keys", event.target.checked ? "on" : "off") }), "Move between requests with the keys j, k, g and /");
   const out = h("button", { type: "button", onclick: press(async () => { await post("/api/sign-out"); me = null; go("/"); await show(); }) }, "Sign out");
-  const who = h("p", {}, `Signed in as ${me.person}.`);
-  if (!("PushManager" in window)) return [who, h("p", {}, "This browser can't show notifications here. On an iPhone, add this page to the Home Screen first and open it from there."), keys, out];
+  const everywhere = h("button", { type: "button", onclick: press(async () => { await post("/api/sign-out/everywhere"); me = null; go("/"); await show(); notice("Signed out on every device."); }) }, "Sign out on every device");
+  const who = h("p", {}, `Signed in as ${me.person}. A sign-in lasts seven days, in this browser only.`);
+  if (!("PushManager" in window)) return [who, h("p", {}, "This browser can't show notifications here. On an iPhone, add this page to the Home Screen first and open it from there."), keys, h("div", { className: "buttons" }, out, everywhere), mailSettings()];
   return [who, h("div", { className: "buttons" },
-    h("button", { type: "button", onclick: press(turnOnPush) }, me.push ? "Notify this device too" : "Turn on notifications"), out), keys];
+    h("button", { type: "button", onclick: press(turnOnPush) }, me.push ? "Notify this device too" : "Turn on notifications"), out, everywhere), keys, mailSettings()];
+}
+
+/** The sender is set up in config.json, so that its key never passes through the page. */
+function mailSettings() {
+  if (!me.mail) return h("p", {}, "Email: no sender is set up. The guide says how, in config.json.");
+  if (!me.mail.on) return h("p", {}, "Email: the mail settings in config.json have no address for you.");
+  return [h("p", {}, "Email: on. Each request that waits for you comes by email too. Its button opens ", h("code", {}, me.mail.opens), "; the email itself answers nothing."),
+    me.mail.onlyHere && h("p", { className: "banner wait" }, "That address works only on this computer. On a phone or another computer, the button in the email won't open. To read and answer emails elsewhere, give Human Review an address your other devices can reach, such as one from Tailscale (guide: Set it up, step 2)."),
+    h("div", { className: "buttons" }, h("button", { type: "button", onclick: press(async () => { await post("/api/mail/test"); notice("A test email is on its way."); }) }, "Send me a test"))];
 }
 
 async function turnOnPush() {
