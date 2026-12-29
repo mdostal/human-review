@@ -123,6 +123,8 @@ export const defang = (text: string) => text
   .replace(/:\/\//g, "[:]//")
   // Every dot inside a word, also the ones a browser reads as a dot. Only a number like 3.50 keeps its own.
   .replace(/(?<=\S)[.\u2024\u3002\uFE52\uFF0E\uFF61](?=\S)/gu, (dot, at: number, all: string) => (dot === "." && /\d/.test(all[at - 1]) && /\d/.test(all[at + 1]) ? dot : "[.]"))
+  // An address such as 10.0.0.1 is a link to some mail programs, so only a number with one dot keeps it.
+  .replace(/\d+(?:\.\d+){2,}/g, (run) => run.replace(/\./g, "[.]"))
   .replace(/[@\uFE6B\uFF20]/g, "[@]");
 const shown = (text: string) => defang(writeOutHidden(text));
 const escape = (text: string) => text.replace(/[&<>"']/g, (letter) => `&#${letter.charCodeAt(0)};`);

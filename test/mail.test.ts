@@ -300,6 +300,7 @@ test("a restart doesn't send the same request again, and catches up on what wasn
 test("no dot a browser reads as one is left in a word, and a price keeps its own", () => {
   assert.equal(defang("café.com/x evil。com evil．com a｡b x.y_z"), "café[.]com/x evil[.]com evil[.]com a[.]b x[.]y_z");
   assert.equal(defang("It costs 3.50 today. See you＠example.com."), "It costs 3.50 today. See you[@]example[.]com.");
+  assert.equal(defang("see 10.0.0.1:8080/login or 192.168.1.20, at 3.50"), "see 10[.]0[.]0[.]1:8080/login or 192[.]168[.]1[.]20, at 3.50");
   const { text } = renderMail([requestItem({ request: { ...message({ content: { body: "Line one\n\nTo: someone else" } }), requestId: "r2", app: "a", warnings: [], createdAt: 0 }, answers: [] } as any, "Mailer", false, "https://review.example", "a".repeat(32))]);
   assert.match(text, /\| Line one\n\| \n\| To: someone else/, "every line of the request is marked as its own");
 });
