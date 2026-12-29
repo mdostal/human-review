@@ -196,6 +196,8 @@ test("start: a port in use by another program is named", async (t) => {
   await new Promise<void>((resolve) => { other.listen(port, "127.0.0.1", resolve); });
   t.after(() => other.close());
   await assert.rejects(startService(home, port), { message: `Port ${port} is in use by another program. Run human-review start --port ${port + 1}.` });
+});
+
 test("after a move with the built-in check, start opens the owner's passkey page at the new address", { skip: process.platform === "win32" }, async (t) => {
   const home = tempDir(t);
   const port = await freePort();
