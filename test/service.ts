@@ -7,7 +7,7 @@ import { Engine } from "../src/engine.ts";
 import { createService } from "../src/http.ts";
 import { Log } from "../src/log.ts";
 import { Push, type Send } from "../src/push.ts";
-import type { Verifier } from "../src/verifier.ts";
+import type { ProofVerifier, Verifier } from "../src/verifier.ts";
 import type { Votum } from "../src/votum.ts";
 import { OWNER, SAM, tempDir } from "./helpers.ts";
 
@@ -27,7 +27,7 @@ export const fakeVerifier = (): Verifier & { seen: string[] } => {
   };
 };
 
-export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; send?: Send } = {}) {
+export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; send?: Send; proofs?: ProofVerifier } = {}) {
   const dir = tempDir(t);
   const port = await new Promise<number>((resolve) => {
     const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address() as AddressInfo; probe.close(() => resolve(port)); });
@@ -40,7 +40,7 @@ export async function service(t: TestContext, over: { verifier?: (origin: string
   const pushed: string[] = [];
   const push = new Push(dir, "mailto:olive@example.com", over.send ?? (async (url) => { pushed.push(url); return { status: 201 }; }));
   const verifier = over.verifier?.(origin) ?? fakeVerifier();
-  const server = createService({ core, verifier, push, votum: over.votum, origin });
+  const server = createService({ core, verifier, push, votum: over.votum, proofs: over.proofs, origin });
   await new Promise<void>((resolve) => { server.listen(port, "127.0.0.1", resolve); });
   t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); log.close(); });
 
