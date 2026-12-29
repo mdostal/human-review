@@ -654,6 +654,11 @@ function request(entry) {
   const warnings = warningsOf(r.warnings, me.owner ? { ...WARNINGS, offer: "This looks like an offer or names an amount of money." } : WARNINGS, r.thread);
   const checks = r.checks?.length > 0 && h("section", {}, h("h2", {}, r.editedBy ? "The app's checks, from before the edit" : "The app's checks"), h("ul", { className: "checks" }, r.checks.map((check) =>
     h("li", { className: check.passed ? "good" : "bad" }, h("strong", {}, check.passed ? "Passed: " : "Failed: "), plain(check.name), check.note && [" · ", plain(check.note)]))));
+  const why = h("section", { className: "why" }, h("h2", {}, "Why"), h("p", { className: "lines" }, plain(r.why)),
+    h("dl", {}, r.askedBy && field("Asked by", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")), r.contactType && field("Contact", r.contactType.replace("-", " ")),
+      r.newConversation && field("Conversation", "The app says there is none yet"), r.ifRefused && field("If you refuse", plain(r.ifRefused)),
+      r.editedBy && field("Edited by", r.editedBy),
+      entry.needed > 1 && field("Approvals", `${entry.given} of ${entry.needed}`), noLinks(r.links)));
   const main = h("article", { className: "request" },
     h("header", {},
       h("p", { className: "meta" }, `${entry.app} · ${nameOf(KINDS, r.kind)} · `, time(r.createdAt)),
@@ -661,11 +666,7 @@ function request(entry) {
       entry.state !== "pending" && h("p", {}, pill(entry), entry.replacedBy && [" ", h("a", { href: `/r/${entry.replacedBy}` }, "See the edited version")])),
     warnings,
     parts,
-    h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why)),
-      h("dl", {}, r.askedBy && field("Asked by", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")), r.contactType && field("Contact", r.contactType.replace("-", " ")),
-        r.newConversation && field("Conversation", "The app says there is none yet"), r.ifRefused && field("If you refuse", plain(r.ifRefused)),
-        r.editedBy && field("Edited by", r.editedBy),
-        entry.needed > 1 && field("Approvals", `${entry.given} of ${entry.needed}`), noLinks(r.links))),
+    why,
     linksOf(r.links),
     checks,
     decisions(entry));
@@ -677,7 +678,7 @@ function request(entry) {
   const others = entry.approvers.filter((person) => !entry.answers.some((given) => given.person === person));
   const mine = entry.answers.some(({ person }) => person === me.person);
   const [yes, seen] = entry.canApprove && !me.stopped
-    ? approveButton([title, warnings, ...parts, r.warnings.includes("failed-check") && checks], actions,
+    ? approveButton([title, warnings, ...parts, why, r.warnings.includes("failed-check") && checks], actions,
       () => entry.mustAccept.length ? askAgain(actions, entry.mustAccept, buttons, () => answer("approve", { acknowledged: entry.mustAccept })) : answer("approve")) : [];
   const buttons = () => actions.replaceChildren(
     h("div", { className: "buttons" },
@@ -787,6 +788,12 @@ function votumArticle(item, about, ...more) {
   const post = r.comment && postOf(r.comment.post);
   const findings = r.findings.length > 0 && h("section", {}, h("h2", {}, "Findings"), h("ul", {}, r.findings.map((f) => h("li", {}, h("strong", {}, plain(f.title)), " · ", plain(`${f.seat} (${f.voter})`), `, score ${f.score}`, f.location && [" · ", h("code", {}, plain(f.location))], f.detail && h("p", {}, plain(f.detail))))));
   const where = linksOf(r.links);
+  const why = h("section", { className: "why" }, h("h2", {}, "Why"), h("p", { className: "lines" }, plain(r.why ?? "Not explained")), h("dl", {},
+    r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, r.askedBy.verified ? " (checked by Votum)" : " (not checked)")),
+    r.contactType && field("Contact", plain(r.contactType.replace("-", " "))),
+    r.newConversation && field("Conversation", "The app says there is none yet"),
+    r.ifRefused && field("If you refuse", plain(r.ifRefused)), field("Answer until", when(r.expiresAt)),
+    r.rules.deadlineAt !== undefined && field("The vote ends", r.rules.deadlineAt === null ? "No deadline" : when(r.rules.deadlineAt)), noLinks(r.links)));
   const article = h("article", { className: "request" }, head,
     overrule && h("p", { className: "banner wait" }, "The vote didn't let this through. The last word is yours: let it through anyway, or keep it blocked. Then this version can't go ahead without a person's approval, even if reviewers vote again."),
     r.comment && h("p", { className: "banner public" }, h("span", {}, h("strong", {}, "Public comment."), " It goes under somebody's post, where everyone can read it.")),
@@ -798,16 +805,11 @@ function votumArticle(item, about, ...more) {
     post,
     order,
     !overrule && findings,
-    h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why ?? "Not explained")), h("dl", {},
-      r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, r.askedBy.verified ? " (checked by Votum)" : " (not checked)")),
-      r.contactType && field("Contact", plain(r.contactType.replace("-", " "))),
-      r.newConversation && field("Conversation", "The app says there is none yet"),
-      r.ifRefused && field("If you refuse", plain(r.ifRefused)), field("Answer until", when(r.expiresAt)),
-      r.rules.deadlineAt !== undefined && field("The vote ends", r.rules.deadlineAt === null ? "No deadline" : when(r.rules.deadlineAt)), noLinks(r.links))),
+    why,
     !overrule && where,
     text && h("section", { className: "record" }, h("h2", {}, "What Votum records"), h("dl", {}, record)),
     more);
-  return { article, parts: [title, warnings, says, overrule && findings, post, ...order, !overrule && findings] };
+  return { article, parts: [title, warnings, says, overrule && findings, post, ...order, !overrule && findings, why] };
 }
 
 /** A request that waits for this person. The answer goes back to Votum. */
