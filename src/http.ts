@@ -382,7 +382,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     { method: "GET", path: "/api/me", who: "anyone", run: ({ request }) => {
       const person = personOf(request);
       return person
-        ? { person, owner: person === core.settings.owner, logBroken: !core.healthy, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), apps: core.apps.size, votum: !!votum }
+        ? { person, owner: person === core.settings.owner, logBroken: !core.healthy, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), votum: !!votum }
         : { person: null };
     } },
     { method: "POST", path: "/api/enrol/begin", who: "anyone", run: ({ body }) => {
@@ -427,7 +427,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
         (error) => ({ requests: [], problem: error.message }),
       ) : { requests: [] }]);
       // For the first steps on the empty page. Votum holds its own requests, so they don't count here.
-      const setup = { push: push.has(person), apps: core.apps.size, asked: core.entries.size > 0 };
+      const setup = { push: push.has(person), apps: core.apps.size > 0, asked: person === core.settings.owner ? core.entries.size > 0 : [...core.entries.values()].some(({ request }) => request.person === person) };
       return { ...state, waiting, votum: fromVotum, setup };
     } },
     { method: "GET", path: "/api/stops", who: "person", run: askStops },

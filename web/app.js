@@ -331,7 +331,10 @@ async function filterBy(name, value) {
 }
 
 async function queuePage(id) {
+  const turn = render;
   const queue = await stopsFrom(api("GET", "/api/queue"));
+  // Another page was opened meanwhile. This one must not change its address.
+  if (turn !== render) return;
   news = JSON.stringify([queue, me]);
   const all = itemsOf(queue);
   const items = all.filter(matches);
@@ -383,7 +386,7 @@ function firstSteps({ push, apps, asked }) {
     ["Notifications on this device", push, "PushManager" in window
       ? h("button", { className: "small", type: "button", onclick: press(async () => { await turnOnPush(); await show(); }) }, "Turn on")
       : h("small", {}, "This browser can't show them here. On an iPhone, add this page to the Home Screen first and open it from there.")],
-    !me.votum && ["An app that wants to send", apps > 0, me.owner ? h("a", { href: "/settings" }, "Add it in Settings") : h("small", {}, "The owner adds it.")],
+    !me.votum && ["An app that wants to send", apps, me.owner ? h("a", { href: "/settings" }, "Add it in Settings") : h("small", {}, "The owner adds it.")],
     !me.votum && ["A first request", asked, h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/api.md", target: "_blank", rel: "noopener noreferrer" }, "How an app asks")],
   ].filter(Boolean);
   if (steps.every(([, done]) => done)) return null;
@@ -467,10 +470,14 @@ function contentOf(content) {
 }
 
 const DIFF_LINES = { "@": "hunk", "+": "added", "-": "removed", "\\": "note" };
-/** One line of a diff. A carriage return at its end is written out, so that a change of line endings shows. */
+const LINE_ENDS = { " ": ["SP", "A space"], "\t": ["TAB", "A tab"], "\r": ["CR", "A carriage return"] };
+/** One line of a diff. What stands at its end and can't be seen is written out, so that a change of it shows. */
 const diffLine = (text) => {
-  const end = text.endsWith("\r");
-  return h("div", { className: DIFF_LINES[text[0]] ?? "same" }, plain(end ? text.slice(0, -1) : text), end && h("mark", { title: "A carriage return" }, "CR"));
+  const end = text.slice(1).match(/[\p{Zs}\t\r]*$/u)[0];
+  return h("div", { className: DIFF_LINES[text[0]] ?? "same" }, plain(end ? text.slice(0, -end.length) : text), [...end.matchAll(/(.|\r)\1*/gu)].map(([run, character]) => {
+    const [short, title] = LINE_ENDS[character] ?? [`U+${character.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`, "A kind of space"];
+    return h("mark", { title: `${title} at the end of the line` }, run.length > 1 ? `${short} ×${run.length}` : short);
+  }));
 };
 
 /** Every changed line, file by file. They are what is approved, together with the commit. */
@@ -479,7 +486,7 @@ function changesOf({ changes, revision }) {
   const count = (sign) => lines.filter((text) => text[0] === sign).length;
   return h("section", { className: "patches", "aria-label": "The changed lines" }, h("h2", {}, "The changed lines"),
     h("p", { className: "meta" }, `${changes.length} ${changes.length === 1 ? "file" : "files"}, ${count("+")} added and ${count("-")} removed lines, in `, h("code", {}, plain(revision)),
-      ". You approve exactly these lines and this commit."),
+      ". You approve exactly these lines and this commit. The app chose the files: the commit can hold more, such as pictures or files that only got a new name."),
     changes.map(({ file, previousFile, patch }) => h("section", { className: "file" },
       h("h3", {}, h("code", {}, plain(file))), previousFile && h("p", { className: "meta" }, "Renamed from ", h("code", {}, plain(previousFile))),
       h("div", { className: "diff" }, patch.split("\n").map(diffLine)))));
@@ -1235,8 +1242,13 @@ document.addEventListener("click", (event) => {
 navigator.serviceWorker?.register("/sw.js").catch(() => {});
 navigator.serviceWorker?.addEventListener("message", () => go("/"));
 
-/** A held Enter presses one button only, and not the next one that gets the focus. */
-document.addEventListener("keydown", (event) => { if (event.repeat && event.key === "Enter" && event.target.matches?.("button")) event.preventDefault(); });
+/** A held Enter presses one button only. It does nothing to what gets the focus next, such as another button or a field. */
+let enterOn = null;
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  if (!event.repeat) enterOn = event.target;
+  else if ([enterOn, event.target].some((node) => node?.matches?.("button"))) event.preventDefault();
+});
 
 /** Keys only move: to the next request, back, to the first, and to the filters. None answers, because a stray key or a spoken word could press it. */
 document.addEventListener("keydown", (event) => {

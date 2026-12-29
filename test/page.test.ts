@@ -160,12 +160,12 @@ test("R5: what an agent writes is shown as text, with hidden characters and the 
 
 test("a merge shows its changed lines with the commit, hidden characters written out, and they have to be read before Approve", { skip }, async (t) => {
   const { browser, ask, state, load } = await signedIn(t, { mobile: true });
-  const long = `@@ -1,90 +1,90 @@\n${"-Old line of the menu.\n+New line of the menu.\n".repeat(45)} if (guest\u202e) {}\r\n The last line.`;
+  const long = `@@ -1,90 +1,90 @@\n${"-Old line of the menu.\n+New line of the menu.\n".repeat(45)} if (guest\u202e) {}\r\n+Two  \t\n The last line.`;
   const sent = merge({ content: { changes: [...merge().content.changes, { file: "long.md", patch: long }] } });
   const asked = await ask(sent);
   await load();
-  for (const text of ["The changed lines", "3 files, 47 added and 46 removed lines, in 9f1c2ab44e07d1b0c5a8e3f6d2b7a9c0e4f81d35", "You approve exactly these lines and this commit.",
-    "menu.md", "hours.md", "Renamed from opening.md", "-Winter soup", "+Spring salad", "\\ No newline at end of file", "U+202E", "CR", "The last line.", "holds hidden characters"]) await browser.sees(text);
+  for (const text of ["The changed lines", "3 files, 48 added and 46 removed lines, in 9f1c2ab44e07d1b0c5a8e3f6d2b7a9c0e4f81d35", "You approve exactly these lines and this commit. The app chose the files",
+    "menu.md", "hours.md", "Renamed from opening.md", "-Winter soup", "+Spring salad", "\\ No newline at end of file", "U+202E", "CR", "SP ×2", "TAB", "The last line.", "holds hidden characters"]) await browser.sees(text);
   assert.deepEqual(await browser.run(`[...document.querySelectorAll(".diff")][0].querySelectorAll("div").length`), 5, "one row for each line");
   assert.deepEqual(await browser.run(`["hunk", "same", "removed", "added", "same"].map((name, index) => document.querySelector(".diff").children[index].className === name)`), [true, true, true, true, true]);
   assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
@@ -846,6 +846,27 @@ test("after an answer comes the next request in the list, and each one is read o
   assert.deepEqual(browser.errors, []);
 });
 
+test("a slow list that is out of date changes neither the address nor what comes next", { skip }, async (t) => {
+  const { browser, ask, load } = await signedIn(t);
+  const asked = [];
+  for (const to of ["ana@example.com", "ben@example.com", "cleo@example.com"]) asked.push(await ask(message({ content: { to: [to] } })));
+  await load();
+  await browser.click("Next");
+  await browser.until(`document.querySelector("main h1")?.innerText === "Email to ben@example.com"`);
+  await browser.run(`{ const real = fetch; window.fetch = async (url, ...rest) => { if (String(url).endsWith("/api/queue")) await new Promise((resolve) => setTimeout(resolve, 1000)); return real(url, ...rest); }; }`);
+  await browser.approve();
+  await browser.until(`location.pathname === "/"`);
+  await browser.click("Waiting");
+  await browser.until(`document.querySelector("main h1")?.innerText === "Email to cleo@example.com"`);
+  assert.equal(await browser.run("location.pathname"), `/r/${asked[2].requestId}`);
+  await browser.approve();
+  await browser.until(`location.pathname === "/"`);
+  await browser.click("History");
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.equal(await browser.run("location.pathname"), "/history");
+  assert.deepEqual(browser.errors, []);
+});
+
 test("while nothing is waiting, looking for news leaves the focus alone", { skip }, async (t) => {
   const { browser, ask, load } = await signedIn(t);
   await load();
@@ -900,6 +921,13 @@ test("#27: titles, names, errors at their field, focus after Back, and the keys 
   await browser.click("Back");
   await focused("Edit");
   assert.equal(await browser.run(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true }))`), false, "an Enter still held from Back doesn't press Edit");
+  assert.equal(await browser.run(`(() => {
+    const key = (repeat) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true }));
+    const refuse = [...document.querySelectorAll(".actions button")].find((button) => button.innerText === "Refuse");
+    refuse.focus(); key(false); refuse.click();
+    return document.activeElement.name + key(true) + key(false) + key(true);
+  })()`), "reasonfalsetruetrue", "an Enter held on Refuse writes nothing into the reason, and one pressed there does");
+  await browser.click("Back");
 
   await browser.click("Settings");
   await title("Settings");

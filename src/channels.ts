@@ -23,6 +23,10 @@ const oneLine = (value: string) => value.split(BREAK).join(" / ");
 /** Every line starts with "> ", so that none can pass for a line Human Review wrote. */
 const quoted = (value: string) => value.split(BREAK).map((line) => (line ? `> ${line}` : ">"));
 
+/** What stands at the end of a line of a diff and can't be seen, such as spaces or a carriage return, is written out. */
+const lineOfDiff = (line: string) => line.slice(0, 1) + line.slice(1).replace(/[\p{Zs}\t\r]+$/u, (end) =>
+  end.replace(/(.|\r)\1*/gu, (run, character: string) => `<U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}${run.length > 1 ? ` ×${run.length}` : ""}>`));
+
 /**
  * The whole request as plain text, as a channel must show or read it. The same request always gives the same text,
  * so its hash says what the person got. What an app wrote over several lines is quoted, each line with "> ", and the
@@ -65,9 +69,9 @@ export function textOf(request: Request, app: string): string {
       for (const change of content.changes) {
         add("File", change.file);
         add("Renamed from", change.previousFile);
-        lines.push(...quoted(change.patch));
+        lines.push(...quoted(change.patch.split("\n").map(lineOfDiff).join("\n")));
       }
-      lines.push("--- end of the changed lines ---");
+      lines.push("--- end of the changed lines ---", "The app chose these files. The commit can hold more, such as pictures or files that only got a new name.");
     }
   }
   if (thread) {

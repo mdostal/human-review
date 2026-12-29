@@ -98,8 +98,8 @@ body:has(.actions) #notice:not(:has(.bad)) { position: static; }
 .empty > .card { display: grid; gap: 4px; width: 100%; max-width: 420px; margin-top: 36px; padding-top: var(--hr-space-6); border-top: 1px solid var(--hr-hairline); text-align: left; }
 .setup { list-style: none; padding: var(--hr-space-3) 0 0; display: grid; gap: var(--hr-space-4); }
 .setup li { position: relative; min-height: 28px; padding: 2px 0 0 40px; font-weight: 600; }
-.setup li::before { content: "" / "Not done yet: "; position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; box-sizing: border-box; border: 2px solid var(--hr-border); border-radius: var(--hr-radius-full); }
-.setup li.done::before { content: "✓" / "Done: "; border-color: var(--hr-approved); background: var(--hr-approved-bg); color: var(--hr-approved); font-weight: 700; }
+.setup li::before { content: ""; content: "" / "Not done yet: "; position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; box-sizing: border-box; border: 2px solid var(--hr-border); border-radius: var(--hr-radius-full); }
+.setup li.done::before { content: "✓"; content: "✓" / "Done: "; border-color: var(--hr-approved); background: var(--hr-approved-bg); color: var(--hr-approved); font-weight: 700; }
 .setup li > * { display: block; width: fit-content; margin-top: var(--hr-space-1); font-weight: 400; font-size: var(--hr-text-base); }
 .setup button.small { margin: var(--hr-space-1) 0 0; font-weight: 600; }
 
@@ -128,6 +128,7 @@ dd .body { border-top: 0; padding-top: 0; font-size: inherit; }
 code.exact { display: block; white-space: pre-wrap; }
 .patches { border-top: 1px solid var(--hr-border); padding-top: var(--hr-space-4); }
 .patches h3 { font-size: var(--hr-text-base); margin: var(--hr-space-4) 0 var(--hr-space-2); }
+.patches code { white-space: break-spaces; }
 .diff { font: var(--hr-text-sm) var(--hr-font-mono); border: 1px solid var(--hr-border); border-radius: var(--hr-radius-sm); }
 .diff > div { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 var(--hr-space-2); min-height: 1.4em; }
 .diff .added { background: var(--hr-approved-bg); }

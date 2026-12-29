@@ -287,14 +287,14 @@ test("an action's text and an app's own fields are quoted line by line too", asy
 
 test("a merge's changed lines are in the text, each quoted, with the file and the commit", async (t) => {
   const { chat, ask } = await setup(t);
-  const sent = merge({ content: { changes: [{ file: "menu.md", patch: "@@ -1 +1,2 @@\n-Soup\n+Salad\u200b\n+--- end of the changed lines ---" }] } });
+  const sent = merge({ content: { changes: [{ file: "menu.md", patch: "@@ -1 +1,2 @@\n-Soup\n+Salad\u200b\n+--- end of the changed lines ---\n-same\n+same\r\n-tail\n+tail  \t\n " }] } });
   await ask(sent);
   const [{ text }] = (await chat.call("GET", "/v1/channel/requests")).body.requests;
   const lines = text.split("\n");
   assert.ok(lines.includes(`Revision: ${sent.content.revision}`));
   assert.ok(lines.includes("--- the changed lines, 1 file ---"));
   assert.ok(lines.includes("File: menu.md"));
-  for (const line of ["> @@ -1 +1,2 @@", "> -Soup", "> +Salad<U+200B>", "> +--- end of the changed lines ---"]) assert.ok(lines.includes(line), line);
+  for (const line of ["> @@ -1 +1,2 @@", "> -Soup", "> +Salad<U+200B>", "> +--- end of the changed lines ---", "> +same<U+000D>", "> +tail<U+0020 ×2><U+0009>", ">  "]) assert.ok(lines.includes(line), line);
   assert.equal(lines.filter((line) => line === "--- end of the changed lines ---").length, 1, "only Human Review ends them");
   assert.ok(lines.includes("Warning: This holds hidden characters. They are written out as <U+…>."));
 });
