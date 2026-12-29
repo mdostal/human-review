@@ -1,4 +1,4 @@
-/* Every movement of the app and the site. There are three, and each has a job.
+/* Every movement of the app and the site. There are four, and each has a job.
    With "reduce motion" on, nothing changes place or size: things fade, or change at once. */
 
 /* 1. Arrive. A message about what just happened comes in, so the eye finds it. */
@@ -11,6 +11,10 @@
 button, .button { transition: background-color var(--hr-dur-fast), border-color var(--hr-dur-fast), color var(--hr-dur-fast); }
 .primary { transition: none; }
 
+/* 4. Close. After your approval the sheet folds shut between its two edges, like the hands in the logo. The page turns at the same time, so nobody waits for it. */
+.answered { view-transition-name: sheet; }
+::view-transition-old(sheet) { animation: close var(--hr-dur-base) var(--hr-ease-out) both; }
+
 @media (prefers-reduced-motion: no-preference) {
   .notice, #log li + li { animation: arrive var(--hr-dur-base) var(--hr-ease-out); }
   button, .button { transition: background-color var(--hr-dur-fast), border-color var(--hr-dur-fast), color var(--hr-dur-fast), transform var(--hr-dur-fast) var(--hr-ease-out); }
@@ -19,5 +23,6 @@ button, .button { transition: background-color var(--hr-dur-fast), border-color 
   .primary { transition: transform var(--hr-dur-fast) var(--hr-ease-out); }
 }
 
+@keyframes close { to { transform: scaleY(0); } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes arrive { from { opacity: 0; transform: translateY(-8px); } }

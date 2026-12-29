@@ -127,6 +127,7 @@ code.exact { display: block; white-space: pre-wrap; }
 /* What has to be read before an approval, but isn't signed. */
 .warnings { list-style: none; padding: 0; display: grid; gap: 4px; }
 .warnings li { position: relative; padding: 10px 12px 10px 44px; border-left: 4px solid var(--hr-waiting); background: var(--hr-waiting-bg); font-weight: 600; line-height: 1.4; }
+.warnings blockquote { margin: 6px 0 0; font-weight: 400; white-space: break-spaces; overflow-wrap: anywhere; }
 .warnings li::before { content: "⚠\FE0E"; position: absolute; left: 14px; color: var(--hr-waiting); }
 .thread ol, .links, .checks, .files, .plain, .history { list-style: none; padding: 0; }
 .thread ol { display: grid; gap: var(--hr-space-4); }

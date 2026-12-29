@@ -300,8 +300,17 @@ const WARNINGS = {
   "failed-check": "The app's own check failed. See below.",
 };
 
-const warningsOf = (warnings = [], words) => warnings.length > 0
-  && h("ul", { className: "warnings", "aria-label": "Warnings" }, warnings.map((warning) => h("li", {}, words[warning] ?? plain(warning))));
+/** The person's own messages that nobody has answered come first on the page, whole, right in the warning about them. */
+const unansweredOf = (thread) => { const messages = thread?.messages ?? []; return messages.slice(messages.findLastIndex((message) => !message.mine) + 1); };
+/** What is new comes before the conversation. Only if something is unanswered and the warning can't show it, the conversation comes first. */
+const inOrder = ({ warnings = [], thread }, content, conversation) => {
+  const warned = warnings.includes("unanswered");
+  return (warned || thread?.unanswered) && !(warned && unansweredOf(thread).length) ? [conversation, content] : [content, conversation];
+};
+
+const warningsOf = (warnings = [], words, thread) => warnings.length > 0
+  && h("ul", { className: "warnings", "aria-label": "Warnings" }, warnings.map((warning) => h("li", {}, words[warning] ?? plain(warning),
+    warning === "unanswered" && unansweredOf(thread).map((message) => h("blockquote", {}, plain(message.text), h("span", { className: "meta" }, " · ", plain(message.at)))))));
 
 /** Votum's own policy says who may approve an offer. */
 const VOTUM_WARNINGS = { ...WARNINGS, offer: "This looks like an offer or names a price." };
@@ -390,6 +399,9 @@ function actionBar() {
   return bar;
 }
 
+/** After an approval the text folds shut, as the page turns (docs/motion.css). */
+const closeSheet = () => document.querySelector(".request > .card")?.classList.add("answered");
+
 /** The fade to a new page, while it runs. */
 let fading = null;
 
@@ -465,12 +477,12 @@ function noAnswerText({ request: { rule }, automaticAt, needsPerson }) {
 
 function request(entry) {
   const { request: r } = entry;
-  const unanswered = r.warnings.includes("unanswered");
   const path = `/api/requests/${r.requestId}`;
   const answer = async (choice, extra = {}) => {
     const body = { requestHash: entry.requestHash, choice, ...extra };
     const proof = await sign(await post(`${path}/challenge`, body));
     const after = await post(`${path}/answer`, { ...body, proof });
+    if (choice === "approve") closeSheet();
     go("/");
     notice(choice === "reject" ? `Refused. ${entry.app} gets your reason.` : after.state === "approved" ? `Approved. ${entry.app} can use it once, until ${when(after.expiresAt)}.` : `Approved by you. ${after.needed - after.given} more needed.`, choice === "reject" ? "" : "good");
   };
@@ -478,8 +490,8 @@ function request(entry) {
     h("input", { type: "checkbox", name: warning }), ACCEPT[warning]));
   const accepted = () => entry.mustAccept.filter((warning, index) => accepts[index].querySelector("input").checked);
   const thread = threadOf(r.thread);
-  const content = contentOf(r.content);
-  const warnings = warningsOf(r.warnings, me.owner ? { ...WARNINGS, offer: "This looks like an offer or names an amount of money." } : WARNINGS);
+  const parts = inOrder(r, contentOf(r.content), thread);
+  const warnings = warningsOf(r.warnings, me.owner ? { ...WARNINGS, offer: "This looks like an offer or names an amount of money." } : WARNINGS, r.thread);
   const checks = r.checks?.length > 0 && h("section", {}, h("h2", {}, r.editedBy ? "The app's checks, from before the edit" : "The app's checks"), h("ul", { className: "checks" }, r.checks.map((check) =>
     h("li", { className: check.passed ? "good" : "bad" }, h("strong", {}, check.passed ? "Passed: " : "Failed: "), plain(check.name), check.note && [" · ", plain(check.note)]))));
   const main = h("article", { className: "request" },
@@ -488,10 +500,7 @@ function request(entry) {
       h("h1", {}, plain(titleOf(r))),
       entry.state !== "pending" && h("p", {}, pill(entry), entry.replacedBy && [" ", h("a", { href: `/r/${entry.replacedBy}` }, "See the edited version")])),
     warnings,
-    // The owner should see an unanswered message before the new one.
-    unanswered && thread,
-    content,
-    !unanswered && thread,
+    parts,
     h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why)),
       h("dl", {}, r.askedBy && field("Asked by", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")), r.contactType && field("Contact", r.contactType.replace("-", " ")),
         r.newConversation && field("Conversation", "The app says there is none yet"), r.ifRefused && field("If you refuse", plain(r.ifRefused)),
@@ -508,7 +517,7 @@ function request(entry) {
   const others = entry.approvers.filter((person) => !entry.answers.some((given) => given.person === person));
   const mine = entry.answers.some(({ person }) => person === me.person);
   const [yes, seen] = entry.canApprove && !me.stopped
-    ? approveButton([warnings, ...(unanswered ? [thread, content] : [content, thread]), r.warnings.includes("failed-check") && checks], actions, () => answer("approve", entry.mustAccept.length ? { acknowledged: accepted() } : {})) : [];
+    ? approveButton([warnings, ...parts, r.warnings.includes("failed-check") && checks], actions, () => answer("approve", entry.mustAccept.length ? { acknowledged: accepted() } : {})) : [];
   const buttons = () => actions.replaceChildren(
     ...(yes ? accepts : []),
     h("div", { className: "buttons" },
@@ -609,12 +618,12 @@ function votumArticle(item, about, ...more) {
     field("Exact version", h("code", {}, plain(r.subject.revision))), Object.keys(r.subject.attributes ?? {}).length > 0 && field("Details", h("code", {}, plain(JSON.stringify(r.subject.attributes))))];
   const content = r.comment ? commentOf(r.comment) : r.message ? contentOf({ type: "message", ...r.message })
     : h("section", { className: "card" }, h("dl", {}, record), !overrule && r.body && h("div", { className: "body" }, plain(r.body)));
-  const warnings = warningsOf(r.warnings, VOTUM_WARNINGS);
+  const warnings = warningsOf(r.warnings, VOTUM_WARNINGS, r.thread);
   const says = (text || overrule) && r.body && h("section", { className: "says" }, h("h2", {}, "What Votum says"), h("p", { className: "lines" }, plain(r.body)));
   const thread = threadOf(r.thread);
-  // The post comes before the comment, as the conversation comes before a reply.
+  const order = inOrder(r, content, thread);
+  // The post comes before the comment under it.
   const post = r.comment && postOf(r.comment.post);
-  const unanswered = r.warnings?.includes("unanswered") || r.thread?.unanswered;
   const findings = r.findings.length > 0 && h("section", {}, h("h2", {}, "Findings"), h("ul", {}, r.findings.map((f) => h("li", {}, h("strong", {}, plain(f.title)), " · ", plain(`${f.seat} (${f.voter})`), `, score ${f.score}`, f.location && [" · ", h("code", {}, plain(f.location))], f.detail && h("p", {}, plain(f.detail))))));
   const where = linksOf(r.links);
   const article = h("article", { className: "request" }, head,
@@ -626,9 +635,7 @@ function votumArticle(item, about, ...more) {
     says,
     overrule && [findings, where],
     post,
-    unanswered && thread,
-    content,
-    !unanswered && thread,
+    order,
     !overrule && findings,
     h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why ?? "Not explained")), h("dl", {},
       r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, r.askedBy.verified ? " (checked by Votum)" : " (not checked)")),
@@ -639,7 +646,7 @@ function votumArticle(item, about, ...more) {
     !overrule && where,
     text && h("section", { className: "record" }, h("h2", {}, "What Votum records"), h("dl", {}, record)),
     more);
-  return { article, parts: [warnings, says, overrule && findings, post, ...(unanswered ? [thread, content] : [content, thread]), !overrule && findings] };
+  return { article, parts: [warnings, says, overrule && findings, post, ...order, !overrule && findings] };
 }
 
 /** A request that waits for this person. The answer goes back to Votum. */
@@ -654,6 +661,7 @@ function votumRequest(item) {
     const body = { choice, ...(reason.value.trim() && { reason: reason.value.trim() }), ...(acknowledged.length && { acknowledged }) };
     const proof = await sign(await post(`/api/votum/${requestHash}/challenge`, body));
     await post(`/api/votum/${requestHash}/answer`, { ...body, proof });
+    if (["approve", "overrule"].includes(choice)) closeSheet();
     go("/");
     notice("Votum has your answer.");
   };

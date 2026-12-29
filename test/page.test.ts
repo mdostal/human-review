@@ -166,8 +166,8 @@ test("Votum's message on a phone: whole, the unanswered one first, read to the e
   await load();
   for (const text of ["Email to priya@example.com", "sam@example.com", OWNER, "The menu", "The end.", "menu.pdf (20 KB)", "has no answer yet", "What Votum records"]) await browser.sees(text);
   await browser.sees("Round 1 was already sent.\n\nChecks that fail now, whatever others reported:\n- dlp: fail. <b>Names a client</b>");
-  const order = await browser.run(`["Round 1 was already sent", "Did you see my note?", "One more line"].map((text) => document.body.innerText.indexOf(text))`);
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), "Votum's words come first, then the conversation, then the message");
+  const order = await browser.run(`["Did you see my note?", "Round 1 was already sent", "One more line"].map((text) => document.body.innerText.indexOf(text))`);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "the unanswered message comes first, then Votum's words, then the new message");
   assert.equal(await browser.run(`!!document.querySelector("main .says").closest("details")`), false, "they are not folded away");
   assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
   await browser.until(still);
