@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Easy setup · screens · Human Review</title>
+<!-- PANT-4153. Mock screens for the owner's review, made with the page's own tokens and styles. Made-up people only. -->
+<link rel="stylesheet" href="../../../docs/tokens.css">
+<link rel="stylesheet" href="../../../web/style.css">
+<style>
+  body { padding: 32px; }
+  .sheet { display: grid; grid-template-columns: repeat(3, 420px); gap: 32px; align-items: start; }
+  .frame { border: 1px solid var(--hr-hairline); border-radius: var(--hr-radius-lg); background: var(--hr-canvas); overflow: hidden; box-shadow: 0 1px 3px rgb(15 30 51 / 0.12); }
+  .label { font: 700 var(--hr-text-sm) var(--hr-font-head); color: var(--hr-muted); margin: 0 0 8px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--hr-subtle); border-bottom: 1px solid var(--hr-hairline); font: 400 var(--hr-text-sm) var(--hr-font-mono); color: var(--hr-muted); }
+  .bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--hr-hairline); }
+  .bar span { margin-left: 8px; background: var(--hr-card); border-radius: 6px; padding: 2px 10px; flex: 1; }
+  .in { padding: 24px; display: grid; gap: 16px; }
+  .head { display: flex; align-items: center; gap: 10px; font: 700 var(--hr-text-lg) var(--hr-font-head); }
+  .head img { width: 28px; }
+  .count { font-size: var(--hr-text-sm); color: var(--hr-muted); font-weight: 600; }
+  .dots { display: flex; gap: 6px; }
+  .dots b { height: 6px; flex: 1; border-radius: 3px; background: var(--hr-hairline); }
+  .dots b.on { background: var(--hr-primary); }
+  .lead { color: var(--hr-muted); }
+  .card { background: var(--hr-card); border: 1px solid var(--hr-hairline); border-radius: var(--hr-radius-md); padding: 16px; display: grid; gap: 8px; }
+  .note { border-left: 4px solid var(--hr-primary); background: var(--hr-card); padding: 10px 12px; border-radius: 0 var(--hr-radius-sm) var(--hr-radius-sm) 0; font-size: var(--hr-text-sm); }
+  .sample { display: inline-block; justify-self: start; background: var(--hr-waiting-bg); color: var(--hr-waiting); font: 700 var(--hr-text-xs) var(--hr-font-body); padding: 2px 8px; border-radius: var(--hr-radius-full); }
+  .text { background: var(--hr-card); border-left: 4px solid var(--hr-ink); border-right: 4px solid var(--hr-primary); padding: 12px; white-space: pre-wrap; }
+  .ok { color: var(--hr-approved); font-weight: 700; }
+  .no { color: var(--hr-refused); font-weight: 700; }
+  ul.checks { list-style: none; padding: 0; display: grid; gap: 10px; }
+  ul.checks li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; }
+  .qr { width: 132px; height: 132px; background:
+    repeating-conic-gradient(var(--hr-ink) 0 25%, var(--hr-card) 0 50%) 0 0 / 22px 22px; border: 10px solid var(--hr-card); outline: 1px solid var(--hr-hairline); justify-self: center; }
+  .term { background: #0F1E33; color: #E3EBF6; font: 400 13px/1.55 var(--hr-font-mono); padding: 16px; white-space: pre-wrap; }
+  .term .p { color: #8CCAFF; }
+  .term .e { color: #FFB3B3; }
+  .term .d { color: #9FB2CC; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .error { border-left: 4px solid var(--hr-refused); background: var(--hr-refused-bg); padding: 12px; border-radius: 0 var(--hr-radius-sm) var(--hr-radius-sm) 0; }
+  table.addr { width: 100%; border-collapse: collapse; font-size: var(--hr-text-sm); }
+  table.addr td { padding: 8px 4px; border-top: 1px solid var(--hr-hairline); vertical-align: top; }
+  .caption { max-width: 420px; font-size: var(--hr-text-sm); color: var(--hr-muted); margin-top: 8px; }
+  h1.sheet-title { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<h1 class="sheet-title">Easy setup: the screens</h1>
+<p class="lead" style="margin-bottom:24px">PANT-4153 · for the owner's yes · made-up people only</p>
+<div class="sheet">
+
+<!-- 1 -->
+<div>
+  <p class="label">1 · The one command</p>
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span>Terminal</span></div>
+    <div class="term"><span class="p">olive@laptop ~ %</span> curl -fsSL https://mdostal.github.io/human-review/install.sh | sh
+
+Human Review 0.4.0
+<span class="d">✓ Downloaded Human Review and Node 22 into ~/.human-review/app
+✓ Checked both against their SHA-256 sums
+✓ Starts when you log in. To turn that off: human-review autostart off</span>
+
+Human Review is running at http://localhost:7806
+Your browser is opening to set it up.
+<span class="d">(Nothing to copy. If no browser opens, open the address above.)</span></div>
+  </div>
+  <p class="caption">Afterwards <code>human-review start</code> does the same and only opens the page. The code travels in the address the browser opens, never on the screen.</p>
+</div>
+
+<!-- 2 -->
+<div>
+  <p class="label">2 · Your name</p>
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span>localhost:7806/setup</span></div>
+    <div class="in">
+      <div class="head"><img src="../../../docs/assets/logo.svg" alt="">Human Review</div>
+      <div class="dots"><b class="on"></b><b></b><b></b></div>
+      <p class="count">Step 1 of 3</p>
+      <h1>What's your name?</h1>
+      <p class="lead">Your agents will ask you before they send anything. This is the name you sign in with. Agents never see it.</p>
+      <label>Name or email <input value="Olive"></label>
+      <button class="primary" style="justify-self:start">Next</button>
+    </div>
+  </div>
+  <p class="caption">The one-time code was in the address after <code>#</code>. The page has already removed it from the address bar and the history.</p>
+</div>
+
+<!-- 3 -->
+<div>
+  <p class="label">3 · Your passkey</p>
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span>localhost:7806/setup</span></div>
+    <div class="in">
+      <div class="head"><img src="../../../docs/assets/logo.svg" alt="">Human Review</div>
+      <div class="dots"><b class="on"></b><b class="on"></b><b></b></div>
+      <p class="count">Step 2 of 3</p>
+      <h1>Make your passkey</h1>
+      <p class="lead">A passkey is how you approve: your fingerprint, face or PIN. An agent can press a button, but it can't do that.</p>
+      <button class="primary" style="justify-self:start">Make a passkey</button>
+      <p class="note">This passkey works only on this computer, at localhost. You can add your phone later, with a passkey of its own.</p>
+    </div>
+  </div>
+  <p class="caption">No authenticator app. A second passkey needs an approval with this one (decision 1).</p>
+</div>
+
+<!-- 4 -->
+<div>
+  <p class="label">4 · A sample request</p>
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span>localhost:7806/setup</span></div>
+    <div class="in">
+      <div class="head"><img src="../../../docs/assets/logo.svg" alt="">Human Review</div>
+      <div class="dots"><b class="on"></b><b class="on"></b><b class="on"></b></div>
+      <p class="count">Step 3 of 3</p>
+      <h1>Try it once</h1>
+      <p class="lead">This is what an agent's request looks like. Read it, then approve it.</p>
+      <div class="card">
+        <span class="sample">Sample · nothing is sent</span>
+        <strong>Reply to Ben: Table for Friday</strong>
+        <p class="meta">Email to ben@example.com · asked by inbox-agent</p>
+        <div class="text">Hi Ben, your table for six is booked for Friday at 19:00.</div>
+        <p class="meta">Why: Ben asked for a table on Monday.</p>
+      </div>
+      <div class="row"><button class="primary">Approve with passkey</button><button>Refuse</button></div>
+    </div>
+  </div>
+  <p class="caption">The same layout as a real request. Kind <code>sample</code>: in the log, never usable by an app.</p>
+</div>
+
+<!-- 5 -->
+<div>
+  <p class="label">5 · Done</p>
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span>localhost:7806</span></div>
+    <div class="in">
+      <div class="head"><img src="../../../docs/assets/logo.svg" alt="">Human Review</div>
+      <h1>You're set up</h1>
+      <p><span class="ok">✓ Approved</span> the sample with your passkey. It's in your history.</p>
+      <p class="lead">Everything else is optional, whenever you want it:</p>
+      <div class="card"><strong>Add my phone</strong><span class="meta">Approve from anywhere. Takes about 5 minutes.</span></div>
+      <div class="card"><strong>Connect an app</strong><span class="meta">Let an agent or app ask you. Get its token here.</span></div>
+      <div class="card"><strong>Settings</strong><span class="meta">People, kinds of request, Portunus and Votum.</span></div>
+    </div>
+  </div>
+  <p class="caption">The Terminal also prints who set it up, with which passkey and when, and how to reset if that wasn't them.</p>
+</div>
+
+<!-- 6 -->
+<div>
+  <p class="label">6 · Add my phone</p>
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span>localhost:7806/settings/phone</span></div>
+    <div class="in">
+      <div class="head"><img src="../../../docs/assets/logo.svg" alt="">Human Review</div>
+      <h1>Add my phone</h1>
+      <p class="lead">Your phone reaches this computer through Tailscale, a private network only your devices are in. Tailscale can't read what you approve.</p>
+      <ul class="checks">
+        <li><span class="ok">✓</span><span>Tailscale is on this computer</span></li>
+        <li><span class="ok">✓</span><span>Signed in as olive@example.com</span></li>
+        <li><span class="no">✗</span><span><strong>HTTPS is off for your network.</strong><br><a href="#">Turn it on in Tailscale</a> (one switch), then come back.</span></li>
+        <li><span class="meta">○</span><span class="meta">Serve Human Review at your private address</span></li>
+        <li><span class="meta">○</span><span class="meta">Scan the code with your phone</span></li>
+      </ul>
+      <button style="justify-self:start">Check again</button>
+    </div>
+  </div>
+  <p class="caption">Each line is checked by the service. Steps it can do without an admin password, it does after an approval with the passkey. The last step shows a QR code with a one-time link.</p>
+</div>
+
+<!-- 7 -->
+<div>
+  <p class="label">7 · Two errors</p>
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span>Terminal inside an agent's app</span></div>
+    <div class="term"><span class="p">$</span> human-review start
+<span class="e">This terminal belongs to an agent (CLAUDECODE is set),
+and an agent must not set up Human Review.</span>
+Open Terminal yourself and run:  human-review start</div>
+    <div class="bar"><i></i><i></i><i></i><span>localhost:7806/setup</span></div>
+    <div class="in">
+      <div class="error"><strong>This link is used up.</strong><br>It was good for one setup, within 10 minutes. In your Terminal, run <code>human-review start</code> again.</div>
+    </div>
+  </div>
+  <p class="caption">Every error says what happened and what to do next. The full list is in the plan.</p>
+</div>
+
+<!-- 8 -->
+<div>
+  <p class="label">8 · Settings → Addresses</p>
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span>localhost:7806/settings</span></div>
+    <div class="in">
+      <h2>Addresses and passkeys</h2>
+      <p class="lead">A passkey belongs to one address. On a new address, you make a new one. Your history stays.</p>
+      <table class="addr">
+        <tr><td><code>http://localhost:7806</code><br><span class="meta">This computer only</span></td><td>1 passkey<br><span class="meta">iCloud Keychain</span></td></tr>
+        <tr><td><code>https://laptop.example.ts.net</code><br><span class="meta">Added Dec 30, approved by Olive</span></td><td>1 passkey<br><span class="meta">Olive's phone</span></td></tr>
+      </table>
+      <button style="justify-self:start">Add an address</button>
+    </div>
+  </div>
+  <p class="caption">Adding an address files a request that the owner approves with an existing passkey, then shows a one-time link for the new one.</p>
+</div>
+
+<!-- 9 -->
+<div>
+  <p class="label">9 · README, the short way first</p>
+  <div class="frame">
+    <div class="in" style="background:var(--hr-card)">
+      <h2>Set it up in five minutes</h2>
+      <p>In your own Terminal, not in an agent's app:</p>
+      <div class="term" style="border-radius:6px">curl -fsSL https://mdostal.github.io/human-review/install.sh | sh</div>
+      <p>On Windows, in PowerShell:</p>
+      <div class="term" style="border-radius:6px">irm https://mdostal.github.io/human-review/install.ps1 | iex</div>
+      <p class="meta">Your browser opens. Choose a name, make a passkey, approve a sample. No admin password, no files to edit.</p>
+      <p class="meta"><a href="#">Read the script first</a> · <a href="#">Later: your phone, Portunus, Votum</a></p>
+    </div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>
