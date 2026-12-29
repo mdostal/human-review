@@ -178,7 +178,7 @@ test("Votum: a message from the app's question to its result, the history, and S
   await ownApp("POST", "/v1/requests", message({ content: { to: ["kim@example.com"] } }));
   await browser.click("History");
   await browser.sees("Email to kim@example.com");
-  assert.deepEqual(await browser.run(`[...document.querySelectorAll(".history li")].map((row) => [row.querySelector(".what").innerText, row.querySelector(".pill").innerText.replace(/^\\W+/, ""), !!row.querySelector(".tag")])`), [
+  assert.deepEqual(await browser.run(`[...document.querySelectorAll(".history > li:has(.pill)")].map((row) => [row.querySelector(".what").innerText, row.querySelector(".pill").innerText.replace(/^\\W+/, ""), !!row.querySelector(".tag")])`), [
     ["Email to kim@example.com", "Waiting", false], ["Email to lena@example.com", "Cancelled", true], ["Email to ben@example.com", "Refused", true], ["Email to priya@example.com", "Sent", true],
   ]);
   const open = async (to: string) => { await browser.run(`[...document.querySelectorAll(".history a")].find((a) => a.innerText.includes("${to}")).click()`); };
