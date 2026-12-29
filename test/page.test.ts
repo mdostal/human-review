@@ -170,7 +170,8 @@ test("Votum's message on a phone: whole, the unanswered one first, read to the e
   assert.deepEqual(order, [...order].sort((a, b) => a - b), "Votum's words come first, then the conversation, then the message");
   assert.equal(await browser.run(`!!document.querySelector("main .says").closest("details")`), false, "they are not folded away");
   assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
-  await browser.until(`document.querySelector(".actions .primary").innerText === "Read on"`);
+  await browser.until(still);
+  assert.equal(await browser.run(`document.querySelector(".actions .primary").innerText`), "Read on");
   const step = await browser.run(`(() => { const bar = document.querySelector(".actions"), top = bar.getBoundingClientRect().top; bar.querySelector(".primary").click(); return [scrollY, top]; })()`);
   assert.ok(step[0] > 0 && step[0] < step[1], `"Read on" skips nothing: it moved ${step[0]} of ${step[1]}`);
   await browser.approve();
@@ -306,29 +307,42 @@ test("a slow Votum holds back neither the page and Stop all, nor what came of th
 });
 
 const long = (lines: number, name: string) => Array.from({ length: lines }, (_, i) => `${name} ${i} of the menu.`).join("\n");
-/** Every line of what is signed that has been whole on the screen so far. The page can't know that it is watched. */
-const watch = `(() => {
-  window.lines ??= new Set();
-  const all = new Set();
-  const top = Math.max(0, document.querySelector("#notice").getBoundingClientRect().bottom), bottom = Math.min(innerHeight, document.querySelector(".actions").getBoundingClientRect().top);
-  document.querySelectorAll(".warnings, .says, .thread, .card").forEach((part, p) => {
-    const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
-    for (let n = 0; texts.nextNode(); n++) {
-      const range = document.createRange();
-      range.selectNodeContents(texts.currentNode);
-      [...range.getClientRects()].forEach((box, i) => {
-        all.add([p, n, i].join());
-        if (box.top >= top && box.bottom <= bottom) lines.add([p, n, i].join());
-      });
-    }
-  });
-  return { label: document.querySelector(".actions .primary").innerText, missing: [...all].filter((line) => !lines.has(line)).length, all: all.size, room: bottom - top };
+/**
+ * Notes in each frame which lines of what is signed are whole on the screen, just before the browser draws it.
+ * Frames of the fade to a new page don't count. The page can't know that it is watched.
+ */
+const watcher = `(() => {
+  let bar;
+  const look = () => {
+    requestAnimationFrame(look);
+    const now = document.querySelector(".actions");
+    if (now !== bar) { bar = now; window.lines = new Set(); }
+    if (!bar || document.documentElement.matches(":active-view-transition")) return;
+    const all = new Set();
+    const top = Math.max(0, document.querySelector("#notice").getBoundingClientRect().bottom), bottom = Math.min(innerHeight, bar.getBoundingClientRect().top);
+    document.querySelectorAll(".warnings, .says, .thread, .card").forEach((part, p) => {
+      const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+      for (let n = 0; texts.nextNode(); n++) {
+        const range = document.createRange();
+        range.selectNodeContents(texts.currentNode);
+        [...range.getClientRects()].forEach((box, i) => {
+          all.add([p, n, i].join());
+          if (box.top >= top && box.bottom <= bottom) lines.add([p, n, i].join());
+        });
+      }
+    });
+    window.drawn = { missing: [...all].filter((line) => !lines.has(line)).length, all: all.size };
+  };
+  requestAnimationFrame(look);
 })()`;
-const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
+const watch = `({ label: document.querySelector(".actions .primary").innerText, ...window.drawn })`;
+/** The fade to a new page is over, and the page has counted what it shows. */
+const still = `!document.documentElement.matches(":active-view-transition") && new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))`;
 
 test("Read on: at every size, Approve comes only after each line of what is signed was on the screen", { skip }, async (t) => {
   const fake = await fakeVotum(t);
   const { browser, load } = await signedIn(t, { votum: fake.votum });
+  await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: watcher });
   for (const warnings of [[], ["unanswered", "placeholder", "failed-check"]]) {
     fake.items.length = 0;
     fake.add(votumMessage({ warnings, body: long(12, "Votum's line"), message: { body: long(50, "Line") }, thread: { ...conversation, id: "thread-481", unanswered: warnings.length > 0, messages: [{ from: "priya@example.com", at: "Monday", text: long(15, "Earlier"), mine: false }] } }));
@@ -337,14 +351,18 @@ test("Read on: at every size, Approve comes only after each line of what is sign
       await browser.resize(width, height, mobile);
       await load();
       await browser.sees("thread-481");
-      await settle();
-      let now = await browser.run(watch);
-      for (let i = 0; now.label === "Read on" && i < 100; i += 1) {
-        // Only while it still says so: on a slow machine it may have changed since, and then the key approves.
-        await browser.run(`document.querySelector(".actions .primary").innerText === "Read on" && document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }))`);
-        await settle();
-        now = await browser.run(watch);
-      }
+      // As fast as the page takes them, and only while it still says so: then the key approves.
+      const now = await browser.run(`new Promise((resolve) => {
+        const channel = new MessageChannel();
+        const end = performance.now() + 15000;
+        channel.port1.onmessage = () => {
+          const now = ${watch};
+          if (now.label !== "Read on" || performance.now() > end) return resolve(now);
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+          channel.port2.postMessage("");
+        };
+        channel.port2.postMessage("");
+      })`);
       assert.deepEqual([now.label, now.missing], ["Approve", 0], `${size}: ${now.missing} of ${now.all} lines never seen`);
       assert.ok(await browser.run(`(() => { const bar = document.querySelector(".actions"); return getComputedStyle(bar).position === "static" || bar.offsetHeight <= innerHeight / 2; })()`), `${size}: the bar leaves room`);
       assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, `${size}: nothing sticks out sideways`);
@@ -363,9 +381,9 @@ test("Read on: a jump to the end leaves the middle unread, and a short message n
     await browser.resize(width, height, mobile);
     await load();
     await browser.sees("Line 79 of");
-    await settle();
+    await browser.until(still);
     await browser.run("window.scrollTo(0, 1e6)");
-    await settle();
+    await browser.until(still);
     assert.equal(await label(), "Read on");
     const end = await browser.run("scrollY");
     await browser.click("Read on");
@@ -384,8 +402,65 @@ test("Read on: a jump to the end leaves the middle unread, and a short message n
   fake.add(votumMessage({ warnings: ["hidden-characters"], thread: { ...conversation, unanswered: false, messages: [{ from: "p", at: "x", text: long(12, "Earlier"), mine: false }] } }));
   await load();
   await browser.sees("Earlier 11");
-  await settle();
+  await browser.until(still);
   assert.equal(await label(), "Read on", "the conversation is still below");
+});
+
+test("Read on: taps on a frozen page and a held key get nobody past what was drawn", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { votum: fake.votum });
+  await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: watcher });
+  await browser.resize(1280, 900);
+  const open = async (lines: number) => {
+    fake.items.length = 0;
+    fake.add(votumMessage({ message: { body: long(lines, "Line") } }));
+    await load();
+    await browser.sees(`Line ${lines - 1} of`);
+    await browser.until(still);
+    await browser.run(`document.querySelector(".actions .primary").focus()`);
+    assert.equal((await browser.run(watch)).label, "Read on");
+  };
+  const key = (key: object) => browser.call("Input.dispatchKeyEvent", key);
+  const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+  const frozen = async (press: () => Promise<unknown>[]) => {
+    const busy = browser.run("(() => { for (const end = performance.now() + 600; performance.now() < end;); })()");
+    await Promise.all([busy, ...press()]);
+    await browser.until(still);
+    await browser.until(still);
+  };
+  const nothingMissed = async (what: string) => {
+    const { label, missing } = await browser.run(watch);
+    if (label === "Approve") assert.equal(missing, 0, `${what}: ${missing} lines never drawn`);
+    assert.equal(fake.items[0].state, "pending", what);
+    assert.equal(await browser.run(`document.querySelector(".actions .primary").getAttribute("aria-busy")`), null, `${what}: nothing was approved`);
+  };
+
+  // Long enough for two steps, so the third press would approve.
+  for (const lines of [60, 100]) {
+    await open(lines);
+    const { x, y } = await browser.run(`(({ left, top, width, height }) => ({ x: left + width / 2, y: top + height / 2 }))(document.querySelector(".actions .primary").getBoundingClientRect())`);
+    await frozen(() => [1, 2, 3].flatMap(() => ["mousePressed", "mouseReleased"].map((type) => browser.call("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }))));
+    await nothingMissed(`three taps, ${lines} lines`);
+
+    await open(lines);
+    await frozen(() => [1, 2, 3].flatMap(() => [key({ type: "keyDown", key: "a", text: "a" }), key({ type: "keyUp", key: "a" })]));
+    await nothingMissed(`three times "a", ${lines} lines`);
+
+    await open(lines);
+    await key({ type: "keyDown", text: "\r", ...enter });
+    await browser.until(still);
+    const after = await browser.run("scrollY");
+    assert.ok(after > 0, "Enter reads on");
+    for (let i = 0; i < 30; i += 1) await key({ type: "keyDown", text: "\r", autoRepeat: true, ...enter });
+    await browser.until(still);
+    assert.equal(await browser.run("scrollY"), after, "holding it does nothing more");
+    await key({ type: "keyUp", ...enter });
+    await nothingMissed(`Enter held, ${lines} lines`);
+  }
+  await browser.approve();
+  await browser.until(`!document.querySelector(".actions")`);
+  assert.equal(fake.items[0].state, "approved");
+  assert.deepEqual(browser.errors, []);
 });
 
 test("Votum resumed while Human Review is stopped: the page says so and can stop it again", { skip }, async (t) => {

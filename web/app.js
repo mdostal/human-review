@@ -382,39 +382,60 @@ function actionBar() {
   return bar;
 }
 
-/** An "Approve" button that says "Read on", and goes to what is still unread, until every line of these parts has been on the screen. */
+/** The fade to a new page, while it runs. */
+let fading = null;
+
+/**
+ * An "Approve" button that says "Read on", and goes to what is still unread, until every line of these parts has been on the screen.
+ * A line counts only once the browser drew a frame with it. A press before that does nothing, so nobody can get ahead of what is shown.
+ */
 function approveButton(parts, bar, approve, label = "Approve") {
   parts = parts.filter(Boolean);
   const unread = new Map();
-  let done = false;
-  const look = () => {
-    if (done || !parts.every((part) => part.isConnected)) return;
+  let frame = 0;
+  let before, counted;
+  const place = () => {
     const { offsetTop, height, scale } = window.visualViewport;
-    // Lines can stick out at the sides then.
-    button.textContent = scale > 1.01 ? "Zoom out to approve" : "Read on";
-    if (scale > 1.01) return;
-    const top = Math.max(offsetTop, $("notice").getBoundingClientRect().bottom);
-    const bottom = Math.min(offsetTop + height, bar.getBoundingClientRect().top);
-    for (const part of parts) {
-      const box = part.getBoundingClientRect();
-      const before = unread.get(part);
-      // Its lines are elsewhere now, for example because the phone was turned.
-      const gaps = before && Math.abs(before.height - box.height) < 1 ? before.gaps : [[0, box.height]];
-      unread.set(part, { height: box.height, gaps: gaps
-        .flatMap(([from, to]) => [[from, Math.min(to, top - box.top)], [Math.max(from, bottom - box.top), to]])
-        .filter(([from, to]) => to - from > 2) });
-    }
-    done = parts.every((part) => !unread.get(part).gaps.length);
-    if (done) button.textContent = label;
+    return { scale, top: Math.max(offsetTop, $("notice").getBoundingClientRect().bottom), bottom: Math.min(offsetTop + height, bar.getBoundingClientRect().top),
+      boxes: parts.map((part) => part.getBoundingClientRect()) };
   };
-  const button = h("button", { className: "primary", type: "button", onclick: press((event) => {
-    if (done) return approve(event);
-    look();
-    if (done || window.visualViewport.scale > 1.01) return;
-    const part = parts.find((part) => unread.get(part).gaps.length);
-    const line = part.getBoundingClientRect().top + unread.get(part).gaps[0][0];
-    window.scrollBy(0, line - $("notice").offsetHeight - 40);
-  }) }, "Read on");
+  const look = () => { frame ||= requestAnimationFrame(check); };
+  const check = () => {
+    frame = 0;
+    if (button.readyAt || !parts.every((part) => part.isConnected)) return;
+    const now = place();
+    // Lines can stick out at the sides then.
+    button.textContent = now.scale > 1.01 ? "Zoom out to approve" : "Read on";
+    if (now.scale > 1.01) return;
+    const drawn = !fading && JSON.stringify(now) === before;
+    before = fading ? undefined : JSON.stringify(now);
+    // Everything was in this place one frame ago already, so that frame showed it.
+    if (!drawn) return look();
+    parts.forEach((part, index) => {
+      const box = now.boxes[index];
+      const seen = unread.get(part);
+      // Its lines are elsewhere now, for example because the phone was turned.
+      const gaps = seen && Math.abs(seen.height - box.height) < 1 ? seen.gaps : [[0, box.height]];
+      unread.set(part, { height: box.height, gaps: gaps
+        .flatMap(([from, to]) => [[from, Math.min(to, now.top - box.top)], [Math.max(from, now.bottom - box.top), to]])
+        .filter(([from, to]) => to - from > 2) });
+    });
+    counted = before;
+    if (parts.some((part) => unread.get(part).gaps.length)) return;
+    button.textContent = label;
+    button.readyAt = performance.now();
+  };
+  const button = h("button", { className: "primary", type: "button",
+    // Holding Enter would press it again and again.
+    onkeydown: (event) => { if (event.repeat) event.preventDefault(); },
+    onclick: press((event) => {
+      // A press from before the button said "Approve" was meant for "Read on".
+      if (button.readyAt) return event.timeStamp >= button.readyAt ? approve(event) : undefined;
+      if (JSON.stringify(place()) !== counted) return look();
+      const part = parts.find((part) => unread.get(part).gaps.length);
+      const line = part.getBoundingClientRect().top + unread.get(part).gaps[0][0];
+      window.scrollBy(0, line - $("notice").offsetHeight - 40);
+    }) }, "Read on");
   whileShown(bar, look);
   return button;
 }
@@ -984,6 +1005,8 @@ async function load({ quiet = false } = {}) {
     const transition = document.startViewTransition(update);
     // A transition skipped by the next one, or by a resize, only loses its animation: the page itself is updated.
     transition.ready.catch(() => {});
+    fading = transition;
+    transition.finished.catch(() => {}).finally(() => { if (fading === transition) fading = null; });
     await transition.updateCallbackDone;
   }
   if (!quiet) { window.scrollTo(0, 0); $("main").focus({ preventScroll: true }); }
@@ -1014,6 +1037,8 @@ document.addEventListener("keydown", (event) => {
   const target = wanted && document.querySelector(wanted);
   if (!target) return;
   event.preventDefault();
+  // Pressed before the button said "Approve", while the page was busy.
+  if (event.timeStamp < target.readyAt) return;
   target.click();
 });
 
