@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { integer, line, list, object, optional, text } from "./validate.ts";
+import { parseMailConfig, type MailConfig } from "./mail.ts";
 import { Portunus, type PortunusConfig } from "./portunus.ts";
 import type { VerifierConfig } from "./verifier.ts";
 
@@ -18,6 +19,8 @@ export type Config = {
   votum?: { socket: string; tokenFile: string };
   /** Shows Portunus's requests, through its command line. See guide/portunus.md. */
   portunus?: PortunusConfig;
+  /** Emails each waiting request. Its key comes from the environment or a command, never from this file. See guide/setup.md. */
+  mail?: MailConfig;
 };
 
 export const homeDir = () => resolve(process.env.HUMAN_REVIEW_HOME ?? join(homedir(), ".human-review"));
@@ -42,6 +45,7 @@ const parse = object<Config>({
   pushContact: optional(line(300)),
   votum: optional(object({ socket: line(200), tokenFile: line(1000) })),
   portunus: optional(object({ command: list(line(1000), 20, 1), env: strings, timeoutSeconds: optional(integer(1, 60)), proofType: optional(line(60)) })),
+  mail: optional(parseMailConfig),
 });
 
 export function checkConfig(value: unknown): Config {

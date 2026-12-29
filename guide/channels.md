@@ -195,6 +195,8 @@ It answers with one JSON object:
 
 **Portunus doesn't have this command yet.** Its side is the issue "one proof, several methods".
 
+Human Review has this command too, for the other direction: `human-review verify --json` lets Votum check a one-press answer given on Human Review's page. It answers only for the method `signed-in` on the channel `page`, with `"checkedBy": "human-review"` and `"factors": ["signed-in"]`, once for each press. It is never a verifier for Human Review's own channels. See the Votum part of Setup.
+
 ### A module
 
 ```json

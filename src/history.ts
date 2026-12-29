@@ -8,7 +8,7 @@ const PAGE = 50;
 /** Where the next page starts: the last one shown of each kind, and the page of Votum's own history that held it. */
 type Place = { own?: string; votum?: string; page?: string; event?: number; without?: string };
 /** A settings change, an app or channel added or removed, a stop or a resume. Without tokens or proofs. */
-export type EventRow = { seq: number; at: number; type: string; by?: string; app?: string; channel?: string; person?: string; changes?: Change[] };
+export type EventRow = { seq: number; at: number; type: string; by?: string; app?: string; channel?: string; person?: string; changes?: Change[]; requests?: number; problem?: string };
 export type Change = { what: string; before?: string; after?: string };
 type Row = { own: Entry } | { votum: VotumPast } | { event: EventRow };
 export type Wanted = {
@@ -25,6 +25,10 @@ export type Wanted = {
 export const PAGE_CHANNEL = "page";
 /** What proved an answer on the page. */
 export const PASSKEY = "passkey";
+/** One press in a browser signed in with the passkey. */
+export const PRESS = "signed-in";
+/** How an answer was proved. An answer from before this was kept came on the page, with a passkey. */
+export const proofOf = ({ via, press }: { via?: { method: string }; press?: boolean }) => via?.method ?? (press ? PRESS : PASSKEY);
 /** The "proof" of a decision that no person made. */
 export const AUTOMATIC = "automatic";
 
@@ -59,7 +63,7 @@ function passes(row: Row, wanted: Wanted, appName: (id: string) => string): bool
     && (!wanted.app || appName(request.app) === wanted.app || usedBy === wanted.app) && (!wanted.kind || request.kind === wanted.kind)
     && (!wanted.person || answers.some(({ person }) => person === wanted.person))
     && (!wanted.channel || answers.some(({ via }) => (via?.channel ?? PAGE_CHANNEL) === wanted.channel))
-    && (!wanted.proof || (wanted.proof === AUTOMATIC ? !!automatic : answers.some(({ via }) => (via?.method ?? PASSKEY) === wanted.proof)))
+    && (!wanted.proof || (wanted.proof === AUTOMATIC ? !!automatic : answers.some((answer) => proofOf(answer) === wanted.proof)))
     // Only an approval sets when it runs out.
     && (!wanted.neverUsed || (expiresAt !== undefined && usedAt === undefined));
 }

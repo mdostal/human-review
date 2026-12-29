@@ -101,6 +101,7 @@ The token needs the scope `relay`.
 - **The last word:** when a vote falls short, Votum can ask the owner. **Let it through** needs a reason, **Keep it blocked** doesn't. A blocked version can't go ahead without a person's approval, even if reviewers vote again.
 - **History** shows Votum's requests together with the own ones, marked "Votum", and comments also "Public". The owner sees all of them, other people only what they were asked. If Votum is down or too old for this, a notice says that its items are missing.
 - **Stop all** stops Votum too, also when an app calls it. If that fails, the page says so in red and you can try again. Resuming Human Review doesn't resume Votum: only `votum resume` can, on Votum's computer. Until then the history says that Votum is stopped. If Votum is resumed while Human Review is still stopped, the page says so and can stop it again.
+- **One press for Votum** ([votum#18](https://github.com/mdostal/votum/issues/18)): for the kinds whose Votum policy allows the method `signed-in` by name, an answer can be one press in a browser signed in with the passkey, on an https address. Votum checks it itself, once, by running `human-review verify --json` with a `human-review.proof-verify/1` check. The running service answers through `verify.sock` in its folder, which only its own system user can open, so Votum has to run as that user. It says yes only for the method `signed-in` on the channel `page`, for exactly the person and the answer that were pressed, once, within a minute, and never for a passkey, a code or any other method. **Stop all** voids every press that wasn't checked yet. Without the running service, or when the folder or the socket can be reached by another system user, it answers `unavailable`; the folder has to be yours alone (`chmod 700`), or the service doesn't start with Votum. An offer and **Let it through** always take the passkey. What it means: for those kinds, Votum trusts Human Review to say who pressed, so a program that controls Human Review or your signed-in browser could answer them, and so could any program that runs as the same system user, because it can answer Votum's check in place of the service. Keep money, secrets, deletions and rule changes with the passkey. The page still asks for the passkey on Votum's requests until Votum's requests say which kinds allow one press.
 - **Notifications** come once for each request, also for one that arrived while Human Review was off. The first start with this version can repeat one for a request that already waits.
 
 ## Portunus requests
@@ -124,14 +125,58 @@ portunus review config --enable --url https://computer.example.ts.net --approver
 - A request in a format or with a field that this version doesn't know is shown without buttons.
 - **Notifications** come once for each request.
 
+## Requests by email
+
+Human Review can email each waiting request to the people who may answer it. The email holds the full text and the warnings, and one button, **Review and approve**, that opens the request on the page. **The link alone approves nothing.** Opening it, a preview or a mail scanner that follows it only shows the page. Without `mail` in the config, nothing changes.
+
+Add the sender and everyone's address to `~/.human-review/config.json`:
+
+```json
+"mail": {
+  "from": "review@example.com",
+  "to": { "you@example.com": "you@example.com" },
+  "sender": { "type": "smtp", "host": "smtp.example.com", "port": 465, "security": "tls", "user": "review@example.com", "key": { "env": "HUMAN_REVIEW_MAIL_KEY" } }
+}
+```
+
+- **`sender`** is one of:
+  - `smtp`, with `security` `tls`, `starttls`, or `none` only for a mail server on this machine. `user` and `key` go together.
+  - `http`, a mail service that takes a JSON POST with `from`, `to`, `subject`, `text` and `html` and a `Bearer` key, at an `https` `url`.
+  - `command`, an absolute path and its arguments. It gets the whole message on its standard input, such as `["/usr/sbin/sendmail", "-t"]`.
+- **The key** comes from the service's environment (`{ "env": "NAME" }`) or from a command that prints it (`{ "command": ["/absolute/path", "..."] }`), which gets only `PATH` and `HOME`. A key is never written in the config, never on the settings page and never in the log. If an error message holds the key, it is removed.
+- **`to`** names who gets email, person by person. Nobody else does.
+- **`waitSeconds`** (10 by default) collects what arrives together into one email.
+
+**The button opens the page's own address**, the `origin` in the config. It has to open where you read the email: with `http://localhost:7806` that is only this computer, and the email, the start of the service and **Settings** → **This device** say so. To answer from a phone or another computer, use an address they can reach, such as the Tailscale one from step 2.
+
+Use a key that only sends mail, and only for this. Then, under **Settings** → **This device**, choose **Send me a test**.
+
+- **Which requests:** those whose kind notifies (**Also notify phones and email** in the kind's settings), each version once, also after a restart. Not one that will be decided by itself before anyone could read it.
+- **In the email:** hidden characters are written out as `[U+200B]` and the warnings say the same as on the page. Addresses in the text are broken, like `example[.]com` and `https[:]//`, so that a request can't put its own links or buttons in the email. The only button is Human Review's own.
+- **An old email:** when the request was changed or answered since, the page says so and shows the request as it is now.
+- **If an email can't be sent,** it is tried again twice, the page says so, and nothing is approved. The log notes each email sent or failed, without its text, and what the mail server said without any address. **Send me a test** works once a minute.
+- Requests from Votum and Portunus get an email too. The page asks for your passkey on them, because they check the answer themselves, and the email and the page say so. Votum may take one press for the kinds its policy names; see the Votum part above.
+
+## One press
+
+For some kinds, a browser that is signed in with your passkey can answer with one press, without touching the passkey again. In a browser that isn't signed in, you sign in with the passkey once. Choose it per kind under **Settings** → **Kinds of approval** → **On the page, an answer takes**: **One press in a signed-in browser** or **A passkey each time**.
+
+- **A new install** starts with one press for `message.send` and `pull-request.merge`, and a passkey for the rest: money, secrets, deleting, settings, and every kind the settings don't name. `default` can't be one press. An install from before this version keeps the passkey everywhere until you change it.
+- **Only on an https address.** On `http://localhost` every answer needs the passkey, because a browser sends a localhost cookie to every port, so any program listening on another one could use it.
+- **The sign-in lasts seven days**, or until the service restarts. **Settings** → **This device** → **Sign out on every device** ends it everywhere.
+- **Another website can't use it.** The cookie is `SameSite=Strict`, and a one-press answer must come with this page's own `Origin` and, when the browser sends it, `Sec-Fetch-Site: same-origin`.
+- **The history** shows whether an answer was one press or a passkey, and whether it came from an email. An answer through a forwarded email still counts, but isn't marked as coming from an email. The filter **One press, signed in** finds them, and the export holds both.
+- **What it doesn't stop:** a program that controls your signed-in browser, such as an agent that clicks in it, can now approve these kinds. Only a passkey touch stops that. Keep one press for kinds where that is acceptable, and approve on a device that no agent uses.
+
 ## Files
 
 Everything is in `~/.human-review`, or in the folder that `HUMAN_REVIEW_HOME` names.
 
 | File | What it holds |
 |---|---|
-| `config.json` | The owner, the address, the port and how passkeys are checked |
+| `config.json` | The owner, the address, the port, how passkeys are checked and how email is sent, without its key |
 | `log.jsonl` | Every request, answer, use and setting, **with the full text of the messages**. Back it up, and don't share it |
+| `verify.sock` | Where `human-review verify` asks the running service about a press. Only with Votum |
 | `votum-seen.json` | Which of Votum's requests you were notified about, as hashes |
 | `portunus-seen.json` | The same for Portunus's requests |
 | `push.json` | The devices that get notifications, and the key for that |
