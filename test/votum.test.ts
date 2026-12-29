@@ -214,6 +214,26 @@ test("history: both kinds in time order, page by page, with search, state and a 
   assert.equal((await olive.call("GET", `/api/votum/${"c".repeat(64)}`)).status, 404);
 });
 
+test("history: a public comment is a line of its own, without its text, and its page says what became of it", async (t) => {
+  const fake = await fakeVotum(t);
+  const { signIn } = await service(t, { votum: fake.votum });
+  const used = fake.add(votumComment());
+  const changed = fake.add(votumComment({ comment: { body: "Glad to help.", post: { author: "Kim Park" } } }));
+  Object.assign(fake.items[0], { state: "used", decision: { choice: "approve", person: OWNER, at: "2026-01-06T10:00:00.000Z" }, use: { at: "2026-01-06T10:01:00.000Z" },
+    result: { outcome: "sent", reference: "comment-1", at: "2026-01-06T10:02:00.000Z" }, refusedUses: [{ code: "post-changed", at: "2026-01-06T10:03:00.000Z" }] });
+  Object.assign(fake.items[1], { state: "cancelled", decision: { choice: "approve", person: OWNER, at: "2026-01-06T11:00:00.000Z" } });
+  const olive = await signIn();
+  const rows = await all(olive);
+  const row = (hash: string) => rows.find(({ href }) => href === `/votum/${hash}`);
+  assert.deepEqual([row(used.requestHash).kind, row(used.requestHash).content, row(used.requestHash).state], ["comment.publish", { type: "comment", channel: "linkedin", author: "Sam Lee" }, "used"]);
+  assert.deepEqual([row(changed.requestHash).content.author, row(changed.requestHash).state], ["Kim Park", "cancelled"]);
+  assert.doesNotMatch(JSON.stringify(rows), /happy to help|glad to help|hiring|posts\/9312/i, "the list doesn't carry the comment, nor the post");
+  assert.deepEqual((await all(olive, { search: "glad to HELP" })).map(({ href }) => href), [`/votum/${changed.requestHash}`]);
+  assert.deepEqual((await all(olive, { state: "cancelled" })).length, 1);
+  const { body } = await olive.call("GET", `/api/votum/${used.requestHash}`);
+  assert.deepEqual([body.request.comment.post.url, body.result.reference, body.refusedUses[0].code], ["https://www.example.com/posts/9312", "comment-1", "post-changed"]);
+});
+
 test("history: a request that arrives between two pages moves nothing", async (t) => {
   const fake = await fakeVotum(t);
   const { signIn } = await service(t, { votum: fake.votum });
@@ -298,6 +318,10 @@ test("one push for each request of Votum, also for one that came while Human Rev
   await during(() => { fake.down = false; });
   assert.deepEqual(pushed, [first, second, whileOff]);
   assert.doesNotMatch(readFileSync(fake.seen, "utf8"), /priya|menu/i);
+  const comment = fake.add(votumComment()).requestHash;
+  await during();
+  assert.deepEqual(pushed, [first, second, whileOff, comment]);
+  assert.doesNotMatch(readFileSync(fake.seen, "utf8"), /happy|hiring|sam|example\.com/i, "a push never carries a comment");
 });
 
 test("hidden characters: the service, the page and Votum find the same ones", () => {
