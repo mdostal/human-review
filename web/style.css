@@ -162,6 +162,8 @@ html:has(.after-text) { scroll-padding-bottom: 0; }
 .actions:empty { display: none; }
 .actions .buttons > * { flex: 1; padding-inline: 8px; white-space: nowrap; }
 .actions .buttons > .primary { flex: 2; border-width: 2px; }
+/* Where the three don't fit side by side, the first has its own row, with "Read on" as well as with "Approve". */
+@media (max-width: 359px) { .actions .buttons > .primary { flex-basis: 100%; } }
 /* It works before every line was seen, but it doesn't approve yet, so it doesn't look like it. */
 .actions .primary:not(.ready, [aria-busy="true"]) { background: var(--hr-card); color: var(--hr-primary); }
 .actions .primary:not(.ready, [aria-busy="true"]):active { background: var(--hr-subtle); }

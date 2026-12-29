@@ -634,7 +634,7 @@ function votumArticle(item, about, ...more) {
   const findings = r.findings.length > 0 && h("section", {}, h("h2", {}, "Findings"), h("ul", {}, r.findings.map((f) => h("li", {}, h("strong", {}, plain(f.title)), " · ", plain(`${f.seat} (${f.voter})`), `, score ${f.score}`, f.location && [" · ", h("code", {}, plain(f.location))], f.detail && h("p", {}, plain(f.detail))))));
   const where = linksOf(r.links);
   const article = h("article", { className: "request" }, head,
-    overrule && h("p", { className: "banner wait" }, "The vote didn't let this through. The last word is yours: let it through anyway, or keep it blocked."),
+    overrule && h("p", { className: "banner wait" }, "The vote didn't let this through. The last word is yours: let it through anyway, or keep it blocked. Then this version can't go ahead without a person's approval, even if reviewers vote again."),
     r.comment && h("p", { className: "banner public" }, h("span", {}, h("strong", {}, "Public comment."), " It goes under somebody's post, where everyone can read it.")),
     r.rules?.mode === "shadow" && h("p", { className: "banner wait" }, "This is a trial run in Votum. Nothing acts on the result."),
     warnings,
@@ -678,8 +678,7 @@ function votumRequest(item) {
   const buttons = () => actions.replaceChildren(
     h("div", { className: "buttons" }, yes, !overrule && h("button", { type: "button", onclick: () => explain("abstain", "Abstain") }, "Abstain"),
       h("button", { className: "danger", type: "button", onclick: overrule ? answer("reject") : () => explain("reject", "Refuse") }, overrule ? "Keep it blocked" : "Refuse")),
-    seen,
-    overrule ? h("p", { className: "meta" }, "If you keep it blocked, this version can't go ahead without a person's approval, even if reviewers vote again.") : "");
+    seen);
   const explain = (choice, word) => {
     actions.replaceChildren(h("form", { onsubmit: answer(choice) },
       choice === "overrule" && mustAccept.length > 0 && h("p", { className: "accept" }, mustAccept.map((warning) => [ACCEPT[warning] ?? ["Votum warns: ", plain(warning)], " "])),
