@@ -31,7 +31,7 @@
     <a class="brand" href="#main"><img src="favicon.svg" alt="" width="32" height="32"> Human Review</a>
     <nav aria-label="Main">
       <a href="#try">Try it</a>
-      <a href="#rules">Rules</a>
+      <a href="#how">How it works</a>
       <a href="#install">Install</a>
       <a href="https://github.com/mdostal/human-review">GitHub</a>
     </nav>
@@ -58,8 +58,8 @@
         <div class="side">
           <h3>1. The agent tries to send</h3>
           <label for="draft">Text to send. Change it if you like.</label>
-          <textarea id="draft" rows="3">Hi Priya, lunch arrives on Thursday at 12:30. Olive</textarea>
-          <p class="buttons"><button type="button" id="send">Send as agent</button> <button type="button" id="reply">Priya writes back</button> <button type="button" id="reset">Start again</button></p>
+          <textarea id="draft" rows="2">Hi Priya, lunch arrives on Thursday at 12:30. Olive</textarea>
+          <p class="buttons"><button type="button" class="agent" id="send">Send as agent</button> <button type="button" id="reply">Priya writes back</button> <button type="button" class="link" id="reset">Start again</button></p>
           <div role="log" aria-label="What happened"><ol id="log"><li>Press Send as agent before you approve, and see what happens.</li></ol></div>
         </div>
         <div class="side">
@@ -93,10 +93,10 @@
     <section id="rules" class="split" aria-labelledby="rules-title">
       <h2 id="rules-title">You set the rules for each kind of approval</h2>
       <div>
-        <p>Who approves, how many people it takes, and what no answer means. At the start each kind needs one approval. Changing them needs your passkey.</p>
+        <p>You choose who approves, how many people it takes and what happens if nobody answers. This is how it starts, with one approval for each kind. Changing it needs your passkey.</p>
         <div class="scroll" tabindex="0" role="region" aria-labelledby="rules-title">
           <table>
-            <thead><tr><th scope="col">Kind</th><th scope="col">No answer</th></tr></thead>
+            <thead><tr><th scope="col">Kind</th><th scope="col">If nobody answers</th></tr></thead>
             <tbody>
               <tr><th scope="row">Send a message</th><td>Keeps waiting</td></tr>
               <tr><th scope="row">Merge a pull request</th><td>Keeps waiting</td></tr>
@@ -110,7 +110,7 @@
       </div>
     </section>
 
-    <section class="split" aria-labelledby="how-title">
+    <section id="how" class="split" aria-labelledby="how-title">
       <h2 id="how-title">How it works</h2>
       <div>
         <ol class="steps">
@@ -127,7 +127,7 @@
       <h2 id="install-title">Install</h2>
       <div>
         <p>You need Node 22.18 or later, and nothing else for the demo. It uses made-up requests and sends nothing.</p>
-        <div class="code"><pre id="commands"><code>git clone https://github.com/mdostal/human-review.git
+        <div class="code"><pre tabindex="0" id="commands"><code>git clone https://github.com/mdostal/human-review.git
 cd human-review
 npm run demo</code></pre><button type="button" id="copy">Copy</button></div>
         <h3>For real use</h3>
@@ -137,9 +137,14 @@ npm run demo</code></pre><button type="button" id="copy">Copy</button></div>
           <li>Add your phone, then the app that wants to send.</li>
         </ol>
         <p>The app needs only a few lines:</p>
-        <div class="code"><pre><code>const asked = await review.ask({ kind: "message.send", why, content, thread, contactType });
+        <div class="code"><pre tabindex="0"><code>const asked = await review.ask({
+  kind: "message.send",
+  why, content, thread, contactType,
+});
 const answer = await review.wait(asked.requestId);
-if (answer.state === "approved") await review.sendOnce(answer, readThread, send);</code></pre></div>
+if (answer.state === "approved") {
+  await review.sendOnce(answer, readThread, send);
+}</code></pre></div>
         <p class="buttons"><a class="button primary" href="https://github.com/mdostal/human-review/blob/main/guide/setup.md">Setup guide</a> <a class="button" href="https://github.com/mdostal/human-review/blob/main/guide/api.md">Connect an app</a></p>
         <div class="missing" id="missing">
           <h3>What isn't there yet</h3>

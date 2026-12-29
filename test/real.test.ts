@@ -140,9 +140,8 @@ test("Votum: a message from the app's question to its result, the history, and S
     return { subjectHash, use: (threadState = "s1") => app("POST", `/v1/ballots/${ballotId}/use`, { subjectHash, threadState }), ballotId };
   };
   const approve = async () => {
-    await browser.until(`!!document.querySelector("[name=unanswered]")`);
-    await browser.run(`document.querySelector("[name=unanswered]").click()`);
-    await browser.approve();
+    await browser.sees("has no answer yet");
+    await browser.approveAnyway();
     await browser.sees("Votum has your answer.");
   };
 
@@ -242,8 +241,9 @@ test("Votum: a panel says no, and the owner says no to one pull request and yes 
   ask("8");
   await reload();
   await browser.sees("Merge pull request 8");
+  await browser.until(`((next) => { if (next.innerText.startsWith("Read on")) next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
+  await browser.click("Let it through");
   await browser.type(".actions textarea", "The test comes on Monday");
-  await browser.until(`((next) => { if (next.innerText === "Read on") next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
   await browser.click("Let it through");
   await browser.sees("Votum has your answer.");
   assert.deepEqual([result("8").state, result("8").outcome], ["decided", true]);

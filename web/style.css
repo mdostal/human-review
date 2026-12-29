@@ -209,12 +209,15 @@ section.wide > button { justify-self: center; }
 
 .plain > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 56px; overflow-wrap: anywhere; }
 .kind { border-bottom: 1px solid var(--hr-hairline); }
-.kind summary { padding: var(--hr-space-3) 0; cursor: pointer; min-height: 48px; }
+.kind summary { position: relative; padding: var(--hr-space-3) 0 var(--hr-space-3) 28px; list-style: none; cursor: pointer; min-height: 48px; }
+.kind summary::-webkit-details-marker { display: none; }
+.kind summary::before { content: "+"; position: absolute; left: 0; color: var(--hr-primary); font-size: 1.2em; font-weight: 600; line-height: 1.3; }
+.kind[open] summary::before { content: "–"; left: var(--hr-space-4); }
 .kind summary .meta { display: block; }
 .kind summary code { color: var(--hr-muted); margin-left: 6px; font-size: var(--hr-text-sm); }
 .kind summary .pill { margin-top: 4px; }
 .kind[open] { margin: var(--hr-space-3) 0; border: 1px solid var(--hr-border); border-radius: var(--hr-radius-md); background: var(--hr-card); }
-.kind[open] summary { padding: var(--hr-space-3) var(--hr-space-4); }
+.kind[open] summary { padding: var(--hr-space-3) var(--hr-space-4) var(--hr-space-3) 44px; }
 .kind form { padding: var(--hr-space-2) var(--hr-space-4) var(--hr-space-4); max-width: 440px; }
 .add summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--hr-primary); font-weight: 600; cursor: pointer; }
 .add summary::before { content: "+"; width: 1.2em; font-size: 1.2em; }
@@ -252,7 +255,7 @@ section.wide > button { justify-self: center; }
   .card[aria-label] .field { grid-template-columns: 6rem minmax(0, 1fr); }
   .actions { margin-inline: 0; padding-inline: 0; }
   .actions .buttons > * { flex: 0 1 auto; min-width: 120px; }
-  .actions .buttons > .primary { flex: 0 1 auto; min-width: 160px; }
+  .actions .buttons > .primary { flex: 0 1 auto; min-width: 190px; }
 }
 @media (min-width: 960px) {
   .queue { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: var(--hr-space-16); }
@@ -262,6 +265,7 @@ section.wide > button { justify-self: center; }
   .rail ol { list-style: none; padding: 0; border-top: 1px solid var(--hr-hairline); }
   .rail li { border-bottom: 1px solid var(--hr-hairline); }
   .rail a { display: grid; gap: 2px; justify-items: start; padding: 12px 12px 12px 14px; border-left: 4px solid transparent; color: inherit; text-decoration: none; outline-offset: -3px; }
+  .rail .flag { font-weight: 600; }
   .rail a:hover { background: var(--hr-subtle); }
   .rail a[aria-current] { background: var(--hr-subtle); border-color: var(--hr-primary); }
   .flag { color: var(--hr-waiting); }

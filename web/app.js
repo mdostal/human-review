@@ -131,7 +131,7 @@ setInterval(() => document.querySelectorAll("time").forEach((node) => { node.tex
 function ago(at) {
   const seconds = Math.round((at - Date.now()) / 1000);
   const [size, unit] = Math.abs(seconds) < 60 ? [1, "second"] : Math.abs(seconds) < 3600 ? [60, "minute"] : Math.abs(seconds) < 86400 ? [3600, "hour"] : [86400, "day"];
-  return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(Math.trunc(seconds / size), unit);
+  return new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" }).format(Math.trunc(seconds / size), unit);
 }
 const duration = (seconds) => {
   if (seconds === 0) return "at once";
@@ -216,7 +216,7 @@ function signInPage() {
   const saved = localStorage.getItem("person") ?? "";
   return h("section", { className: "narrow" },
     h("h1", {}, "Sign in"),
-    h("p", { className: "lead" }, "Your passkey proves that it's you, here and for every approval."),
+    h("p", { className: "lead" }, "Here you read what your agents want to send, and approve or refuse it. Your passkey proves that it's you."),
     h("form", { onsubmit: press(async (event) => {
       const person = new FormData(event.target).get("person").trim();
       const { nonce, ...challenge } = await post("/api/sign-in/begin", { person });
@@ -224,7 +224,7 @@ function signInPage() {
       localStorage.setItem("person", person);
       await start();
     }) },
-      h("label", {}, "Name", h("input", { name: "person", value: saved, required: true, autocomplete: "username webauthn", autocapitalize: "none", spellcheck: false, placeholder: "you@example.com" })),
+      h("label", {}, "Email or name", h("input", { name: "person", value: saved, required: true, autocomplete: "username webauthn", autocapitalize: "none", spellcheck: false, placeholder: "you@example.com" })),
       h("button", { className: "primary" }, "Sign in with passkey")),
     h("p", {}, h("a", { href: "/enrol" }, "Set up a passkey on this device")));
 }
@@ -251,9 +251,12 @@ function enrolPage() {
 
 // ---- queue
 
+const SHORT_WARNINGS = { unanswered: "No answer yet", offer: "Offer or money", placeholder: "Placeholder", "hidden-characters": "Hidden characters", "failed-check": "Check failed" };
+const shortWarnings = (warnings = []) => warnings.map((warning) => SHORT_WARNINGS[warning] ?? "Warning").filter((word, index, all) => all.indexOf(word) === index).join(", ");
+
 const itemsOf = ({ waiting, votum }) => [
-  ...waiting.map((entry) => ({ href: `/r/${entry.request.requestId}`, id: entry.request.requestId, title: titleOf(entry.request), kind: nameOf(KINDS, entry.request.kind), at: entry.request.createdAt, flagged: entry.request.warnings.length > 0, entry })),
-  ...votum.requests.map((item) => ({ href: `/votum/${item.requestHash}`, id: item.requestHash, title: votumTitle(item), kind: `Votum · ${nameOf(KINDS, item.request.subject?.action ?? "unknown format")}`, at: Date.parse(item.request.createdAt), flagged: !!item.problem || item.request.warnings?.length > 0, isPublic: !item.problem && !!item.request.comment, votum: item })),
+  ...waiting.map((entry) => ({ href: `/r/${entry.request.requestId}`, id: entry.request.requestId, title: titleOf(entry.request), kind: entry.request.content.subject || nameOf(KINDS, entry.request.kind), at: entry.request.createdAt, warned: shortWarnings(entry.request.warnings), entry })),
+  ...votum.requests.map((item) => ({ href: `/votum/${item.requestHash}`, id: item.requestHash, title: votumTitle(item), kind: `Votum · ${item.request.message?.subject || nameOf(KINDS, item.request.subject?.action ?? "Unknown format")}`, at: Date.parse(item.request.createdAt), warned: item.problem ? "Can't be shown" : shortWarnings(item.request.warnings), isPublic: !item.problem && !!item.request.comment, votum: item })),
 ];
 
 async function queuePage(id) {
@@ -278,7 +281,8 @@ async function queuePage(id) {
     h("nav", { className: "rail", "aria-label": "Waiting requests" },
       h("h2", {}, `${items.length} waiting`),
       h("ol", {}, items.map((item) => h("li", {}, h("a", { href: item.href, ...(item === current && { "aria-current": "true" }) },
-        h("span", { className: "what" }, plain(item.title)), h("span", { className: "meta" }, item.isPublic && publicTag(), item.flagged && h("span", { className: "flag" }, h("span", { ariaHidden: "true" }, "⚠\uFE0E "), h("span", { className: "hide" }, "Has a warning. ")), item.kind, " · ", time(item.at)))))),
+        h("span", { className: "what" }, plain(item.title)), h("span", { className: "meta" }, item.isPublic && publicTag(), plain(item.kind), " · ", time(item.at)),
+        item.warned && h("span", { className: "meta flag" }, h("span", { ariaHidden: "true" }, "⚠\uFE0E "), item.warned))))),
       items.length > 1 && h("p", { className: "keys" }, h("kbd", {}, "j"), " next ", h("kbd", {}, "k"), " previous")),
     h("div", {},
       items.length > 1 && h("nav", { className: "step", "aria-label": "Requests one by one" },
@@ -316,10 +320,19 @@ const warningsOf = (warnings = [], words, thread) => warnings.length > 0
 const VOTUM_WARNINGS = { ...WARNINGS, offer: "This looks like an offer or names a price." };
 
 const ACCEPT = {
-  unanswered: "Send anyway, although my last message is unanswered",
-  placeholder: "The words in brackets are meant that way",
-  "failed-check": "Approve although a check failed",
+  unanswered: "Your last message is still unanswered.",
+  placeholder: "The words in brackets stay as they are.",
+  "failed-check": "A check failed.",
 };
+
+/** Some warnings need a second press. "Back" comes first, and a quick second tap does nothing, so nobody gets here and through by accident. */
+function askAgain(bar, warnings, back, approve) {
+  const text = h("p", { className: "accept", tabIndex: -1 }, warnings.map((warning) => [ACCEPT[warning] ?? ["Votum warns: ", plain(warning)], " "]));
+  const from = performance.now() + 500;
+  bar.replaceChildren(text, h("div", { className: "buttons" }, h("button", { type: "button", onclick: back }, "Back"),
+    h("button", { className: "primary ready", type: "button", onclick: press((event) => event.timeStamp > from ? approve() : undefined) }, "Approve anyway")));
+  text.focus();
+}
 
 /** Each on its own line, because one odd entry could look like two. */
 const people = (list) => list.map((person) => h("span", { className: "one" }, plain(person)));
@@ -399,19 +412,17 @@ function actionBar() {
   return bar;
 }
 
-/** After an approval the text folds shut, as the page turns (docs/motion.css). */
-const closeSheet = () => document.querySelector(".request > .card")?.classList.add("answered");
-
 /** The fade to a new page, while it runs. */
 let fading = null;
 
 /**
- * An "Approve" button that says "Read on", and goes to what is still unread, until every line of these parts has been on the screen.
+ * An "Approve" button that says "Read on to approve", and goes to what is still unread, until every line of these parts has been on the screen.
  * The second part of the answer says the same to a screen reader.
  * A line counts only once the browser drew a frame with it. A press before that does nothing, so nobody can get ahead of what is shown.
  */
 function approveButton(parts, bar, approve, label = "Approve") {
   parts = parts.filter(Boolean);
+  const more = label === "Approve" ? "Read on to approve" : "Read on";
   const unread = new Map();
   let frame = 0;
   let before, counted;
@@ -426,7 +437,7 @@ function approveButton(parts, bar, approve, label = "Approve") {
     if (button.readyAt || !parts.every((part) => part.isConnected)) return;
     const now = place();
     // Lines can stick out at the sides then.
-    button.textContent = now.scale > 1.01 ? "Zoom out to approve" : "Read on";
+    button.textContent = now.scale > 1.01 ? "Zoom out to approve" : more;
     if (now.scale > 1.01) return;
     const drawn = !fading && JSON.stringify(now) === before;
     before = fading ? undefined : JSON.stringify(now);
@@ -459,7 +470,7 @@ function approveButton(parts, bar, approve, label = "Approve") {
       const part = parts.find((part) => unread.get(part).gaps.length);
       const line = part.getBoundingClientRect().top + unread.get(part).gaps[0][0];
       window.scrollBy(0, line - $("notice").offsetHeight - 40);
-    }) }, "Read on");
+    }) }, more);
   whileShown(bar, look);
   return [button, status];
 }
@@ -482,13 +493,9 @@ function request(entry) {
     const body = { requestHash: entry.requestHash, choice, ...extra };
     const proof = await sign(await post(`${path}/challenge`, body));
     const after = await post(`${path}/answer`, { ...body, proof });
-    if (choice === "approve") closeSheet();
     go("/");
     notice(choice === "reject" ? `Refused. ${entry.app} gets your reason.` : after.state === "approved" ? `Approved. ${entry.app} can use it once, until ${when(after.expiresAt)}.` : `Approved by you. ${after.needed - after.given} more needed.`, choice === "reject" ? "" : "good");
   };
-  const accepts = entry.mustAccept.map((warning) => h("label", { className: "accept" },
-    h("input", { type: "checkbox", name: warning }), ACCEPT[warning]));
-  const accepted = () => entry.mustAccept.filter((warning, index) => accepts[index].querySelector("input").checked);
   const thread = threadOf(r.thread);
   const parts = inOrder(r, contentOf(r.content), thread);
   const warnings = warningsOf(r.warnings, me.owner ? { ...WARNINGS, offer: "This looks like an offer or names an amount of money." } : WARNINGS, r.thread);
@@ -517,9 +524,9 @@ function request(entry) {
   const others = entry.approvers.filter((person) => !entry.answers.some((given) => given.person === person));
   const mine = entry.answers.some(({ person }) => person === me.person);
   const [yes, seen] = entry.canApprove && !me.stopped
-    ? approveButton([warnings, ...parts, r.warnings.includes("failed-check") && checks], actions, () => answer("approve", entry.mustAccept.length ? { acknowledged: accepted() } : {})) : [];
+    ? approveButton([warnings, ...parts, r.warnings.includes("failed-check") && checks], actions,
+      () => entry.mustAccept.length ? askAgain(actions, entry.mustAccept, buttons, () => answer("approve", { acknowledged: entry.mustAccept })) : answer("approve")) : [];
   const buttons = () => actions.replaceChildren(
-    ...(yes ? accepts : []),
     h("div", { className: "buttons" },
       yes,
       r.content.type === "message" && !me.stopped && h("button", { type: "button", onclick: edit }, "Edit"),
@@ -654,29 +661,30 @@ function votumRequest(item) {
   const { requestHash, request: r, mustAccept } = item;
   const overrule = r.asks === "overrule";
   if (item.problem) return h("div", {}, votumArticle(item, "Votum").article);
-  const reason = h("textarea", { name: "reason", rows: overrule ? 1 : 2, maxLength: 2000, required: !overrule });
-  const accepts = mustAccept.map((warning) => h("label", { className: "accept" }, h("input", { type: "checkbox", name: warning }), ACCEPT[warning] ?? ["Approve although Votum warns: ", plain(warning)]));
+  const reason = h("textarea", { name: "reason", rows: 2, maxLength: 2000, required: true });
   const send = async (choice) => {
-    const acknowledged = ["approve", "overrule"].includes(choice) ? mustAccept.filter((warning, index) => accepts[index].querySelector("input").checked) : [];
+    const acknowledged = ["approve", "overrule"].includes(choice) ? mustAccept : [];
     const body = { choice, ...(reason.value.trim() && { reason: reason.value.trim() }), ...(acknowledged.length && { acknowledged }) };
     const proof = await sign(await post(`/api/votum/${requestHash}/challenge`, body));
     await post(`/api/votum/${requestHash}/answer`, { ...body, proof });
-    if (["approve", "overrule"].includes(choice)) closeSheet();
     go("/");
     notice("Votum has your answer.");
   };
   const answer = (choice) => press(() => send(choice));
   const actions = actionBar();
   const { article, parts } = votumArticle(item, `Votum · ${overrule ? "your last word" : "your vote"}`);
-  const [yes, seen] = me.stopped ? ["", ""] : approveButton(parts, actions, () => send(overrule ? "overrule" : "approve"), overrule ? "Let it through" : "Approve");
-  const buttons = () => actions.replaceChildren(...[...(me.stopped ? [] : accepts), overrule && h("label", {}, "Reason (needed to let it through)", reason),
+  const approve = overrule ? () => explain("overrule", "Let it through") : () => mustAccept.length ? askAgain(actions, mustAccept, buttons, () => send("approve")) : send("approve");
+  const [yes, seen] = me.stopped ? ["", ""] : approveButton(parts, actions, approve, overrule ? "Let it through" : "Approve");
+  const buttons = () => actions.replaceChildren(
     h("div", { className: "buttons" }, yes, !overrule && h("button", { type: "button", onclick: () => explain("abstain", "Abstain") }, "Abstain"),
       h("button", { className: "danger", type: "button", onclick: overrule ? answer("reject") : () => explain("reject", "Refuse") }, overrule ? "Keep it blocked" : "Refuse")),
     seen,
-    overrule ? h("p", { className: "meta" }, "If you keep it blocked, this version can't go ahead without a person's approval, even if reviewers vote again.") : ""].filter(Boolean));
+    overrule ? h("p", { className: "meta" }, "If you keep it blocked, this version can't go ahead without a person's approval, even if reviewers vote again.") : "");
   const explain = (choice, word) => {
-    actions.replaceChildren(h("form", { onsubmit: answer(choice) }, h("label", {}, `Why? Votum gets this answer.${choice === "reject" && (r.message || r.comment) ? " To change the text, say what to change." : ""}`, reason),
-      h("div", { className: "buttons" }, h("button", { className: choice === "reject" && "danger" }, word), h("button", { type: "button", onclick: () => { reason.value = ""; buttons(); } }, "Back"))));
+    actions.replaceChildren(h("form", { onsubmit: answer(choice) },
+      choice === "overrule" && mustAccept.length > 0 && h("p", { className: "accept" }, mustAccept.map((warning) => [ACCEPT[warning] ?? ["Votum warns: ", plain(warning)], " "])),
+      h("label", {}, `Why? Votum gets this answer.${choice === "reject" && (r.message || r.comment) ? " To change the text, say what to change." : ""}`, reason),
+      h("div", { className: "buttons" }, h("button", { className: choice === "reject" ? "danger" : choice === "overrule" ? "primary ready" : "" }, word), h("button", { type: "button", onclick: () => { reason.value = ""; buttons(); } }, "Back"))));
     reason.focus();
   };
   buttons();
@@ -923,7 +931,7 @@ function addApp(settings) {
 }
 
 const KINDS = {
-  default: "Anything else", "message.send": "Send a message", "pull-request.merge": "Merge a pull request",
+  default: "Anything else", "message.send": "Send a message", "pull-request.merge": "Merge a pull request", "comment.publish": "Post a comment",
   "portunus.password": "Read a password", "portunus.password.dev": "Read a test password",
 };
 

@@ -42,10 +42,10 @@ test("R5: a long message has to be on the screen to its end before Approve works
   const long = message();
   const asked = await ask({ ...long, content: { ...long.content, body: `Hi Priya,\n${"One more line of the menu.\n".repeat(80)}And we give you half off.` } });
   await load();
-  await browser.sees("Read on");
+  await browser.sees("Read on to approve");
   const label = () => browser.run(`document.querySelector(".actions .primary").innerText`);
   let presses = 0;
-  for (; await label() === "Read on" && presses < 30; presses += 1) {
+  for (; await label() === "Read on to approve" && presses < 30; presses += 1) {
     await browser.run(`document.querySelector(".actions .primary").click()`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -81,10 +81,10 @@ test("R7: the earlier message comes first, and approving takes a separate yes", 
   await browser.sees("has no answer yet");
   assert.ok(await browser.run(`document.body.innerText.indexOf("Did you see my note?") < document.body.innerText.indexOf("the menu is attached")`));
   await browser.approve();
-  await browser.sees("Accept the warning first");
-  assert.equal(state(asked), "pending");
-  await browser.run(`document.querySelector("[name=unanswered]").click()`);
-  await browser.approve();
+  await browser.click("Approve anyway");
+  assert.equal(await browser.run(`document.querySelector(".actions .accept").innerText.trim()`), "Your last message is still unanswered.", "a quick second tap does nothing");
+  await browser.click("Back");
+  await browser.approveAnyway();
   await browser.sees("Approved.");
   assert.equal(state(asked), "approved");
 });
@@ -171,14 +171,10 @@ test("Votum's message on a phone: whole, the unanswered one first, read to the e
   assert.equal(await browser.run(`!!document.querySelector("main .says").closest("details")`), false, "they are not folded away");
   assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
   await browser.until(still);
-  assert.equal(await browser.run(`document.querySelector(".actions .primary").innerText`), "Read on");
+  assert.equal(await browser.run(`document.querySelector(".actions .primary").innerText`), "Read on to approve");
   const step = await browser.run(`(() => { const bar = document.querySelector(".actions"), top = bar.getBoundingClientRect().top; bar.querySelector(".primary").click(); return [scrollY, top]; })()`);
   assert.ok(step[0] > 0 && step[0] < step[1], `"Read on" skips nothing: it moved ${step[0]} of ${step[1]}`);
-  await browser.approve();
-  await browser.sees("Accept the warning first");
-  assert.equal(item.state, "pending");
-  await browser.run(`document.querySelector("[name=unanswered]").click()`);
-  await browser.approve();
+  await browser.approveAnyway();
   await browser.sees("Votum has your answer.");
   assert.deepEqual([item.state, item.decision.acknowledged], ["approved", ["unanswered"]]);
   assert.deepEqual(browser.errors, []);
@@ -196,10 +192,7 @@ test("Votum's public comment on a phone: marked Public above its text, after the
   assert.equal(await browser.run(`document.querySelector(".post a").href`), "https://www.example.com/posts/9312");
   assert.equal(await browser.run(`!!document.querySelector(".rail .tag.public, .meta .tag.public")`), true, "the queue marks it Public");
   assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
-  await browser.approve();
-  await browser.sees("Accept the warning first");
-  await browser.run(`document.querySelector("[name=placeholder]").click()`);
-  await browser.approve();
+  await browser.approveAnyway();
   await browser.sees("Votum has your answer.");
   assert.deepEqual([item.state, item.decision.acknowledged], ["approved", ["placeholder"]]);
   assert.deepEqual(browser.errors, []);
@@ -357,7 +350,7 @@ test("Read on: at every size, Approve comes only after each line of what is sign
         const end = performance.now() + 15000;
         channel.port1.onmessage = () => {
           const now = ${watch};
-          if (now.label !== "Read on" || performance.now() > end) return resolve(now);
+          if (now.label !== "Read on to approve" || performance.now() > end) return resolve(now);
           document.querySelector(".actions .primary").click();
           channel.port2.postMessage("");
         };
@@ -384,9 +377,9 @@ test("Read on: a jump to the end leaves the middle unread, and a short message n
     await browser.until(still);
     await browser.run("window.scrollTo(0, 1e6)");
     await browser.until(still);
-    assert.equal(await label(), "Read on");
+    assert.equal(await label(), "Read on to approve");
     const end = await browser.run("scrollY");
-    await browser.click("Read on");
+    await browser.click("Read on to approve");
     assert.ok(await browser.run("scrollY") < end, "it goes back to the first line that was skipped");
     await browser.approve.call({ ...browser, click: async () => {} });
   }
@@ -403,7 +396,7 @@ test("Read on: a jump to the end leaves the middle unread, and a short message n
   await load();
   await browser.sees("Earlier 11");
   await browser.until(still);
-  assert.equal(await label(), "Read on", "the conversation is still below");
+  assert.equal(await label(), "Read on to approve", "the conversation is still below");
 });
 
 test("Read on: taps on a frozen page and a held key get nobody past what was drawn", { skip }, async (t) => {
@@ -418,7 +411,7 @@ test("Read on: taps on a frozen page and a held key get nobody past what was dra
     await browser.sees(`Line ${lines - 1} of`);
     await browser.until(still);
     await browser.run(`document.querySelector(".actions .primary").focus()`);
-    assert.equal((await browser.run(watch)).label, "Read on");
+    assert.equal((await browser.run(watch)).label, "Read on to approve");
   };
   const key = (key: object) => browser.call("Input.dispatchKeyEvent", key);
   const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
@@ -552,8 +545,9 @@ test("Votum's request without a deadline can be answered and says so", { skip },
   const item = fake.add(votumRequest({ asks: "overrule", seat: null, rules: { ...rules, deadlineAt: null } }));
   await load();
   await browser.sees("No deadline");
+  await browser.until(`((next) => { if (next.innerText.startsWith("Read on")) next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
+  await browser.click("Let it through");
   await browser.type(".actions textarea", "It is urgent");
-  await browser.until(`((next) => { if (next.innerText === "Read on") next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
   await browser.click("Let it through");
   await browser.sees("Votum has your answer.");
   assert.equal(item.state, "overruled");
@@ -576,7 +570,7 @@ test("Read on: nothing counts as read while the page is zoomed in with two finge
   assert.equal(await label(), "Zoom out to approve");
   await browser.click("Zoom out to approve");
   await browser.call("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
-  await browser.until(`document.querySelector(".actions .primary").innerText === "Read on"`);
+  await browser.until(`document.querySelector(".actions .primary").innerText === "Read on to approve"`);
   await browser.approve();
   await browser.sees("Votum has your answer.");
   assert.deepEqual(browser.errors, []);
@@ -657,15 +651,14 @@ test("Votum's panel fell short: letting it through needs a reason and reading", 
   const { browser, load } = await signedIn(t, { votum: fake.votum });
   const item = fake.add(fallenShort());
   await load();
-  const yes = async () => {
-    await browser.until(`((next) => { if (next.innerText === "Read on") next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
-    await browser.click("Let it through");
-  };
-  await yes();
-  await browser.sees("Say why.");
+  await browser.until(`((next) => { if (next.innerText.startsWith("Read on")) next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
+  await browser.click("Let it through");
+  await browser.until(`document.activeElement === document.querySelector(".actions textarea")`);
+  await browser.click("Let it through");
+  assert.equal(await browser.run(`document.querySelector(".actions textarea").validity.valueMissing`), true);
   assert.equal(item.state, "pending");
   await browser.type(".actions textarea", "The form is behind the login");
-  await yes();
+  await browser.click("Let it through");
   await browser.sees("Votum has your answer.");
   assert.deepEqual([item.state, item.decision.choice, item.decision.reason], ["overruled", "overrule", "The form is behind the login"]);
   await browser.click("History");
