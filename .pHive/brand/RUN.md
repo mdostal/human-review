@@ -9,5 +9,6 @@
 | 4. Logo files | none (potrace) | Traced from the picked picture: 99.5 percent overlap, no edge off by more than one pixel of it | `logo/`, `logo/USAGE.md`, the icons in `docs/` | done |
 | 5. Motion | motion-director | Followed its rules: plain CSS, three movements with a reason each (a fourth, smooth scrolling, went in the review; a fifth, a closing sheet, lost the vote), a version for reduced motion. No opening animation | `docs/motion.css` | done |
 | 6. Tokens | plugin-hive:design-system | Its own ui-designer agent made 68 tokens. `scripts/tokens.mjs` makes the CSS and fails in `npm run verify` on a difference or low contrast | `tokens.json`, `tokens-preview.html`, `docs/tokens.css`, `scripts/tokens.mjs` | done |
-| 7. Screens | plugin-hive:design | | | not run |
-| 8. Judge the screens | plugin-hive:design-review, ariadne-ui-overhaul | | | not run |
+| 7. Screens | plugin-hive:design | Its own accessibility, motion and ui-designer agents. The Frame0 tool is not installed ("Frame0 CLI not found"), so the wireframes are text, as the skill allows. Its two questions to the owner moved to STOP 3 | `.pHive/design/app-and-site/`, `.pHive/design/index.yaml`, `web/`, `docs/` | done |
+| 8a. Review | plugin-hive:design-review | Its four agents. 43 findings: 1 blocking, 19 significant, 23 cosmetic. Verdict: needs revision. Fixed in the loops, or decided by the votes | `.pHive/audits/ui-audit/2026-12-28T235124/` | done |
+| 8b. Three loops | ariadne-ui-overhaul | Three loops with two votes of the thirty. App 6.25 to 6.41, site 6.59 to 6.75, complexity down, no contrast failure | `.pHive/audits/ariadne/2026-12-29/` | done; the strict gate (no group lower than in pass 1) is not met, see `report.md` |
