@@ -88,7 +88,8 @@
 <li><code>people</code> are those who may still answer and aren't blocked on this channel.</li>
 <li><code>text</code> is what the person must get, whole: who asks, why, the message or action, the warnings and the conversation with its id. Show it as it is.<ul>
 <li>What an app wrote over several lines (the message, an action's text, its own fields' values and each message in the conversation) is quoted: every line starts with <code>&gt; </code>. Everything else is on one line, with <code> / </code> where the app had a line break. So a line without <code>&gt; </code> was always written by Human Review, and an app can't make up a second recipient or a second message. A phone agent may read <code>&gt; </code> as &quot;quote&quot;.</li>
-<li>Hidden characters are written out as <code>&lt;U+…&gt;</code>.</li>
+<li>The changed lines of a pull request are quoted too, file by file, and end with a sentence that the commit can hold more files.</li>
+<li>Hidden characters are written out as <code>&lt;U+…&gt;</code>. So are spaces, tabs and a carriage return at the end of a changed line, such as <code>&lt;U+0020 ×2&gt;</code> for two spaces.</li>
 </ul></li>
 <li><code>version</code> changes whenever anything in the answer does.</li>
 <li><code>fits</code> is false when <code>text</code> is longer than this channel can carry. Then send the person <code>pageUrl</code> instead.</li>
