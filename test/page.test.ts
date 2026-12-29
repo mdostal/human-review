@@ -801,7 +801,7 @@ test("the waiting list filters by app, kind and warning, and says what it leaves
   await browser.sees("Filter: 1 of 3 shown");
   await rail("Merge pull request 12");
   assert.equal(await browser.run(`document.querySelector("main h1").innerText`), "Merge pull request 12");
-  assert.equal(await browser.run(`document.activeElement?.name`), "app", "the focus stays in the filter");
+  await browser.until(`document.activeElement?.name === "app"`, "the focus stays in the filter");
 
   await choose("app", "");
   await choose("kind", "message.send");
