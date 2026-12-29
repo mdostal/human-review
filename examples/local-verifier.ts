@@ -34,7 +34,7 @@ export function create({ origin, code = "DEMO" }: { origin: string; code?: strin
   return {
     proofType: "local",
     async registerBegin(input) {
-      if (input.code !== code) no("wrong_code");
+      if (input.code !== code) throw new Refusal("proof-refused", "This code is wrong or too old. Get a new one.", 422);
       const { id, challenge } = issue(input.person);
       return { registrationId: id, publicKey: {
         challenge, rp: { id: rpId, name: "Human Review demo" }, user: { id: bytes(sha(Buffer.from(input.person)).toString("base64url")).toString("base64url"), name: input.person, displayName: input.person },

@@ -1,0 +1,784 @@
+Human Review: text wireframes, app and site
+Frame0 is not installed, so these are text layouts. Sizes, tokens and classes: brief.md. True-size picture: v1.png.
+
+  [Waiting]        current tab, 3px blue line below       ( Button )       outlined button
+  [[ Button ]]     filled button                          < Read on >      outlined, 2px blue edge
+  # and %          the two hands: ink above, blue below. Only around the text that is signed.
+  !                warning: amber ground, 4px edge        |                thin line at the left
+  ....             hairline                               ===              top of the answers, stays on the screen
+  text_            link
+  CAPITALS         only stand for bold in this file. On the screen there are no labels in capitals.
+Light and dark have the same layout.
+
+================ PHONE, 390 px ================
+
+P1. Request, message: on opening
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings    ( Stop all ) |
+|----------------------------------------------|
+| Previous            1 of 7            Next   |
+|                                              |
+| Mailer . message.send . 2 minutes ago        |
+| EMAIL TO priya@example.com   (22px, h1)      |
+|                                              |
+| ! Your last message in this conversation     |
+| ! has no answer yet.                         |
+|                                              |
+| ! This looks like an offer or names an       |
+| ! amount of money. The owner has to          |
+| ! approve it too.                            |
+|                                              |
+| Conversation so far                          |
+| The message goes into mail-481               |
+| | priya@example.com  Mon 09:12               |
+| | Hi Olive, could you cater lunch ...        |
+|    | You  Mon 11:40                          |
+|    | Happy to! Do you need ...               |
+|                                              |
+|==============================================|
+| [ ] Send anyway, although my last message    |
+|     is unanswered                            |
+| < Read on >     ( Edit )  ( Refuse )         |
+| There is more to read.                       |
+| Your passkey confirms either answer. ...     |
++----------------------------------------------+
+
+P2. The same, scrolled to the end: every line was seen
+The bar has the same height as in P1.
++----------------------------------------------+
+| ##########  ink edge, 4px  ##############    |
+| | From     olive@example.com           |     |
+| | To       (priya@example.com)         |     |
+| | Subject  Re: Catering for Thursday   |     |
+| | .....................................|     |
+| | Hi Priya,                            |     |
+| | We can cater lunch for 20 people on  |     |
+| | Thursday for $380, including drinks. |     |
+| | Shall I book it?                     |     |
+| | Olive                                |     |
+| %%%%%%%%%%  blue edge, 4px  %%%%%%%%%%%%%    |
+|                                              |
+| Why                                          |
+| Priya's lunch is on Thursday ...             |
+| Asked by       inbox-agent (the app ...)     |
+| If you refuse  Priya gets no answer today.   |
+|                                              |
+| Where to check                               |
+| The conversation_  mail.example.com          |
+| https://mail.example.com/thread/481          |
+| ..........................................   |
+| What happened            (all of it 14px)    |
+| Asked      App  Mailer   Kind  Send ...      |
+| Answered   Nobody has answered yet.          |
+| Used       Not used: it waits ...            |
+|==============================================|
+| [ ] Send anyway, although my last message    |
+|     is unanswered                            |
+| [[ Approve ]]   ( Edit )  ( Refuse )         |
+| You have seen every line.                    |
+| Your passkey confirms either answer. ...     |
++----------------------------------------------+
+
+P3. Request, action (pull request) with a failed check
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings    ( Stop all ) |
+|----------------------------------------------|
+| Previous            2 of 7            Next   |
+|                                              |
+| Mailer . pull-request.merge . 4 minutes ag   |
+| MERGE PULL REQUEST 12: ADD THE SPRING MENU   |
+|                                              |
+| ! The app's own check failed. See below.     |
+|                                              |
+| ##########  ink edge, 4px  ##############    |
+| | Target         example/cafe#12       |     |
+| | Exact version  9f1c2ab44e07d1b0c5    |     |
+| %%%%%%%%%%  blue edge, 4px  %%%%%%%%%%%%%    |
+|                                              |
+| Why                                          |
+| ...                                          |
+| The app's checks                             |
+| Passed: Tests . 48 of 48                     |
+| Failed: Menu prices match the till           |
+|==============================================|
+| [ ] Approve although a check failed          |
+| [[ Approve ]]            ( Refuse )          |
+| You have seen every line.                    |
+| Your passkey confirms either answer. ...     |
++----------------------------------------------+
+
+P4. Request, the app's own fields
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings    ( Stop all ) |
+|----------------------------------------------|
+| Previous            3 of 7            Next   |
+|                                              |
+| PAY THE BAKERY'S INVOICE FOR MARCH           |
+|                                              |
+| ! This looks like an offer or names ...      |
+|                                              |
+| ##########  ink edge, 4px  ##############    |
+| | The app's own fields                 |     |
+| | The app chose these names itself. ...|     |
+| | Pay to   Rye & Co                    |     |
+| | Amount   412.50 EUR                  |     |
+| | Note     Invoice 2026-03             |     |
+| %%%%%%%%%%  blue edge, 4px  %%%%%%%%%%%%%    |
+|==============================================|
+| [[ Approve ]]            ( Refuse )          |
+| You have seen every line.                    |
+| Your passkey confirms either answer. ...     |
++----------------------------------------------+
+
+P5. Refuse: the bar changes, the page does not
++----------------------------------------------+
+| | Thursday for $380, including drinks. |     |
+| | Shall I book it?                     |     |
+| | Olive                                |     |
+| %%%%%%%%%%  blue edge, 4px  %%%%%%%%%%%%%    |
+|                                              |
+|==============================================|
+| Why not? The app gets this answer.           |
+| [                                      ]     |
+| [______________________________________]     |
+| ( Refuse )               ( Back )            |
++----------------------------------------------+
+
+P6. Edit: a draft, so no hands around it
+No bar at the bottom while editing.
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings    ( Stop all ) |
+|----------------------------------------------|
+| ! Your last message in this conversation     |
+| ! has no answer yet.                         |
+|                                              |
+| Conversation so far                          |
+| The message goes into mail-481               |
+| | priya@example.com  Mon 09:12               |
+| | Hi Olive, could you cater lunch ...        |
+| +-- 1px edge, round corners -----------+     |
+| | Subject                              |     |
+| | [ Re: Catering for Thursday        ] |     |
+| | Message                              |     |
+| | [ Hi Priya,                        ] |     |
+| | [ ... 12 rows, 16px                ] |     |
+| | [[ Save and review ]]  ( Back )      |     |
+| +--------------------------------------+     |
+| Why ...                                      |
++----------------------------------------------+
+
+P7. Votum, message
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings    ( Stop all ) |
+|----------------------------------------------|
+| Previous            4 of 7            Next   |
+|                                              |
+| Votum . your vote . 1 minute ago             |
+| EMAIL TO priya@example.com                   |
+|                                              |
+| ! Your last message in this conversation     |
+| ! has no answer yet.                         |
+|                                              |
+| || What Votum says                           |
+| || Three reviewers read this. Two ...        |
+|                                              |
+| Conversation so far                          |
+| The message goes into mail-481               |
+| | priya@example.com  Mon 09:12               |
+| | Hi Olive, could you cater lunch ...        |
+| ##########  ink edge, 4px  ##############    |
+| | From / To / Subject                  |     |
+| | The text                             |     |
+| %%%%%%%%%%  blue edge, 4px  %%%%%%%%%%%%%    |
+| Why ... Where to check ...                   |
+| ..........................................   |
+| What Votum records       (all of it 14px)    |
+|==============================================|
+| [ ] Send anyway, although my last message    |
+|     is unanswered                            |
+| Reason (needed to refuse or abstain)         |
+| [______________________________________]     |
+| < Read on >  ( Abstain )  ( Refuse )         |
+| There is more to read.                       |
+| To change the text, refuse and say ...       |
++----------------------------------------------+
+
+P8. Votum, public comment
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings    ( Stop all ) |
+|----------------------------------------------|
+| Previous            5 of 7            Next   |
+|                                              |
+| PUBLIC COMMENT ON LINKEDIN UNDER A POST      |
+| BY SAM LEE                                   |
+|                                              |
+| ! Public comment. It goes under somebody's   |
+| ! post, where everyone can read it.          |
+|                                              |
+| || What Votum says                           |
+| || You are asked to decide ...               |
+|                                              |
+| The post it goes under                       |
+| | By       Sam Lee                           |
+| | Address  www.example.com_                  |
+| |          https://www.example.com/...       |
+| | The post, 16px                             |
+|                                              |
+| ##########  ink edge, 4px  ##############    |
+| | ! Public: everyone can read this     |     |
+| | From   olive                         |     |
+| | Where  LinkedIn, as a comment ...    |     |
+| | .....................................|     |
+| | Happy to help with the move ... 18px |     |
+| %%%%%%%%%%  blue edge, 4px  %%%%%%%%%%%%%    |
+|==============================================|
+| Reason (needed to refuse or abstain)         |
+| [______________________________________]     |
+| < Read on >  ( Abstain )  ( Refuse )         |
+| There is more to read.                       |
+| To change the text, refuse and say ...       |
++----------------------------------------------+
+
+P9. Votum, last word
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings    ( Stop all ) |
+|----------------------------------------------|
+| Previous            6 of 7            Next   |
+|                                              |
+| MERGE PULL REQUEST 14: NEW OPENING HOURS     |
+|                                              |
+| ! The vote didn't let this through. The      |
+| ! last word is yours: ...                    |
+|                                              |
+| || What Votum says                           |
+| || Two of three reviewers have to ...        |
+|                                              |
+| Findings                                     |
+| Sunday is missing from the table . ...       |
+|                                              |
+| Where to check ...                           |
+|                                              |
+| ##########  ink edge, 4px  ##############    |
+| | What     Merge pull request 14 ...   |     |
+| | Action   pull-request.merge          |     |
+| | Target   example/cafe#14             |     |
+| %%%%%%%%%%  blue edge, 4px  %%%%%%%%%%%%%    |
+|==============================================|
+| Reason (needed to let it through)            |
+| [______________________________________]     |
+| [[ Let it through ]]        ( No )           |
+| You have seen every line.                    |
+| After a no, this version can't go ...        |
++----------------------------------------------+
+
+P10. Votum, unknown format
+x: red ground, 4px red edge. No answers.
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings    ( Stop all ) |
+|----------------------------------------------|
+| Previous            7 of 7            Next   |
+|                                              |
+| SOMETHING NEW                                |
+|                                              |
+| x Votum sent a request in a format that      |
+| x this version doesn't know. ... It can't    |
+| x be answered here.                          |
++----------------------------------------------+
+
+P11. Everything is stopped
+The message on top is neutral (grey-blue ground), not green. No main button, no status line.
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings                 |
+|----------------------------------------------|
+| | Stopped. Nothing can be sent until ...     |
+|                                              |
+| x Everything is stopped. By olive@..., now.  |
+| x Nothing can be sent, not even what ...     |
+| x ( Resume with passkey )                    |
+|                                              |
+| Previous            1 of 7            Next   |
+|                                              |
+| ... the request as in P1 ...                 |
+|==============================================|
+| ( Edit )                 ( Refuse )          |
+| Everything is stopped, so you can only ...   |
++----------------------------------------------+
+
+P12. The log is damaged (on every page but History)
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings    ( Stop all ) |
+|----------------------------------------------|
+| x The log is damaged. Nothing is approved    |
+| x or used until it is fixed. See what to     |
+| x do_                                        |
+|                                              |
+| ... the page ...                             |
++----------------------------------------------+
+
+P13. Votum is missing from the queue
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings    ( Stop all ) |
+|----------------------------------------------|
+| ! Requests from Votum are missing here.      |
+| ! ...the reason...                           |
+|                                              |
+| ... the queue, or "Nothing is waiting" ...   |
++----------------------------------------------+
+
+P14. Nothing is waiting
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings    ( Stop all ) |
+|----------------------------------------------|
+|                                              |
+|                                              |
+|                (hands, 96px)                 |
+|                                              |
+|             NOTHING IS WAITING               |
+|      When an agent wants to send some-       |
+|      thing, it shows up here.                |
+|                                              |
+| ..........................................   |
+| To finish setting up                         |
+| Turn on notifications on this device_        |
+|                                              |
+|                                              |
+| (free space, nothing stretches)              |
++----------------------------------------------+
+
+P15. Loading (after 300 ms)
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings    ( Stop all ) |
+|----------------------------------------------|
+| Loading...            (16px, muted, still)   |
++----------------------------------------------+
+
+P16. It didn't load
++----------------------------------------------+
+| (hands) Human Review                         |
+| Waiting  [History]  Settings    ( Stop all ) |
+|----------------------------------------------|
+|                                              |
+|                                              |
+|             THIS DIDN'T LOAD                 |
+|      Human Review can't be reached.          |
+|      Nothing was approved.                   |
+|                                              |
+|              ( Try again )                   |
+|                                              |
+|                                              |
+| (free space)                                 |
++----------------------------------------------+
+
+P17. Sign in
++----------------------------------------------+
+| (hands 44px) HUMAN REVIEW   (22px)           |
+|----------------------------------------------|
+|                                              |
+| SIGN IN                                      |
+|                                              |
+| Your passkey proves that it's you, here      |
+| and for every approval.                      |
+|                                              |
+| Name                                         |
+| [ you@example.com                      ]     |
+| [[        Sign in with passkey        ]]     |
+|                                              |
+| Set up a passkey on this device_             |
++----------------------------------------------+
+
+P18. Add a passkey, with an error
+Without an error the red line is not there and takes no space.
++----------------------------------------------+
+| (hands 44px) HUMAN REVIEW                    |
+|----------------------------------------------|
+| x The passkey check said no: ...             |
+|                                              |
+| SET UP A PASSKEY                             |
+|                                              |
+| 1. On the computer that runs Portunus, run   |
+|    portunus passkey enroll-code ...          |
+| 2. Type the code here within 10 minutes.     |
+|                                              |
+| Name, exactly as in the command              |
+| [ olive@example.com                    ]     |
+| Code                                         |
+| [ WRONG                (mono)          ]     |
+| [[          Create passkey            ]]     |
+|                                              |
+| Back to sign in_                             |
++----------------------------------------------+
+
+P19. History
++----------------------------------------------+
+| (hands) Human Review                         |
+| Waiting  [History]  Settings    ( Stop all ) |
+|----------------------------------------------|
+| HISTORY                                      |
+|                                              |
+| v The log is intact. 14 entries, ... 14px    |
+| Export the log_ . To check a copy ...        |
+| ..........................................   |
+| Search                                       |
+| [ Name, text or kind                   ]     |
+| State              Person                    |
+| [ All         v]   [ Anyone      v]          |
+| Channel            Proof                     |
+| [ Any         v]   [ Any         v]          |
+| App                Kind                      |
+| [ Any         v]   [ Any         v]          |
+| From               To                        |
+| [ mm/dd/yyyy   ]   [ mm/dd/yyyy  ]           |
+| Show                                         |
+| [ ] Only approved but never used             |
+| [x] Settings, apps, channels and stops ...   |
+| ..........................................   |
+| 6 shown.                                     |
+| ..........................................   |
+| Email to priya@example.com     (o Waiting)   |
+| Mailer . message.send . 2 minutes ago        |
+| ..........................................   |
+| Email to priya@example.com    (v Approved)   |
+| Mailer . message.send . olive@... (Passkey)  |
+| ..........................................   |
+| App added: Mailer       (normal weight)      |
+| olive@example.com . 2 days ago               |
+| ..........................................   |
+|                ( Show older )                |
+| Settings, apps, channels and stops           |
+| ... rows as above ...                        |
++----------------------------------------------+
+
+P20. History, nothing found or nothing there
+Without any filter the count line is empty.
++----------------------------------------------+
+| (hands) Human Review                         |
+| Waiting  [History]  Settings    ( Stop all ) |
+|----------------------------------------------|
+| ... log line and filters as in P19 ...       |
+| ..........................................   |
+| Nothing matches.   (count line)              |
+| ..........................................   |
+|                                              |
+| Nothing matches.   or                        |
+| Nothing has been asked yet.                  |
+|                                              |
++----------------------------------------------+
+
+P21. History, log damaged
++----------------------------------------------+
+| (hands) Human Review                         |
+| Waiting  [History]  Settings    ( Stop all ) |
+|----------------------------------------------|
+| HISTORY                                      |
+|                                              |
+| x The log is damaged from entry 9: it ...    |
+| x The 8 entries before it are intact.        |
+| x 1. What to do first                        |
+| x 2. What to do then                         |
+|                                              |
+| ... filters and rows as in P19 ...           |
++----------------------------------------------+
+
+P22. An answered request
+No bar.
++----------------------------------------------+
+| (hands) Human Review                         |
+| [Waiting]  History  Settings    ( Stop all ) |
+|----------------------------------------------|
+| Back to history_                             |
+| Mailer . message.send . 3 hours ago          |
+| EMAIL TO ben@example.com                     |
+| (v Sent)                                     |
+|                                              |
+| ##########  ink edge, 4px  ##############    |
+| | From / To / Subject                  |     |
+| | .....................................|     |
+| | The text that was signed             |     |
+| %%%%%%%%%%  blue edge, 4px  %%%%%%%%%%%%%    |
+|                                              |
+| Why ... Where to check ...                   |
+| ..........................................   |
+| What happened                                |
+| Asked  ...                                   |
+| Answered  Approved by olive@example.com ...  |
+| Used  Used by Mailer ...                     |
++----------------------------------------------+
+
+P23. Settings, one kind open
+Not the owner: a "! Only the owner can change these." banner on top, fields disabled, no buttons.
++----------------------------------------------+
+| (hands) Human Review                         |
+| Waiting  History  [Settings]    ( Stop all ) |
+|----------------------------------------------|
+| SETTINGS                                     |
+| ..........................................   |
+| This device                                  |
+| Signed in as olive@example.com.              |
+| ( Turn on notifications )  ( Sign out )      |
+| ..........................................   |
+| Kinds of approval                            |
+| A kind is what an app asks for, ...          |
+| +-- open: white, 1px edge -------------+     |
+| | v Anything else  default             |     |
+| | Approvals needed  [ 1              ] |     |
+| | Who can approve                      |     |
+| | [x] olive@example.com                |     |
+| | If nobody answers [ Keep waiting  v] |     |
+| | [[ Save with passkey ]]              |     |
+| +--------------------------------------+     |
+| > Send a message  message.send               |
+|   1 approval; no answer: keeps waiting       |
+| ..........................................   |
+| > Read a test password                       |
+|   (! Needs no person)                        |
+| ..........................................   |
+| + Add a kind                                 |
+| ..........................................   |
+| People                                       |
+| olive@example.com (owner)                    |
+| sam@example.com               ( Remove )     |
+| + Add a person                               |
+| ..........................................   |
+| Apps ... Channels ... as People              |
++----------------------------------------------+
+
+================ WIDE, 1280 px ================
+
+W1. Queue and request
+List 280px, gap 64px, request at most 720px. The list and the bar stay while the text scrolls.
+Votum requests use the same columns, with the parts in the order of P7 to P9.
++----------------------------------------------------------------------------------------------------+
+| (hands) Human Review   [Waiting]   History   Settings                              ( Stop all )    |
+|----------------------------------------------------------------------------------------------------|
+| 5 waiting                       Mailer . message.send . 2 minutes ago                              |
+| ............................    EMAIL TO priya@example.com   (28px)                                |
+| || Email to priya@...  (tint)                                                                      |
+| || message.send . 2 min ago     ! Your last message in this conversation has no answer yet.        |
+| || ! Has a warning              ! This looks like an offer or names an amount of money. ...        |
+| ............................                                                                       |
+|    Merge pull request 12: ...    Conversation so far                                               |
+|    pull-request.merge           | priya@example.com  Mon 09:12                                     |
+|    ! Has a warning              | Hi Olive, could you cater lunch for our team on Thursday? ...    |
+| ............................       | You  Mon 11:40                                                |
+|    ...                             | Happy to! Do you need vegetarian options?                     |
+|                                                                                                    |
+|                                 ################################################################   |
+|                                 | From       olive@example.com                                 |   |
+|                                 | To         (priya@example.com)                               |   |
+|                                 | Subject    Re: Catering for Thursday                         |   |
+|                                 | .............................................................|   |
+|                                 | Hi Priya,                                                    |   |
+|                                 | We can cater lunch for 20 people on Thursday for $380, ...   |   |
+|                                 | Olive                                                        |   |
+|                                 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%   |
+|                                                                                                    |
+|                                 Why ...                                                            |
+|                                 ================================================================   |
+|                                 [x] Send anyway, although my last message is unanswered            |
+|                                 [[  Approve  ]]  ( Edit )  ( Refuse )                              |
+|                                 You have seen every line.                                          |
+|                                 Your passkey confirms either answer. ...                           |
+|                                 a approve  r refuse  j next  k previous                            |
++----------------------------------------------------------------------------------------------------+
+
+W2. History
+At most 960px wide. Labels stand above their fields. Empty, no match and damaged log as in P20 and P21.
++----------------------------------------------------------------------------------------------------+
+| (hands) Human Review   Waiting   [History]   Settings                              ( Stop all )    |
+|----------------------------------------------------------------------------------------------------|
+|           HISTORY                                                                                  |
+|           v The log is intact. 14 entries, checked 1 second ago ... Last hash 8b73...              |
+|           Export the log_ . To check a copy without the service: human-review check-log ...        |
+|           ..............................................................................           |
+|           Search                                                                                   |
+|           [ Name, text or kind                                                       ]             |
+|           State [ All   v]   Person [ Anyone v]   Channel [ Any  v]   Proof [ Any    v]            |
+|           App   [ Any   v]   Kind   [ Any    v]   From    [ date  ]   To    [ date    ]            |
+|           Show                                                                                     |
+|           [ ] Only approved but never used        [x] Settings, apps, channels and stops ...       |
+|           ..............................................................................           |
+|           6 shown.                                                                                 |
+|           ..............................................................................           |
+|           Email to priya@example.com                                        (o Waiting)            |
+|           Mailer . message.send . 2 minutes ago                                                    |
+|           ..............................................................................           |
+|           Email to priya@example.com                                       (v Approved)            |
+|           Mailer . message.send . 1 hour ago . olive@example.com (Passkey, on the page)            |
+|           ..............................................................................           |
++----------------------------------------------------------------------------------------------------+
+
+W3. Settings
+Headings at the left (208px), content from 240px.
++----------------------------------------------------------------------------------------------------+
+| (hands) Human Review   Waiting   History   [Settings]                              ( Stop all )    |
+|----------------------------------------------------------------------------------------------------|
+|           SETTINGS                                                                                 |
+|           ..............................................................................           |
+|           This device           Signed in as olive@example.com.                                    |
+|                                 ( Turn on notifications )  ( Sign out )                            |
+|           ..............................................................................           |
+|           Kinds of approval     A kind is what an app asks for, such as sending ...                |
+|                                 +-- open: white, 1px edge, round corners ---------------+          |
+|                                 | v Anything else  default                              |          |
+|                                 | Approvals needed                                      |          |
+|                                 | [ 1                    ]     at most 440px            |          |
+|                                 | [[ Save with passkey ]]                               |          |
+|                                 +-------------------------------------------------------+          |
+|                                 > Send a message  message.send                                     |
+|                                   1 approval; no answer: keeps waiting                             |
+|                                 .......................................................            |
+|                                 + Add a kind                                                       |
+|           ..............................................................................           |
+|           People                olive@example.com (owner)                                          |
+|                                 .......................................................            |
+|                                 sam@example.com                              ( Remove )            |
+|                                 + Add a person                                                     |
+|           ..............................................................................           |
+|           Apps                  as People                                                          |
+|           Channels              as People                                                          |
++----------------------------------------------------------------------------------------------------+
+
+W4. Sign in, add a passkey, nothing waiting, error
+A column of 420px, 8vh from the top. The others are P14, P16 and P18 in the same place.
++----------------------------------------------------------------------------------------------------+
+| (hands 44px) Human Review                                                                          |
+|----------------------------------------------------------------------------------------------------|
+|                                                                                                    |
+|                               SIGN IN                                                              |
+|                               Your passkey proves that it's you, ...                               |
+|                               Name                                                                 |
+|                               [ you@example.com                   ]                                |
+|                               [[ Sign in with passkey ]]                                           |
+|                               Set up a passkey on this device_                                     |
++----------------------------------------------------------------------------------------------------+
+
+================ SITE ================
+
+S1. Site, wide
++----------------------------------------------------------------------------------------------------+
+| (hands) Human Review                                       Try it   Rules   Install   GitHub       |
+|                                                                                                    |
+| YOUR AGENTS WRITE.                                                 +------------------+            |
+| NOTHING GOES OUT UNTIL                                             | phone, flat edge |            |
+| YOU APPROVE IT.   (48px)                                           | ################ |            |
+| You see the exact text on your phone and confirm it ...            | the message      |            |
+| [[ Install ]]  ( Try it here )                                     | %%%%%%%%%%%%%%%% |            |
+| Open source (MIT). Runs on your own computer.                      +------------------+            |
+| .................................................................................................  |
+| Try to get past it                                                                                 |
+| On the left you are the person. On the right you are the agent. ...                                |
+| What you see                                     | What the agent tries                            |
+| From  Mail sender                                | Text to send. Change it if you like.            |
+| To    priya@example.com                          | [ Hi Priya, lunch arrives ...            ]      |
+| Why   Priya asked when lunch arrives.            | [                                        ]      |
+| ###########################################      | ( Send as agent ) ( Priya writes back )         |
+| | Hi Priya, lunch arrives on Thursday at  |      | ( Start again )                                 |
+| | 12:30. Olive                            |      | x Not sent. Nobody has approved it yet.         |
+| %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%      |                                                 |
+| (o Waiting for you)                              |                                                 |
+| [[ Approve ]]  ( Refuse )                        |                                                 |
+| .................................................................................................  |
+| What an approval covers          One text      Change a character and it needs a new approval.     |
+|                                  ..............................................................    |
+|                                  One use       After it is used, or when the time is up, ...       |
+|                                  ..............................................................    |
+|                                  One moment    If a new message arrives before the send, ...       |
+|                                  ..............................................................    |
+|                                  One person    An agent in your browser can press ...              |
+| .................................................................................................  |
+| You see what you need to decide                                                                    |
+| The conversation so far, the reason and a link to check it. ...                                    |
+| [ picture of the wide request, full width, no round corners ]                                      |
+| .................................................................................................  |
+| You set the rules for            Who approves, how many people it takes, ...                       |
+| each kind of approval            Kind                          Approvals   No answer               |
+|                                  ..............................................................    |
+|                                  Send a message                1           Keeps waiting           |
+|                                  ... 5 rows ...                                                    |
+|                                  Stop all blocks every send at once, ...                           |
+| .................................................................................................  |
+| How it works                     1   An app asks                                                   |
+|                                      It files the exact text, the reason and the conversation.     |
+|                                  2   Your phone rings ...                                          |
+|                                  3   You answer ...                                                |
+|                                  4   The app sends ...                                             |
+| .................................................................................................  |
+| Install                          You need Node 22.18 or later ...                                  |
+|                                  [ git clone ...                                   ( Copy ) ]      |
+|                                  For real use   1. 2. 3.                                           |
+|                                  [ const asked = await review.ask(...) ]                           |
+|                                  [[ Setup guide ]] ( Connect an app ) ( What it can't stop )       |
+|                                  ..............................................................    |
+|                                  What isn't there yet      (no box)                                |
+|                                  - It hasn't been tried with a real phone ...                      |
+| .................................................................................................  |
+| MIT (c) 2026 Mathew Dostal                                   Releases_  Security_  More tools_     |
++----------------------------------------------------------------------------------------------------+
+
+S2. Site, 390 px
+The term column is 112px wide here.
++----------------------------------------------+
+| (hands) Human Review                         |
+| Try it     Rules     Install     GitHub      |
+|                                              |
+| YOUR AGENTS WRITE. NOTHING GOES OUT          |
+| UNTIL YOU APPROVE IT.   (36px)               |
+| You see the exact text on your phone ...     |
+| [[ Install ]]  ( Try it here )               |
+| Open source (MIT). ...                       |
+|       [ phone picture, at most 290px ]       |
+| ..........................................   |
+| Try to get past it                           |
+| What you see                                 |
+| From / To / Why                              |
+| ##########  ink edge, 4px  ##############    |
+| | Hi Priya, lunch arrives on Thursday  |     |
+| | at 12:30. Olive                      |     |
+| %%%%%%%%%%  blue edge, 4px  %%%%%%%%%%%%%    |
+| (o Waiting for you)                          |
+| [[ Approve ]]  ( Refuse )                    |
+| ..........................................   |
+| What the agent tries                         |
+| [ text to send                         ]     |
+| ( Send as agent ) ( Priya writes back )      |
+| ( Start again )                              |
+| what happened: room for 4 lines of two       |
+| ..........................................   |
+| What an approval covers                      |
+| One text       Change a character and it     |
+|                needs a new approval.         |
+| ... 3 more rows ...                          |
+| ..........................................   |
+| You see what you need to decide              |
+| [ cropped picture ]                          |
+| ..........................................   |
+| You set the rules ...                        |
+| [ table, may scroll sideways ]               |
+| ..........................................   |
+| How it works                                 |
+| 1  An app asks                               |
+|    It files the exact text, ...              |
+| ... 3 more ...                               |
+| ..........................................   |
+| Install                                      |
+| [ commands ]                                 |
+| ( Copy )                                     |
+| For real use, code, three buttons            |
+| What isn't there yet                         |
+| ..........................................   |
+| MIT (c) 2026 Mathew Dostal                   |
+| Releases_   Security_   More tools_          |
++----------------------------------------------+

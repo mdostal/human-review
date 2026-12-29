@@ -1,67 +1,502 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Human Review — Design Tokens Preview</title>
-  <style>
-    :root {
-      --hr-primary: #0D5C63; --hr-primary-hover: #094348; --hr-secondary: #A85507;
-      --hr-canvas: #F7F6F2; --hr-card: #FFFFFF; --hr-subtle: #ECEAE2; --hr-border: #D5D0C3;
-      --hr-ink: #182026; --hr-muted: #43505E; --hr-on-primary: #FFFFFF;
-      --hr-approved: #166534; --hr-approved-bg: #DCFCE7;
-      --hr-pending: #9A4D06; --hr-pending-bg: #FEF3C7;
-      --hr-rejected: #B4232C; --hr-rejected-bg: #FEE2E2;
-      --hr-font-head: 'Space Grotesk', 'Inter', ui-sans-serif, system-ui, sans-serif;
-      --hr-font-body: 'Inter', ui-sans-serif, system-ui, sans-serif;
-      --hr-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --hr-primary: #45C4B0; --hr-primary-hover: #6AD4C3; --hr-secondary: #F2A93B;
-        --hr-canvas: #0F1419; --hr-card: #161D24; --hr-subtle: #1E2730; --hr-border: #2E3A47;
-        --hr-ink: #EDF2F7; --hr-muted: #A3B4C6; --hr-on-primary: #0B1517;
-        --hr-approved: #4ADE80; --hr-approved-bg: #113322;
-        --hr-pending: #F2A93B; --hr-pending-bg: #33220B;
-        --hr-rejected: #FB7185; --hr-rejected-bg: #3B131C;
-      }
-    }
-    body { margin: 0; padding: 32px; background: var(--hr-canvas); color: var(--hr-ink); font-family: var(--hr-font-body); line-height: 1.5; }
-    main { max-width: 960px; margin: 0 auto; }
-    h1, h2 { font-family: var(--hr-font-head); letter-spacing: -0.02em; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin: 16px 0 32px; }
-    .swatch { background: var(--hr-card); border: 1px solid var(--hr-border); border-radius: 10px; overflow: hidden; }
-    .chip { height: 64px; }
-    .meta { padding: 10px 12px; font-size: 13px; }
-    .meta code { font-family: var(--hr-font-mono); font-size: 12px; color: var(--hr-muted); }
-    .pills { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0; }
-    .pill { padding: 4px 10px; border-radius: 9999px; font-size: 13px; font-weight: 600; }
-    .pill.approved { color: var(--hr-approved); background: var(--hr-approved-bg); }
-    .pill.pending { color: var(--hr-pending); background: var(--hr-pending-bg); }
-    .pill.rejected { color: var(--hr-rejected); background: var(--hr-rejected-bg); }
-    .btn { background: var(--hr-primary); color: var(--hr-on-primary); border: 0; padding: 10px 16px; border-radius: 10px; font-weight: 600; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Human Review design tokens</title>
+<style>
+@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:200 800;font-display:swap;src:url("../../docs/fonts/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2") format("woff2");unicode-range:U+100-107,U+10A-113,U+116-11B,U+11E-123,U+126-127,U+12A-130,U+132-133,U+136-137,U+139-13E,U+141-148,U+150-151,U+154-155,U+158-15B,U+15E-165,U+16A-16B,U+16E-17E,U+192,U+218-21B,U+1E80-1E85,U+1E9E,U+1EF2-1EF3,U+20B9}
+@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:200 800;font-display:swap;src:url("../../docs/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2");unicode-range:U+20-7E,U+A0-FF,U+131,U+152-153,U+2C6,U+2DA,U+2DC,U+2009,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+20AC,U+2122,U+2212}
+@font-face{font-family:"Atkinson Hyperlegible Mono";font-weight:200 800;font-display:swap;src:url("../../docs/fonts/atkinson-hyperlegible-mono-latin-ext-wght-normal.woff2") format("woff2");unicode-range:U+100-107,U+10A-113,U+116-11B,U+11E-123,U+126-127,U+12A-130,U+132-133,U+136-137,U+139-13E,U+141-148,U+150-151,U+154-155,U+158-15B,U+15E-165,U+16A-16B,U+16E-17E,U+192,U+218-21B,U+1E80-1E85,U+1E9E,U+1EF2-1EF3,U+20B9}
+@font-face{font-family:"Atkinson Hyperlegible Mono";font-weight:200 800;font-display:swap;src:url("../../docs/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2") format("woff2");unicode-range:U+20-7E,U+A0-FF,U+131,U+152-153,U+2C6,U+2DA,U+2DC,U+2009,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+20AC,U+2122,U+2212}
+:root{color-scheme:light dark;--primary:#0553A6;--primary-hover:#063F80;--on-primary:#FFFFFF;--secondary:#12355E;--canvas:#F1F5FB;--card:#FFFFFF;--subtle:#E3EBF6;--hairline:#C6D2E3;--border:#6D8099;--border-strong:#4D607A;--ink:#0F1E33;--muted:#40526B;--waiting:#8F5600;--waiting-bg:#FFF0D2;--approved:#00624A;--approved-bg:#DDF3E8;--refused:#8E0B1F;--refused-bg:#FBE5E5;--font-head:'Atkinson Hyperlegible Next', system-ui, sans-serif;--font-body:'Atkinson Hyperlegible Next', system-ui, sans-serif;--font-mono:'Atkinson Hyperlegible Mono', ui-monospace, monospace;--text-xs:0.75rem;--text-sm:0.875rem;--text-base:1rem;--text-lg:1.125rem;--text-xl:1.375rem;--text-2xl:1.75rem;--text-3xl:2.25rem;--text-4xl:3rem;--weight-regular:400;--weight-semibold:600;--weight-bold:700;--leading-body:1.55;--leading-head:1.2;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--space-8:32px;--space-12:48px;--space-16:64px;--space-24:96px;--radius-sm:6px;--radius-md:10px;--radius-lg:16px;--radius-full:9999px;--duration-fast:150ms;--duration-base:220ms;--ease-out:cubic-bezier(0.22, 1, 0.36, 1)}
+@media (prefers-color-scheme:dark){:root{--primary:#8CCAFF;--primary-hover:#B8DEFF;--on-primary:#062038;--secondary:#C9DDF3;--canvas:#0C141F;--card:#142031;--subtle:#1D2C41;--hairline:#2F4159;--border:#748AA6;--border-strong:#93A8C2;--ink:#E8EFF8;--muted:#B0C0D5;--waiting:#F5BE3C;--waiting-bg:#3A2B0A;--approved:#86E5BF;--approved-bg:#0E3529;--refused:#F28482;--refused-bg:#45191E;}}
+.light{color-scheme:light;--primary:#0553A6;--primary-hover:#063F80;--on-primary:#FFFFFF;--secondary:#12355E;--canvas:#F1F5FB;--card:#FFFFFF;--subtle:#E3EBF6;--hairline:#C6D2E3;--border:#6D8099;--border-strong:#4D607A;--ink:#0F1E33;--muted:#40526B;--waiting:#8F5600;--waiting-bg:#FFF0D2;--approved:#00624A;--approved-bg:#DDF3E8;--refused:#8E0B1F;--refused-bg:#FBE5E5;}
+.dark{color-scheme:dark;--primary:#8CCAFF;--primary-hover:#B8DEFF;--on-primary:#062038;--secondary:#C9DDF3;--canvas:#0C141F;--card:#142031;--subtle:#1D2C41;--hairline:#2F4159;--border:#748AA6;--border-strong:#93A8C2;--ink:#E8EFF8;--muted:#B0C0D5;--waiting:#F5BE3C;--waiting-bg:#3A2B0A;--approved:#86E5BF;--approved-bg:#0E3529;--refused:#F28482;--refused-bg:#45191E;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font:400 var(--text-base)/var(--leading-body) var(--font-body);-webkit-text-size-adjust:100%}
+main{max-width:1360px;margin:0 auto;padding:var(--space-12) var(--space-6) var(--space-16)}
+h1,h2,h3,h4,p,ul,pre{margin:0;padding:0}ul{list-style:none}
+h1,h2,h3,h4{font-family:var(--font-head);font-weight:var(--weight-bold);line-height:var(--leading-head);text-wrap:balance}
+h1{font-size:var(--text-3xl);color:var(--secondary)}h2{font-size:var(--text-2xl)}h3{font-size:var(--text-xl)}h4{font-size:var(--text-base)}
+section{margin-top:var(--space-16)}h2+*{margin-top:var(--space-6)}h2+.lead{margin-top:var(--space-2)}.lead{color:var(--muted)}.lead+.twin{margin-top:var(--space-6)}
+code,.addr{font-family:var(--font-mono);font-variant-ligatures:none}
+b{font-weight:var(--weight-semibold)}
+a{color:var(--primary);text-underline-offset:3px}a:hover{color:var(--primary-hover)}
+:focus-visible,.focused{outline:3px solid var(--primary);outline-offset:2px}
+.twin{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-6)}
+.panel{background:var(--canvas);color:var(--ink);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-6)}
+.panel>h3{margin-bottom:var(--space-4)}
+.swatches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-6) var(--space-4)}
+.swatch{height:72px;border:1px solid var(--border);border-radius:var(--radius-md);margin-bottom:var(--space-2);display:flex;align-items:center;padding:0 var(--space-3)}
+.swatches code{font-size:var(--text-sm)}.swatches p{font-size:var(--text-sm);line-height:1.4;margin-top:var(--space-1)}.swatches .ratio{color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-weight:var(--weight-semibold);line-height:var(--leading-head);padding:var(--space-1) var(--space-3) var(--space-1) var(--space-2);border-radius:var(--radius-full);white-space:nowrap}
+.chip svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.swatch .chip{padding:0}
+.waiting{color:var(--waiting);background:var(--waiting-bg)}.approved{color:var(--approved);background:var(--approved-bg)}.refused{color:var(--refused);background:var(--refused-bg)}
+.request{background:var(--card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-6)}
+.top{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);justify-content:space-between;align-items:center}.top h4{font-size:var(--text-xl)}
+.meta{color:var(--muted);font-size:var(--text-sm);margin-top:var(--space-1)}
+.content{font-size:var(--text-lg);margin-top:var(--space-4)}
+.addr{margin-top:var(--space-3);padding:var(--space-2) var(--space-3);background:var(--subtle);border-radius:var(--radius-sm);overflow-wrap:anywhere}
+.buttons{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3) var(--space-4);margin-top:var(--space-6)}
+button{font:var(--weight-semibold) var(--text-base)/var(--leading-head) var(--font-body);min-height:44px;padding:0 var(--space-4);color:var(--ink);background:var(--card);border:1px solid var(--border);border-radius:var(--radius-md);cursor:pointer;transition:background-color var(--duration-fast) var(--ease-out),border-color var(--duration-fast) var(--ease-out)}
+button:hover{background:var(--subtle);border-color:var(--border-strong)}
+.main{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}.main:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+.results{margin-top:var(--space-4)}.results li{display:grid;grid-template-columns:128px 1fr;align-items:center;gap:var(--space-3);padding:var(--space-3) 0;border-top:1px solid var(--hairline)}.results li:first-child{border-top:0}.results .chip{justify-self:start}
+.scale li{display:grid;grid-template-columns:260px minmax(0,1fr);gap:var(--space-6);align-items:center;padding:var(--space-3) 0;border-top:1px solid var(--hairline)}.scale li:first-child{border-top:0}
+.lab{display:grid;font-size:var(--text-sm);line-height:1.4;color:var(--muted)}.lab b{font-size:var(--text-base);color:var(--ink)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-8)}.cols+.cols{margin-top:var(--space-8);padding-top:var(--space-8);border-top:1px solid var(--hairline)}.cols.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cols li{display:grid;gap:var(--space-2);align-content:start}.aa{font-size:var(--text-3xl);line-height:var(--leading-head)}
+.row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-8)}.row li{display:grid;justify-items:start}.row b{margin-top:var(--space-2)}.row li>span:last-child{color:var(--muted);font-size:var(--text-sm)}
+.box{display:block;background:var(--primary)}.corner{display:block;width:128px;height:72px;background:var(--subtle);border:2px solid var(--border-strong)}
+.motion{display:flex;flex-wrap:wrap;gap:var(--space-8);align-items:center;margin-bottom:var(--space-4)}.motion svg{width:160px;flex:none;fill:none;stroke-width:2}.axis{stroke:var(--border)}.curve{stroke:var(--primary);stroke-width:3;stroke-linecap:round}
+.facts li{display:grid;grid-template-columns:140px 290px auto;gap:var(--space-4);align-items:center;min-height:56px}
+summary{cursor:pointer;color:var(--primary);font-weight:var(--weight-semibold);padding:var(--space-3) 0}
+pre{background:var(--card);border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-4);overflow:auto;max-height:640px;font-size:var(--text-sm)}
+@media (max-width:900px){.twin,.cols,.cols.two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:600px){main{padding-inline:var(--space-4)}.panel,.request{padding:var(--space-4)}.scale li{grid-template-columns:minmax(0,1fr);gap:var(--space-2)}.facts li{grid-template-columns:minmax(0,1fr);gap:var(--space-1);margin-bottom:var(--space-4)}}
+@media (max-width:440px){.swatches{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
 </head>
 <body>
-  <main>
-    <h1>Human Review — W3C Design Tokens Preview</h1>
-    <p>Canonical token source: <code>.pHive/brand/tokens.json</code>, mirrored into <code>docs/tokens.css</code>.</p>
-    <h2>Core Palette</h2>
-    <div class="grid">
-      <div class="swatch"><div class="chip" style="background:#0D5C63"></div><div class="meta"><strong>Civic Teal</strong><br><code>#0D5C63</code></div></div>
-      <div class="swatch"><div class="chip" style="background:#45C4B0"></div><div class="meta"><strong>Civic Teal (Dark)</strong><br><code>#45C4B0</code></div></div>
-      <div class="swatch"><div class="chip" style="background:#A85507"></div><div class="meta"><strong>Pending Ochre</strong><br><code>#A85507</code></div></div>
-      <div class="swatch"><div class="chip" style="background:#F2A93B"></div><div class="meta"><strong>Pending Ochre (Dark)</strong><br><code>#F2A93B</code></div></div>
-      <div class="swatch"><div class="chip" style="background:#F7F6F2"></div><div class="meta"><strong>Ledger Alabaster</strong><br><code>#F7F6F2</code></div></div>
-      <div class="swatch"><div class="chip" style="background:#0F1419"></div><div class="meta"><strong>Slate Canvas (Dark)</strong><br><code>#0F1419</code></div></div>
-    </div>
-    <h2>Semantic Verdict Badges &amp; Actions</h2>
-    <div class="pills">
-      <span class="pill pending">Pending review</span>
-      <span class="pill approved">Approved</span>
-      <span class="pill rejected">Rejected</span>
-      <button class="btn" type="button">Primary action</button>
-    </div>
-  </main>
+<main>
+<header><h1>Human Review design tokens</h1><p class="lead">Every value here comes from <code>tokens.json</code>, which is made from the brand system.</p></header>
+<section id="use"><h2>In use</h2><p class="lead">A state is always a symbol and a word. The blue is never a state.</p><div class="twin"><article class="panel light"><h3>Light</h3><div class="request"><div class="top"><h4>Send an email to Dana Whitlock</h4><span class="chip waiting"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Waiting</span></div>
+<p class="meta">Asked by the billing assistant at 14:05</p>
+<p class="content">Hi Dana, your refund of $42.10 is on its way. It should arrive by Friday.</p>
+<p class="addr">dana.whitlock@example.com</p>
+<div class="buttons"><button class="main">Approve</button><button>Refuse</button><button class="focused">Focus ring</button><a href="#colours">Read the history</a></div></div>
+<ul class="results"><li><span class="chip approved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>Approved</span><span>You approved exactly this email.</span></li><li><span class="chip refused"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Refused</span><span>You refused it. Nothing was sent.</span></li><li><span class="chip waiting"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Waiting</span><span>Nobody has decided yet.</span></li></ul></article><article class="panel dark"><h3>Dark</h3><div class="request"><div class="top"><h4>Send an email to Dana Whitlock</h4><span class="chip waiting"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Waiting</span></div>
+<p class="meta">Asked by the billing assistant at 14:05</p>
+<p class="content">Hi Dana, your refund of $42.10 is on its way. It should arrive by Friday.</p>
+<p class="addr">dana.whitlock@example.com</p>
+<div class="buttons"><button class="main">Approve</button><button>Refuse</button><button class="focused">Focus ring</button><a href="#colours">Read the history</a></div></div>
+<ul class="results"><li><span class="chip approved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>Approved</span><span>You approved exactly this email.</span></li><li><span class="chip refused"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Refused</span><span>You refused it. Nothing was sent.</span></li><li><span class="chip waiting"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Waiting</span><span>Nobody has decided yet.</span></li></ul></article></div></section>
+<section id="colours"><h2>Colours</h2><p class="lead">Both themes have the same names.</p><div class="twin"><article class="panel light"><h3>Light</h3><ul class="swatches"><li><div class="swatch" style="background:var(--primary)"></div><div><h4>primary</h4><code>#0553A6</code><p>Main button, links, current item. Also the focus ring: 3px wide with a 2px gap.</p><p class="ratio">Lowest 6.25 on subtle, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--primary-hover)"></div><div><h4>primary-hover</h4><code>#063F80</code><p>Main button and links on hover.</p><p class="ratio">Lowest 8.60 on subtle, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--on-primary)"></div><div><h4>on-primary</h4><code>#FFFFFF</code><p>Text and symbols on the main button.</p><p class="ratio">Lowest 7.51 on primary, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--secondary)"></div><div><h4>secondary</h4><code>#12355E</code><p>Large headings, wordmark.</p><p class="ratio">Lowest 10.30 on subtle, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--canvas)"></div><div><h4>canvas</h4><code>#F1F5FB</code><p>Page background.</p><p class="ratio">Ink on it has 15.30, needs 7</p></div></li><li><div class="swatch" style="background:var(--card)"></div><div><h4>card</h4><code>#FFFFFF</code><p>Requests, dialogs, fields.</p><p class="ratio">Ink on it has 16.74, needs 7</p></div></li><li><div class="swatch" style="background:var(--subtle)"></div><div><h4>subtle</h4><code>#E3EBF6</code><p>Quoted conversation, hover on plain buttons, the current tab.</p><p class="ratio">Ink on it has 13.94, needs 7</p></div></li><li><div class="swatch" style="background:var(--hairline)"></div><div><h4>hairline</h4><code>#C6D2E3</code><p>Decoration only: separators between lines of a list. Never the only edge of a button, field or card.</p><p class="ratio">No contrast rule</p></div></li><li><div class="swatch" style="background:var(--border)"></div><div><h4>border</h4><code>#6D8099</code><p>Edges of buttons, fields and cards.</p><p class="ratio">Lowest 3.35 on refused-bg, needs 3</p></div></li><li><div class="swatch" style="background:var(--border-strong)"></div><div><h4>border-strong</h4><code>#4D607A</code><p>Edges on hover, checkboxes, and edges that must stand out.</p><p class="ratio">Lowest 5.33 on refused-bg, needs 3</p></div></li><li><div class="swatch" style="background:var(--ink)"></div><div><h4>ink</h4><code>#0F1E33</code><p>Text.</p><p class="ratio">Lowest 13.91 on refused-bg, needs 7</p></div></li><li><div class="swatch" style="background:var(--muted)"></div><div><h4>muted</h4><code>#40526B</code><p>Labels, times, help text.</p><p class="ratio">Lowest 6.62 on subtle, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--waiting)"></div><div><h4>waiting</h4><code>#8F5600</code><p>Nobody has decided yet, or something needs a careful look. Always with the clock symbol and the word Waiting.</p><p class="ratio">Lowest 4.99 on subtle, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--waiting-bg)"><span class="chip waiting"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Waiting</span></div><div><h4>waiting-bg</h4><code>#FFF0D2</code><p>Ground behind the clock symbol and the word Waiting.</p><p class="ratio">Ink on it has 14.87, needs 7</p></div></li><li><div class="swatch" style="background:var(--approved)"></div><div><h4>approved</h4><code>#00624A</code><p>A person approved exactly this content. Always with the check symbol and the word Approved.</p><p class="ratio">Lowest 6.14 on subtle, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--approved-bg)"><span class="chip approved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>Approved</span></div><div><h4>approved-bg</h4><code>#DDF3E8</code><p>Ground behind the check symbol and the word Approved.</p><p class="ratio">Ink on it has 14.40, needs 7</p></div></li><li><div class="swatch" style="background:var(--refused)"></div><div><h4>refused</h4><code>#8E0B1F</code><p>A person refused it, the approval no longer fits, or an action went wrong. Always with the cross symbol and the word Refused.</p><p class="ratio">Lowest 7.86 on refused-bg, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--refused-bg)"><span class="chip refused"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Refused</span></div><div><h4>refused-bg</h4><code>#FBE5E5</code><p>Ground behind the cross symbol and the word Refused.</p><p class="ratio">Ink on it has 13.91, needs 7</p></div></li></ul></article><article class="panel dark"><h3>Dark</h3><ul class="swatches"><li><div class="swatch" style="background:var(--primary)"></div><div><h4>primary</h4><code>#8CCAFF</code><p>Main button, links, current item. Also the focus ring: 3px wide with a 2px gap.</p><p class="ratio">Lowest 8.06 on subtle, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--primary-hover)"></div><div><h4>primary-hover</h4><code>#B8DEFF</code><p>Main button and links on hover.</p><p class="ratio">Lowest 10.02 on subtle, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--on-primary)"></div><div><h4>on-primary</h4><code>#062038</code><p>Text and symbols on the main button.</p><p class="ratio">Lowest 9.44 on primary, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--secondary)"></div><div><h4>secondary</h4><code>#C9DDF3</code><p>Large headings, wordmark.</p><p class="ratio">Lowest 10.15 on subtle, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--canvas)"></div><div><h4>canvas</h4><code>#0C141F</code><p>Page background.</p><p class="ratio">Ink on it has 15.96, needs 7</p></div></li><li><div class="swatch" style="background:var(--card)"></div><div><h4>card</h4><code>#142031</code><p>Requests, dialogs, fields.</p><p class="ratio">Ink on it has 14.15, needs 7</p></div></li><li><div class="swatch" style="background:var(--subtle)"></div><div><h4>subtle</h4><code>#1D2C41</code><p>Quoted conversation, hover on plain buttons, the current tab.</p><p class="ratio">Ink on it has 12.17, needs 7</p></div></li><li><div class="swatch" style="background:var(--hairline)"></div><div><h4>hairline</h4><code>#2F4159</code><p>Decoration only: separators between lines of a list. Never the only edge of a button, field or card.</p><p class="ratio">No contrast rule</p></div></li><li><div class="swatch" style="background:var(--border)"></div><div><h4>border</h4><code>#748AA6</code><p>Edges of buttons, fields and cards.</p><p class="ratio">Lowest 3.80 on approved-bg, needs 3</p></div></li><li><div class="swatch" style="background:var(--border-strong)"></div><div><h4>border-strong</h4><code>#93A8C2</code><p>Edges on hover, checkboxes, and edges that must stand out.</p><p class="ratio">Lowest 5.52 on approved-bg, needs 3</p></div></li><li><div class="swatch" style="background:var(--ink)"></div><div><h4>ink</h4><code>#E8EFF8</code><p>Text.</p><p class="ratio">Lowest 11.62 on approved-bg, needs 7</p></div></li><li><div class="swatch" style="background:var(--muted)"></div><div><h4>muted</h4><code>#B0C0D5</code><p>Labels, times, help text.</p><p class="ratio">Lowest 7.62 on subtle, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--waiting)"></div><div><h4>waiting</h4><code>#F5BE3C</code><p>Nobody has decided yet, or something needs a careful look. Always with the clock symbol and the word Waiting.</p><p class="ratio">Lowest 8.04 on waiting-bg, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--waiting-bg)"><span class="chip waiting"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Waiting</span></div><div><h4>waiting-bg</h4><code>#3A2B0A</code><p>Ground behind the clock symbol and the word Waiting.</p><p class="ratio">Ink on it has 11.85, needs 7</p></div></li><li><div class="swatch" style="background:var(--approved)"></div><div><h4>approved</h4><code>#86E5BF</code><p>A person approved exactly this content. Always with the check symbol and the word Approved.</p><p class="ratio">Lowest 8.95 on approved-bg, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--approved-bg)"><span class="chip approved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>Approved</span></div><div><h4>approved-bg</h4><code>#0E3529</code><p>Ground behind the check symbol and the word Approved.</p><p class="ratio">Ink on it has 11.62, needs 7</p></div></li><li><div class="swatch" style="background:var(--refused)"></div><div><h4>refused</h4><code>#F28482</code><p>A person refused it, the approval no longer fits, or an action went wrong. Always with the cross symbol and the word Refused.</p><p class="ratio">Lowest 5.64 on subtle, needs 4.5</p></div></li><li><div class="swatch" style="background:var(--refused-bg)"><span class="chip refused"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Refused</span></div><div><h4>refused-bg</h4><code>#45191E</code><p>Ground behind the cross symbol and the word Refused.</p><p class="ratio">Ink on it has 12.85, needs 7</p></div></li></ul></article></div></section>
+<section><h2>Type scale</h2><ul class="scale"><li><span class="lab"><b>xs</b><span>0.75rem, 12px</span><span>Keyboard hints only</span></span><span class="sample" style="font-size:var(--text-xs);line-height:var(--leading-body);font-weight:400">Read it, then approve it</span></li><li><span class="lab"><b>sm</b><span>0.875rem, 14px</span><span>Labels, times, help text</span></span><span class="sample" style="font-size:var(--text-sm);line-height:var(--leading-body);font-weight:400">Read it, then approve it</span></li><li><span class="lab"><b>base</b><span>1rem, 16px</span><span>Buttons and controls</span></span><span class="sample" style="font-size:var(--text-base);line-height:var(--leading-body);font-weight:400">Read it, then approve it</span></li><li><span class="lab"><b>lg</b><span>1.125rem, 18px</span><span>Text of a request, the smallest size allowed for it</span></span><span class="sample" style="font-size:var(--text-lg);line-height:var(--leading-body);font-weight:400">Read it, then approve it</span></li><li><span class="lab"><b>xl</b><span>1.375rem, 22px</span><span>Small headings</span></span><span class="sample" style="font-size:var(--text-xl);line-height:var(--leading-head);font-weight:700">Read it, then approve it</span></li><li><span class="lab"><b>2xl</b><span>1.75rem, 28px</span><span>Section headings</span></span><span class="sample" style="font-size:var(--text-2xl);line-height:var(--leading-head);font-weight:700">Read it, then approve it</span></li><li><span class="lab"><b>3xl</b><span>2.25rem, 36px</span><span>Page headings</span></span><span class="sample" style="font-size:var(--text-3xl);line-height:var(--leading-head);font-weight:700">Read it, then approve it</span></li><li><span class="lab"><b>4xl</b><span>3rem, 48px</span><span>The largest heading</span></span><span class="sample" style="font-size:var(--text-4xl);line-height:var(--leading-head);font-weight:700">Read it, then approve it</span></li></ul></section>
+<section><h2>Fonts, weights and line heights</h2><ul class="cols"><li><span class="aa" style="font-family:var(--font-head);font-size:var(--text-xl);font-weight:700">l I 1, O 0</span><span><b>head</b><br>Atkinson Hyperlegible Next, system-ui, sans-serif</span></li><li><span class="aa" style="font-family:var(--font-body);font-size:var(--text-xl);font-weight:400">l I 1, O 0</span><span><b>body</b><br>Atkinson Hyperlegible Next, system-ui, sans-serif</span></li><li><span class="aa" style="font-family:var(--font-mono);font-size:var(--text-xl);font-weight:400">l I 1, O 0</span><span><b>mono</b><br>Atkinson Hyperlegible Mono, ui-monospace, monospace</span></li></ul><ul class="cols"><li><span class="aa" style="font-weight:400">Aa</span><span><b>regular</b>, 400<br>Text of a request, help text, labels</span></li><li><span class="aa" style="font-weight:600">Aa</span><span><b>semibold</b>, 600<br>Buttons, state words, names in a list</span></li><li><span class="aa" style="font-weight:700">Aa</span><span><b>bold</b>, 700<br>Headings</span></li></ul><ul class="cols two"><li><p style="line-height:var(--leading-head);font-size:var(--text-xl);font-weight:700">Human Review holds an action until a person has read exactly that content and approved it.</p><span><b>head</b>, 1.2</span></li><li><p style="line-height:var(--leading-body);font-size:var(--text-lg)">Human Review holds an action until a person has read exactly that content and approved it.</p><span><b>body</b>, 1.55</span></li></ul></section>
+<section><h2>Spacing</h2><ul class="row"><li><span class="box" style="width:var(--space-1);height:var(--space-1)"></span><b>1</b><span>4px</span></li><li><span class="box" style="width:var(--space-2);height:var(--space-2)"></span><b>2</b><span>8px</span></li><li><span class="box" style="width:var(--space-3);height:var(--space-3)"></span><b>3</b><span>12px</span></li><li><span class="box" style="width:var(--space-4);height:var(--space-4)"></span><b>4</b><span>16px</span></li><li><span class="box" style="width:var(--space-6);height:var(--space-6)"></span><b>6</b><span>24px</span></li><li><span class="box" style="width:var(--space-8);height:var(--space-8)"></span><b>8</b><span>32px</span></li><li><span class="box" style="width:var(--space-12);height:var(--space-12)"></span><b>12</b><span>48px</span></li><li><span class="box" style="width:var(--space-16);height:var(--space-16)"></span><b>16</b><span>64px</span></li><li><span class="box" style="width:var(--space-24);height:var(--space-24)"></span><b>24</b><span>96px</span></li></ul></section>
+<section><h2>Radius</h2><ul class="row"><li><span class="corner" style="border-radius:var(--radius-sm)"></span><b>sm</b><span>6px</span></li><li><span class="corner" style="border-radius:var(--radius-md)"></span><b>md</b><span>10px</span></li><li><span class="corner" style="border-radius:var(--radius-lg)"></span><b>lg</b><span>16px</span></li><li><span class="corner" style="border-radius:var(--radius-full)"></span><b>full</b><span>9999px</span></li></ul></section>
+<section><h2>Motion</h2><div class="motion"><svg viewBox="0 0 120 120" role="img" aria-label="The easing curve out: fast at the start, slow at the end"><path class="axis" d="M10 10V110H110"/><path class="curve" d="M10 110C32 10 46 10 110 10"/></svg>
+<ul class="facts"><li><b>duration fast</b><span>150ms, for colour on hover</span><button class="try" style="transition-duration:var(--duration-fast)">Point at this</button></li><li><b>duration base</b><span>220ms, for something that appears</span><button class="try" style="transition-duration:var(--duration-base)">Point at this</button></li><li><b>easing out</b><span>cubic-bezier(0.22, 1, 0.36, 1)</span></li></ul></div><p class="lead">With reduced motion switched on, nothing moves.</p></section>
+<section><h2>Source</h2><details><summary>Show tokens.json</summary><pre tabindex="0"><code>{
+  "$description": "Human Review design tokens. Made from brand-system.yaml: change a value there first.",
+  "color": {
+    "light": {
+      "primary": {
+        "$value": "#0553A6",
+        "$type": "color",
+        "$description": "Main button, links, current item. Also the focus ring: 3px wide with a 2px gap"
+      },
+      "primary-hover": {
+        "$value": "#063F80",
+        "$type": "color",
+        "$description": "Main button and links on hover"
+      },
+      "on-primary": {
+        "$value": "#FFFFFF",
+        "$type": "color",
+        "$description": "Text and symbols on the main button"
+      },
+      "secondary": {
+        "$value": "#12355E",
+        "$type": "color",
+        "$description": "Large headings, wordmark"
+      },
+      "canvas": {
+        "$value": "#F1F5FB",
+        "$type": "color",
+        "$description": "Page background"
+      },
+      "card": {
+        "$value": "#FFFFFF",
+        "$type": "color",
+        "$description": "Requests, dialogs, fields"
+      },
+      "subtle": {
+        "$value": "#E3EBF6",
+        "$type": "color",
+        "$description": "Quoted conversation, hover on plain buttons, the current tab"
+      },
+      "hairline": {
+        "$value": "#C6D2E3",
+        "$type": "color",
+        "$description": "Decoration only: separators between lines of a list. Never the only edge of a button, field or card"
+      },
+      "border": {
+        "$value": "#6D8099",
+        "$type": "color",
+        "$description": "Edges of buttons, fields and cards"
+      },
+      "border-strong": {
+        "$value": "#4D607A",
+        "$type": "color",
+        "$description": "Edges on hover, checkboxes, and edges that must stand out"
+      },
+      "ink": {
+        "$value": "#0F1E33",
+        "$type": "color",
+        "$description": "Text"
+      },
+      "muted": {
+        "$value": "#40526B",
+        "$type": "color",
+        "$description": "Labels, times, help text"
+      },
+      "waiting": {
+        "$value": "#8F5600",
+        "$type": "color",
+        "$description": "Nobody has decided yet, or something needs a careful look. Always with the clock symbol and the word Waiting"
+      },
+      "waiting-bg": {
+        "$value": "#FFF0D2",
+        "$type": "color",
+        "$description": "Ground behind the clock symbol and the word Waiting"
+      },
+      "approved": {
+        "$value": "#00624A",
+        "$type": "color",
+        "$description": "A person approved exactly this content. Always with the check symbol and the word Approved"
+      },
+      "approved-bg": {
+        "$value": "#DDF3E8",
+        "$type": "color",
+        "$description": "Ground behind the check symbol and the word Approved"
+      },
+      "refused": {
+        "$value": "#8E0B1F",
+        "$type": "color",
+        "$description": "A person refused it, the approval no longer fits, or an action went wrong. Always with the cross symbol and the word Refused"
+      },
+      "refused-bg": {
+        "$value": "#FBE5E5",
+        "$type": "color",
+        "$description": "Ground behind the cross symbol and the word Refused"
+      }
+    },
+    "dark": {
+      "primary": {
+        "$value": "#8CCAFF",
+        "$type": "color",
+        "$description": "Main button, links, current item. Also the focus ring: 3px wide with a 2px gap"
+      },
+      "primary-hover": {
+        "$value": "#B8DEFF",
+        "$type": "color",
+        "$description": "Main button and links on hover"
+      },
+      "on-primary": {
+        "$value": "#062038",
+        "$type": "color",
+        "$description": "Text and symbols on the main button"
+      },
+      "secondary": {
+        "$value": "#C9DDF3",
+        "$type": "color",
+        "$description": "Large headings, wordmark"
+      },
+      "canvas": {
+        "$value": "#0C141F",
+        "$type": "color",
+        "$description": "Page background"
+      },
+      "card": {
+        "$value": "#142031",
+        "$type": "color",
+        "$description": "Requests, dialogs, fields"
+      },
+      "subtle": {
+        "$value": "#1D2C41",
+        "$type": "color",
+        "$description": "Quoted conversation, hover on plain buttons, the current tab"
+      },
+      "hairline": {
+        "$value": "#2F4159",
+        "$type": "color",
+        "$description": "Decoration only: separators between lines of a list. Never the only edge of a button, field or card"
+      },
+      "border": {
+        "$value": "#748AA6",
+        "$type": "color",
+        "$description": "Edges of buttons, fields and cards"
+      },
+      "border-strong": {
+        "$value": "#93A8C2",
+        "$type": "color",
+        "$description": "Edges on hover, checkboxes, and edges that must stand out"
+      },
+      "ink": {
+        "$value": "#E8EFF8",
+        "$type": "color",
+        "$description": "Text"
+      },
+      "muted": {
+        "$value": "#B0C0D5",
+        "$type": "color",
+        "$description": "Labels, times, help text"
+      },
+      "waiting": {
+        "$value": "#F5BE3C",
+        "$type": "color",
+        "$description": "Nobody has decided yet, or something needs a careful look. Always with the clock symbol and the word Waiting"
+      },
+      "waiting-bg": {
+        "$value": "#3A2B0A",
+        "$type": "color",
+        "$description": "Ground behind the clock symbol and the word Waiting"
+      },
+      "approved": {
+        "$value": "#86E5BF",
+        "$type": "color",
+        "$description": "A person approved exactly this content. Always with the check symbol and the word Approved"
+      },
+      "approved-bg": {
+        "$value": "#0E3529",
+        "$type": "color",
+        "$description": "Ground behind the check symbol and the word Approved"
+      },
+      "refused": {
+        "$value": "#F28482",
+        "$type": "color",
+        "$description": "A person refused it, the approval no longer fits, or an action went wrong. Always with the cross symbol and the word Refused"
+      },
+      "refused-bg": {
+        "$value": "#45191E",
+        "$type": "color",
+        "$description": "Ground behind the cross symbol and the word Refused"
+      }
+    }
+  },
+  "font": {
+    "family": {
+      "head": {
+        "$value": ["Atkinson Hyperlegible Next", "system-ui", "sans-serif"],
+        "$type": "fontFamily"
+      },
+      "body": {
+        "$value": ["Atkinson Hyperlegible Next", "system-ui", "sans-serif"],
+        "$type": "fontFamily"
+      },
+      "mono": {
+        "$value": ["Atkinson Hyperlegible Mono", "ui-monospace", "monospace"],
+        "$type": "fontFamily"
+      }
+    },
+    "weight": {
+      "regular": {
+        "$value": 400,
+        "$type": "fontWeight",
+        "$description": "Text of a request, help text, labels"
+      },
+      "semibold": {
+        "$value": 600,
+        "$type": "fontWeight",
+        "$description": "Buttons, state words, names in a list"
+      },
+      "bold": {
+        "$value": 700,
+        "$type": "fontWeight",
+        "$description": "Headings"
+      }
+    },
+    "size": {
+      "xs": {
+        "$value": "0.75rem",
+        "$type": "dimension",
+        "$description": "Keyboard hints only"
+      },
+      "sm": {
+        "$value": "0.875rem",
+        "$type": "dimension",
+        "$description": "Labels, times, help text"
+      },
+      "base": {
+        "$value": "1rem",
+        "$type": "dimension",
+        "$description": "Buttons and controls"
+      },
+      "lg": {
+        "$value": "1.125rem",
+        "$type": "dimension",
+        "$description": "Text of a request, the smallest size allowed for it"
+      },
+      "xl": {
+        "$value": "1.375rem",
+        "$type": "dimension",
+        "$description": "Small headings"
+      },
+      "2xl": {
+        "$value": "1.75rem",
+        "$type": "dimension",
+        "$description": "Section headings"
+      },
+      "3xl": {
+        "$value": "2.25rem",
+        "$type": "dimension",
+        "$description": "Page headings"
+      },
+      "4xl": {
+        "$value": "3rem",
+        "$type": "dimension",
+        "$description": "The largest heading"
+      }
+    },
+    "line-height": {
+      "body": {
+        "$value": 1.55,
+        "$type": "number",
+        "$description": "Text"
+      },
+      "head": {
+        "$value": 1.2,
+        "$type": "number",
+        "$description": "Headings"
+      }
+    }
+  },
+  "spacing": {
+    "1": {
+      "$value": "4px",
+      "$type": "dimension"
+    },
+    "2": {
+      "$value": "8px",
+      "$type": "dimension"
+    },
+    "3": {
+      "$value": "12px",
+      "$type": "dimension"
+    },
+    "4": {
+      "$value": "16px",
+      "$type": "dimension"
+    },
+    "6": {
+      "$value": "24px",
+      "$type": "dimension"
+    },
+    "8": {
+      "$value": "32px",
+      "$type": "dimension"
+    },
+    "12": {
+      "$value": "48px",
+      "$type": "dimension"
+    },
+    "16": {
+      "$value": "64px",
+      "$type": "dimension"
+    },
+    "24": {
+      "$value": "96px",
+      "$type": "dimension"
+    }
+  },
+  "radius": {
+    "sm": {
+      "$value": "6px",
+      "$type": "dimension"
+    },
+    "md": {
+      "$value": "10px",
+      "$type": "dimension"
+    },
+    "lg": {
+      "$value": "16px",
+      "$type": "dimension"
+    },
+    "full": {
+      "$value": "9999px",
+      "$type": "dimension"
+    }
+  },
+  "motion": {
+    "duration": {
+      "fast": {
+        "$value": "150ms",
+        "$type": "duration"
+      },
+      "base": {
+        "$value": "220ms",
+        "$type": "duration"
+      }
+    },
+    "easing": {
+      "out": {
+        "$value": [0.22, 1, 0.36, 1],
+        "$type": "cubicBezier"
+      }
+    }
+  },
+  "$extensions": {
+    "com.mdostal.human-review": {
+      "contrast": [
+        {
+          "text": "ink",
+          "on": ["canvas", "card", "subtle", "waiting-bg", "approved-bg", "refused-bg"],
+          "min": 7
+        },
+        {
+          "text": "muted",
+          "on": ["canvas", "card", "subtle"],
+          "min": 4.5
+        },
+        {
+          "text": "primary",
+          "on": ["canvas", "card", "subtle"],
+          "min": 4.5
+        },
+        {
+          "text": "primary-hover",
+          "on": ["canvas", "card", "subtle"],
+          "min": 4.5
+        },
+        {
+          "text": "secondary",
+          "on": ["canvas", "card", "subtle"],
+          "min": 4.5
+        },
+        {
+          "text": "waiting",
+          "on": ["canvas", "card", "subtle", "waiting-bg"],
+          "min": 4.5
+        },
+        {
+          "text": "approved",
+          "on": ["canvas", "card", "subtle", "approved-bg"],
+          "min": 4.5
+        },
+        {
+          "text": "refused",
+          "on": ["canvas", "card", "subtle", "refused-bg"],
+          "min": 4.5
+        },
+        {
+          "text": "on-primary",
+          "on": ["primary", "primary-hover"],
+          "min": 4.5
+        },
+        {
+          "text": "border",
+          "on": ["canvas", "card", "subtle", "waiting-bg", "approved-bg", "refused-bg"],
+          "min": 3
+        },
+        {
+          "text": "border-strong",
+          "on": ["canvas", "card", "subtle", "waiting-bg", "approved-bg", "refused-bg"],
+          "min": 3
+        },
+        {
+          "text": "primary",
+          "on": ["canvas", "card", "subtle", "waiting-bg", "approved-bg", "refused-bg"],
+          "min": 3
+        }
+      ]
+    }
+  }
+}</code></pre></details></section>
+</main>
 </body>
 </html>

@@ -4,6 +4,13 @@
 
 # Human Review
 
+<!-- shared:tagline -->
+> Approve the exact text before an agent sends it, with your passkey. Free & open source.
+<!-- /shared:tagline -->
+<!-- shared:byline -->
+Built by [Mathew Dostal](https://mdostal.com) — fractional CTO, Dostal Technology.
+<!-- /shared:byline -->
+
 **Nothing an agent writes goes out under your name until you have seen the exact text and approved it.**
 
 An agent or app asks. You see the exact message, the conversation and the reason on your phone or laptop. You approve it with your passkey, and the app may use that approval once, for that exact text.
@@ -70,7 +77,7 @@ You also get warnings for a message that is still unanswered, for a price or off
 
 ## What isn't there yet
 
-- **The passkey commands aren't in a Portunus release yet.** They are in [pull request 346](https://github.com/mdostal/portunus/pull/346). [Setup](guide/setup.md) shows how to install that version.
+- **The passkey commands aren't in a Portunus release yet.** They are merged ([pull request 346](https://github.com/mdostal/portunus/pull/346)), but not released. [Setup](guide/setup.md) shows how to install that version.
 - **It hasn't been tried with a real phone or passkey device.** The tests use a real Chromium with a virtual passkey.
 - **No real channel or proof check exists yet.** The channel contract is a proposal; the tests and `examples/` use a made-up chat and code check.
 - **No mail or social app is connected.** You get a client library and an example with a made-up mailbox.
@@ -82,3 +89,18 @@ You also get warnings for a message that is still unanswered, for a price or off
 See [CONTRIBUTING.md](CONTRIBUTING.md). The plan and the reasons behind it are in [`.pHive/planning`](.pHive/planning/). Colours and the mark are in [`.pHive/brand`](.pHive/brand/).
 
 [MIT](LICENSE) © 2026 Mathew Dostal
+
+<!-- shared:support -->
+## Support this project
+
+Free and open source, always. A few ways to help — or just say hi:
+
+- **Use it, star it, file an issue.** Honestly the best support an open-source project can get. → [this project](https://github.com/mdostal/human-review)
+- **Hire me.** I do fractional-CTO and consulting work — fixing and scaling tech stacks. → [mdostal.com/contact](https://mdostal.com/contact)
+- **[Buy me a coffee](https://www.buymeacoffee.com/mdostal)** if it saved you time.
+- **More tools like this** → [tools.mdostal.com](https://tools.mdostal.com)
+- **Life outside the terminal** → [life.mdostal.com](https://life.mdostal.com)
+- **What we're building at Firefly Events** — event discovery, 8,000+ events/day from 7+ sources → [ff.events](https://ff.events)
+
+Always up for a conversation if any of it's useful to you.
+<!-- /shared:support -->

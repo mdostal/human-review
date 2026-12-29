@@ -77,8 +77,15 @@ export async function openBrowser(t: TestContext, { mobile = false, passkey = tr
     click: (text: string) => until(`((found) => found && (found.click(), true))(${button(text)})`, `a button "${text}"`),
     /** Approves like a person: first to the end of the text, if the page asks for that. */
     async approve() {
-      await until(`((next) => { if (next?.innerText === "Read on") next.click(); return next?.innerText === "Approve"; })(document.querySelector(".actions .primary"))`);
+      await until(`((next) => { if (next?.innerText.startsWith("Read on")) next.click(); return next?.innerText === "Approve"; })(document.querySelector(".actions .primary"))`);
       await this.click("Approve");
+    },
+    /** Approves although there is a warning. The page ignores this button for its first half second. */
+    async approveAnyway() {
+      await this.approve();
+      await this.sees("Approve anyway");
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      await this.click("Approve anyway");
     },
     async type(name: string, value: string) {
       await until(`!!document.querySelector(${JSON.stringify(name)})`);

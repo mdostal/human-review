@@ -7,7 +7,7 @@ You need a computer that stays on, Node 22.18 or later, and Python 3 for Portunu
 ```bash
 git clone https://github.com/mdostal/human-review.git
 cd human-review
-git checkout v0.1.0
+git checkout v0.2.0
 ln -s "$PWD/src/cli.ts" ~/.local/bin/human-review
 ```
 
@@ -29,10 +29,10 @@ To try it on the same computer, use `http://localhost:7806` instead.
 
 ## 3. Set up Portunus
 
-Portunus checks the passkeys. The commands for that aren't in a release yet, so install the version from [pull request 346](https://github.com/mdostal/portunus/pull/346):
+Portunus checks the passkeys. The commands for that are merged ([pull request 346](https://github.com/mdostal/portunus/pull/346)) but not in a release yet, so install the version that Human Review is tested with:
 
 ```bash
-pipx install 'pantheon-portunus[passkey] @ git+https://github.com/mdostal/portunus@vdg-5-portunus-passkeys'
+pipx install 'pantheon-portunus[passkey] @ git+https://github.com/mdostal/portunus@021bbbea4765d39118179d16266b124e449f4725'
 ```
 
 Tell it your address in `~/.portunus/passkey-config.json`:
@@ -98,7 +98,7 @@ Votum adds rules and votes for larger setups. It isn't public yet. If you run it
 The token needs the scope `relay`.
 
 - **Requests** show in the same list, and your signed answer goes back to Votum. A message is shown whole, like Human Review's own. A public comment under somebody's post says **Public: everyone can read this** above its text and shows the post first, with its author, address and text. The address is a link only when it is a plain https address. You can't edit either here: refuse it and say what to change. A request in a format or with a field that this version doesn't know is shown without buttons.
-- **The last word:** when a vote falls short, Votum can ask the owner. **Let it through** needs a reason, **No** doesn't. After a no, that version can't go ahead without a person's approval, even if reviewers vote again.
+- **The last word:** when a vote falls short, Votum can ask the owner. **Let it through** needs a reason, **Keep it blocked** doesn't. A blocked version can't go ahead without a person's approval, even if reviewers vote again.
 - **History** shows Votum's requests together with the own ones, marked "Votum", and comments also "Public". The owner sees all of them, other people only what they were asked. If Votum is down or too old for this, a notice says that its items are missing.
 - **Stop all** stops Votum too, also when an app calls it. If that fails, the page says so in red and you can try again. Resuming Human Review doesn't resume Votum: only `votum resume` can, on Votum's computer. Until then the history says that Votum is stopped. If Votum is resumed while Human Review is still stopped, the page says so and can stop it again.
 - **Notifications** come once for each request, also for one that arrived while Human Review was off. The first start with this version can repeat one for a request that already waits.
