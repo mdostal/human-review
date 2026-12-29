@@ -105,6 +105,24 @@ function notice(message, kind = "") {
   if (kind === "hide") setTimeout(() => line.remove(), 5000);
 }
 
+/** Says what went wrong in a form right under the field it is about, or above its buttons. */
+function wrongIn(form, { message, field }) {
+  const input = field && form.elements[field];
+  const line = h("p", { className: "wrong", id: "wrong", role: "alert" }, message);
+  if (input instanceof HTMLInputElement) {
+    input.closest("label").after(line);
+    input.setAttribute("aria-invalid", "true");
+    input.setAttribute("aria-describedby", "wrong");
+    input.focus();
+  } else [...form.querySelectorAll("button:not([type=button])")].at(-1).before(line);
+}
+/** Names the field that a refusal is about. */
+const about = (field) => (error) => { throw error.code === "proof-refused" ? Object.assign(error, { field }) : error; };
+function rightAgain(form) {
+  form.querySelector(".wrong")?.remove();
+  for (const input of form.querySelectorAll("[aria-invalid]")) for (const name of ["aria-invalid", "aria-describedby"]) input.removeAttribute(name);
+}
+
 /** Runs an action once per press, and shows what went wrong next to nothing else. */
 const press = (work) => async (event) => {
   event.preventDefault?.();
@@ -113,11 +131,15 @@ const press = (work) => async (event) => {
   button.setAttribute("aria-busy", "true");
   // "Read on" only moves the page. Without the message, the text would jump first.
   if (!button.matches(".actions .primary:not(.ready)")) notice("");
+  if (event.type === "submit") rightAgain(event.target);
   try {
     await work(event);
   } catch (error) {
     if (error.code === "signed-out") { me = null; go("/"); }
-    notice(error.message, "bad");
+    const form = event.type === "submit" && !event.target.closest(".actions") && event.target;
+    if (!form?.isConnected || error.code === "signed-out") return notice(error.message, "bad");
+    notice("");
+    wrongIn(form, error);
   } finally {
     button.removeAttribute("aria-busy");
   }
@@ -219,7 +241,7 @@ function signInPage() {
     h("p", { className: "lead" }, "Here you read what your agents want to send, and approve or refuse it. Your passkey proves that it's you."),
     h("form", { onsubmit: press(async (event) => {
       const person = new FormData(event.target).get("person").trim();
-      const { nonce, ...challenge } = await post("/api/sign-in/begin", { person });
+      const { nonce, ...challenge } = await post("/api/sign-in/begin", { person }).catch(about("person"));
       await post("/api/sign-in/finish", { person, nonce, proof: await sign(challenge) });
       localStorage.setItem("person", person);
       await start();
@@ -237,7 +259,7 @@ function enrolPage() {
       h("li", {}, "Type the code here within 10 minutes.")),
     h("form", { onsubmit: press(async (event) => {
       const { person, code } = Object.fromEntries([...new FormData(event.target)].map(([key, value]) => [key, value.trim()]));
-      const { registrationId, publicKey } = await post("/api/enrol/begin", { person, code });
+      const { registrationId, publicKey } = await post("/api/enrol/begin", { person, code }).catch(about("code"));
       await post("/api/enrol/finish", { person, code, registrationId, credential: await createPasskey(publicKey) });
       localStorage.setItem("person", person);
       go("/");
@@ -283,7 +305,7 @@ async function queuePage(id) {
       h("ol", {}, items.map((item) => h("li", {}, h("a", { href: item.href, ...(item === current && { "aria-current": "true" }) },
         h("span", { className: "what" }, plain(item.title)), h("span", { className: "meta" }, item.isPublic && publicTag(), plain(item.kind), " · ", time(item.at)),
         item.warned && h("span", { className: "meta flag" }, h("span", { ariaHidden: "true" }, "⚠\uFE0E "), item.warned))))),
-      items.length > 1 && h("p", { className: "keys" }, h("kbd", {}, "j"), " next ", h("kbd", {}, "k"), " previous")),
+      items.length > 1 && !keysOff() && h("p", { className: "keys" }, h("kbd", {}, "j"), " next ", h("kbd", {}, "k"), " previous")),
     h("div", {},
       items.length > 1 && h("nav", { className: "step", "aria-label": "Requests one by one" },
         h("a", { href: items.at(index - 1).href, rel: "prev" }, "Previous"), h("span", {}, `${index + 1} of ${items.length}`), h("a", { href: items[(index + 1) % items.length].href, rel: "next" }, "Next")),
@@ -325,11 +347,14 @@ const ACCEPT = {
   "failed-check": "A check failed.",
 };
 
+/** After "Back", the focus is on the button that was pressed before. */
+const focusOn = (bar, text) => [...bar.querySelectorAll("button")].find((button) => button.textContent === text)?.focus({ preventScroll: true });
+
 /** Some warnings need a second press. "Back" comes first, and a quick second tap does nothing, so nobody gets here and through by accident. */
 function askAgain(bar, warnings, back, approve) {
   const text = h("p", { className: "accept", tabIndex: -1 }, warnings.map((warning) => [ACCEPT[warning] ?? ["Votum warns: ", plain(warning)], " "]));
   const from = performance.now() + 500;
-  bar.replaceChildren(text, h("div", { className: "buttons" }, h("button", { type: "button", onclick: back }, "Back"),
+  bar.replaceChildren(text, h("div", { className: "buttons" }, h("button", { type: "button", onclick: () => { back(); bar.querySelector("button").focus(); } }, "Back"),
     h("button", { className: "primary ready", type: "button", onclick: press(async (event) => {
       if (event.timeStamp <= from) return;
       // It didn't work, so refusing has to be possible again at once.
@@ -430,6 +455,8 @@ function approveButton(parts, bar, approve, label = "Approve") {
   const unread = new Map();
   let frame = 0;
   let before, counted;
+  // A press that came before the lines on the screen counted, for example while the page fades in. It reads on once they do.
+  let early = false;
   const place = () => {
     const { offsetTop, height, scale } = window.visualViewport;
     return { scale, top: Math.max(offsetTop, $("notice").getBoundingClientRect().bottom), bottom: Math.min(offsetTop + height, bar.getBoundingClientRect().top),
@@ -442,7 +469,7 @@ function approveButton(parts, bar, approve, label = "Approve") {
     const now = place();
     // Lines can stick out at the sides then.
     button.textContent = now.scale > 1.01 ? "Zoom out to approve" : more;
-    if (now.scale > 1.01) return;
+    if (now.scale > 1.01) { early = false; return; }
     const drawn = !fading && JSON.stringify(now) === before;
     before = fading ? undefined : JSON.stringify(now);
     // Everything was in this place one frame ago already, so that frame showed it.
@@ -457,23 +484,30 @@ function approveButton(parts, bar, approve, label = "Approve") {
         .filter(([from, to]) => to - from > 2) });
     });
     counted = before;
-    if (parts.some((part) => unread.get(part).gaps.length)) return;
+    if (parts.some((part) => unread.get(part).gaps.length)) {
+      if (early) readOn();
+      return;
+    }
     button.textContent = label;
     button.readyAt = performance.now();
     button.classList.add("ready");
     status.textContent = "You have seen every line.";
   };
+  const readOn = () => {
+    early = false;
+    const part = parts.find((part) => unread.get(part).gaps.length);
+    const line = part.getBoundingClientRect().top + unread.get(part).gaps[0][0];
+    window.scrollBy(0, line - $("notice").offsetHeight - 40);
+  };
   const status = h("p", { className: "hide", role: "status" }, "There is more to read.");
   const button = h("button", { className: "primary", type: "button",
-    // Holding Enter would press it again and again.
-    onkeydown: (event) => { if (event.repeat) event.preventDefault(); },
+    // Holding Enter would press it again and again. Other keys still move the page.
+    onkeydown: (event) => { if (event.repeat && event.key === "Enter") event.preventDefault(); },
     onclick: press((event) => {
-      // A press from before the button said "Approve" was meant for "Read on".
-      if (button.readyAt) return event.timeStamp >= button.readyAt ? approve(event) : undefined;
-      if (JSON.stringify(place()) !== counted) return look();
-      const part = parts.find((part) => unread.get(part).gaps.length);
-      const line = part.getBoundingClientRect().top + unread.get(part).gaps[0][0];
-      window.scrollBy(0, line - $("notice").offsetHeight - 40);
+      // A press from before the button said "Approve", or right after, was meant for "Read on".
+      if (button.readyAt) return event.timeStamp >= button.readyAt + 300 ? approve(event) : undefined;
+      if (JSON.stringify(place()) !== counted) { early = true; return look(); }
+      readOn();
     }) }, more);
   whileShown(bar, look);
   return [button, status];
@@ -542,14 +576,14 @@ function request(entry) {
     const box = h("textarea", { name: "reason", rows: 2, required: true, maxLength: 2000 });
     actions.replaceChildren(h("form", { onsubmit: press(() => answer("reject", { reason: box.value.trim() })) },
       h("label", {}, "Why not? The app gets this answer.", box),
-      h("div", { className: "buttons" }, h("button", { className: "danger" }, "Refuse"), h("button", { type: "button", onclick: buttons }, "Back"))));
+      h("div", { className: "buttons" }, h("button", { className: "danger" }, "Refuse"), h("button", { type: "button", onclick: () => { buttons(); focusOn(actions, "Refuse"); } }, "Back"))));
     box.focus();
   };
   const edit = () => {
     const card = main.querySelector(".card");
     const subject = r.content.subject !== undefined && h("input", { value: r.content.subject, maxLength: 500 });
     const body = h("textarea", { rows: 12, value: r.content.body, required: true, maxLength: 50000 });
-    const back = () => { form.replaceWith(card); buttons(); };
+    const back = () => { form.replaceWith(card); buttons(); focusOn(actions, "Edit"); };
     const form = h("form", { className: "card edit", onsubmit: press(async () => {
       const after = await post(`${path}/edit`, { requestHash: entry.requestHash, body: body.value, ...(subject && { subject: subject.value }) });
       go(`/r/${after.request.requestId}`);
@@ -687,7 +721,7 @@ function votumRequest(item) {
     actions.replaceChildren(h("form", { onsubmit: answer(choice) },
       choice === "overrule" && mustAccept.length > 0 && h("p", { className: "accept" }, mustAccept.map((warning) => [ACCEPT[warning] ?? ["Votum warns: ", plain(warning)], " "])),
       h("label", {}, `Why? Votum gets this answer.${choice === "reject" && (r.message || r.comment) ? " To change the text, say what to change." : ""}`, reason),
-      h("div", { className: "buttons" }, h("button", { className: choice === "reject" ? "danger" : choice === "overrule" ? "primary ready" : "" }, word), h("button", { type: "button", onclick: () => { reason.value = ""; buttons(); } }, "Back"))));
+      h("div", { className: "buttons" }, h("button", { className: choice === "reject" ? "danger" : choice === "overrule" ? "primary ready" : "" }, word), h("button", { type: "button", onclick: () => { reason.value = ""; buttons(); focusOn(actions, choice === "abstain" ? "Abstain" : choice === "reject" ? "Refuse" : word); } }, "Back"))));
     reason.focus();
   };
   buttons();
@@ -856,20 +890,20 @@ async function settingsPage() {
       Object.entries(settings.kinds).map(([kind, rule]) => kindSettings(kind, rule, settings, save, readOnly, channels)),
       !readOnly && fold("Add a kind", h("form", { className: "inline", onsubmit: press((event) => {
         const kind = new FormData(event.target).get("kind").trim();
-        if (Object.hasOwn(settings.kinds, kind)) throw new Error("This kind is already listed.");
+        if (Object.hasOwn(settings.kinds, kind)) throw Object.assign(new Error("This kind is already listed."), { field: "kind" });
         return save((next) => { next.kinds[kind] = structuredClone(next.kinds.default); });
       }) }, h("label", {}, "New kind", h("input", { name: "kind", required: true, placeholder: "invoice.send", autocapitalize: "none", spellcheck: false })), h("button", {}, "Add")))),
     h("section", {}, h("h2", {}, "People"), h("ul", { className: "plain" }, settings.people.map((person) => h("li", {}, person, person === settings.owner ? h("span", { className: "meta" }, " (owner)")
       : !readOnly && h("button", { className: "small", type: "button", onclick: press(() => save((next) => {
         next.people = next.people.filter((other) => other !== person);
         for (const rule of Object.values(next.kinds)) rule.approvers = rule.approvers.filter((other) => other !== person);
-      })) }, "Remove")))),
+      })), ariaLabel: `Remove ${person}` }, "Remove")))),
       !readOnly && fold("Add a person", h("form", { className: "inline", onsubmit: press((event) => save((next) => next.people.push(new FormData(event.target).get("person").trim()))) },
         h("label", {}, "New person", h("input", { name: "person", required: true, autocapitalize: "none", spellcheck: false, placeholder: "sam@example.com" })), h("button", {}, "Add")))),
     h("section", {}, h("h2", {}, "Apps"), h("p", {}, "An app files the requests. It can ask only for the kinds you give it."),
       !apps.length && h("p", { className: "meta" }, "No app is connected yet."),
       h("ul", { className: "plain" }, apps.map((app) => h("li", {}, h("strong", {}, app.name),
-        !readOnly && h("button", { className: "small", type: "button", onclick: press(async () => { await post(`/api/apps/${app.id}/remove`, { proof: await sign(await post(`/api/apps/${app.id}/remove/challenge`)) }); notice(`${app.name} is removed.`); await show(); }) }, "Remove"),
+        !readOnly && h("button", { className: "small", type: "button", onclick: press(async () => { await post(`/api/apps/${app.id}/remove`, { proof: await sign(await post(`/api/apps/${app.id}/remove/challenge`)) }); notice(`${app.name} is removed.`); await show(); }), ariaLabel: `Remove ${app.name}` }, "Remove"),
         h("span", { className: "meta kinds" }, app.kinds.map((kind) => nameOf(KINDS, kind)).join(", "))))),
       !readOnly && fold("Add an app", addApp(settings))),
     channelSettings(channels, proofCheck, readOnly),
@@ -889,9 +923,9 @@ function channelSettings(channels, proofCheck, readOnly) {
     !proofCheck && channels.length > 0 && h("p", { className: "banner wait" }, "No proof check is set up, so no channel can answer yet. See proofs in the guide."),
     !channels.length && h("p", { className: "meta" }, "No channel is connected."),
     h("ul", { className: "plain" }, channels.map((channel) => h("li", {}, h("strong", {}, channel.name), " ", h("span", { className: "meta" }, `up to ${channel.maxCharacters} characters`),
-      !readOnly && h("button", { className: "small", type: "button", onclick: signed(`/api/channels/${channel.id}/remove`, {}, `${channel.name} is removed.`) }, "Remove"),
+      !readOnly && h("button", { className: "small", type: "button", onclick: signed(`/api/channels/${channel.id}/remove`, {}, `${channel.name} is removed.`), ariaLabel: `Remove ${channel.name}` }, "Remove"),
       channel.blocked.length > 0 && h("ul", {}, channel.blocked.map((person) => h("li", {}, h("span", { className: "pill bad" }, "Blocked"), ` for ${person} after too many failed proofs `,
-        !readOnly && h("button", { className: "small", type: "button", onclick: signed(`/api/channels/${channel.id}/unblock`, { person }, `${channel.name} works again for ${person}.`) }, "Unblock"))))))),
+        !readOnly && h("button", { className: "small", type: "button", onclick: signed(`/api/channels/${channel.id}/unblock`, { person }, `${channel.name} works again for ${person}.`), ariaLabel: `Unblock ${person} for ${channel.name}` }, "Unblock"))))))),
     !readOnly && fold("Add a channel", addChannel()));
 }
 
@@ -981,10 +1015,13 @@ function kindSettings(kind, rule, settings, save, readOnly, channels) {
           kind !== "default" && h("button", { type: "button", onclick: press(() => save((next) => { delete next.kinds[kind]; })) }, "Use the default")))));
 }
 
+const keysOff = () => localStorage.getItem("keys") === "off";
+
 function deviceSettings() {
+  const keys = h("label", { className: "check" }, h("input", { type: "checkbox", checked: !keysOff(), onchange: (event) => localStorage.setItem("keys", event.target.checked ? "on" : "off") }), "Move between requests with the keys j and k");
   const out = h("button", { type: "button", onclick: press(async () => { await post("/api/sign-out"); me = null; go("/"); await show(); }) }, "Sign out");
   const who = h("p", {}, `Signed in as ${me.person}.`);
-  if (!("PushManager" in window)) return [who, h("p", {}, "This browser can't show notifications here. On an iPhone, add this page to the Home Screen first and open it from there."), out];
+  if (!("PushManager" in window)) return [who, h("p", {}, "This browser can't show notifications here. On an iPhone, add this page to the Home Screen first and open it from there."), keys, out];
   return [who, h("div", { className: "buttons" },
     h("button", { type: "button", onclick: press(async () => {
       if (await Notification.requestPermission() !== "granted") throw new Error("Notifications are blocked for this page in the browser.");
@@ -994,7 +1031,7 @@ function deviceSettings() {
       const { delivered } = await post("/api/push/test");
       me.push = true;
       notice(delivered ? "Notifications are on. A test is on its way." : "This device is saved, but the test could not be sent.", delivered ? "" : "bad");
-    }) }, me.push ? "Notify this device too" : "Turn on notifications"), out)];
+    }) }, me.push ? "Notify this device too" : "Turn on notifications"), out), keys];
 }
 
 // ---- routes
@@ -1003,6 +1040,9 @@ let shown = "";
 /** What the queue last said, and what is on the screen. The same news doesn't draw the page again, so the focus stays. */
 let news, drawn;
 const go = (path) => { if (location.pathname !== path) history.pushState(null, "", path); void show(); };
+
+/** Without what a request says, because titles stay in the browser's history. */
+const TITLES = { r: "Request", votum: "Request", history: "History", settings: "Settings", enrol: "Set up a passkey" };
 
 let loading = 0;
 
@@ -1024,7 +1064,8 @@ async function load({ quiet = false } = {}) {
   // Votum can take long. "Stop all" and what came of it don't wait for it.
   if (!quiet) frame();
   const slow = !quiet && me?.person && page !== "enrol" && setTimeout(() => {
-    if (turn === render && me?.person) put(stoppedBanner(), h("p", { className: "meta", role: "status" }, "Loading…"));
+    if (turn === render && me?.person) put(stoppedBanner(), h("p", { className: "meta" }, "Loading…"));
+    $("say").textContent = "Loading…";
   }, 300);
   let content;
   try {
@@ -1041,12 +1082,14 @@ async function load({ quiet = false } = {}) {
     content = h("section", { className: "empty" }, h("h1", {}, "This didn't load"), h("p", {}, error.message), h("button", { type: "button", onclick: press(() => show()) }, "Try again"));
   } finally {
     clearTimeout(slow);
+    if (turn === render) $("say").textContent = "";
   }
   if (turn !== render || (quiet && news === drawn)) return;
   drawn = news;
   const focused = document.activeElement !== document.body;
   const update = () => {
     put(content);
+    document.title = `${me?.person || page === "enrol" ? TITLES[page] ?? "Waiting" : "Sign in"} · Human Review`;
     frame();
     // What was said about a stop can be out of date now.
     document.querySelector("#notice .hide")?.remove();
@@ -1084,7 +1127,7 @@ navigator.serviceWorker?.addEventListener("message", () => go("/"));
 
 /** One key to the next request and one back. None answers, because a stray key or a spoken word could press it. */
 document.addEventListener("keydown", (event) => {
-  if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.target.closest?.("input, textarea, select")) return;
+  if (keysOff() || event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.target.closest?.("input, textarea, select")) return;
   const wanted = { j: '.step [rel="next"]', k: '.step [rel="prev"]' }[event.key];
   const target = wanted && document.querySelector(wanted);
   if (!target) return;

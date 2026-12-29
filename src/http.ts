@@ -320,7 +320,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       const busy = challenges.personOf(input.nonce, channel.id);
       if (busy !== undefined && checking.has(`${channel.id}\n${busy}`)) throw new Refusal("busy", "A proof for this person is being checked on this channel. Wait for its answer, then send this again.", 429);
       if (busy !== undefined && (pauses.get(`${channel.id}\n${busy}`) ?? 0) > now()) {
-        throw new Refusal("verifier-unavailable", "The check can't run right now. Send this again in a few seconds, or answer on the page.", 503, { retryAfterSeconds: PAUSE_SECONDS });
+        throw new Refusal("verifier-unavailable", `The check can't run right now. Send this again in ${PAUSE_SECONDS} seconds, or answer on the page.`, 503, { retryAfterSeconds: PAUSE_SECONDS });
       }
       const made = challenges.take(input.nonce, channel.id, id, core.lastStoppedAt);
       if (input.requestHash !== made.payload.requestHash || input.choice !== made.payload.choice) {

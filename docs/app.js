@@ -48,10 +48,10 @@ $("reset").addEventListener("click", () => {
 $("copy").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText($("commands").textContent);
-    $("copy").textContent = "Copied";
+    $("copy").textContent = $("copied").textContent = "Copied";
   } catch {
     getSelection().selectAllChildren($("commands"));
-    $("copy").textContent = "Selected";
+    $("copy").textContent = $("copied").textContent = "Selected";
   }
-  setTimeout(() => { $("copy").textContent = "Copy"; }, 2000);
+  setTimeout(() => { $("copy").textContent = "Copy"; $("copied").textContent = ""; }, 2000);
 });

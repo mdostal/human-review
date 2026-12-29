@@ -109,3 +109,4 @@ footer a { display: inline-flex; align-items: center; min-height: 44px; margin-r
   .code, .code:has(button) { padding: 16px; }
   .code button { position: static; margin-top: 14px; }
 }
+.hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

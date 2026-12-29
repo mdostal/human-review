@@ -768,3 +768,68 @@ test("while nothing is waiting, looking for news leaves the focus alone", { skip
   await browser.sees("Email to priya@example.com");
   assert.equal(await browser.run(`document.activeElement === document.querySelector("main")`), true, "not lost when the page changes");
 });
+
+test("#26: an early press reads on by itself, other held keys still scroll, and the first moment of Approve doesn't count", { skip }, async (t) => {
+  const { browser, ask, state, load } = await signedIn(t);
+  const asked = await ask(message({ content: { body: Array.from({ length: 80 }, (_, i) => `Line ${i}`).join("\n") } }));
+  await browser.resize(1280, 900);
+  await load();
+  // In the same moment the button appears, so nothing has counted yet.
+  await browser.until(`((next) => next && (next.click(), true))(document.querySelector(".actions .primary"))`);
+  await browser.until("scrollY > 0", "the early press reads on");
+  assert.equal(state(asked), "pending");
+  const stopped = (key: string) => browser.run(`!document.querySelector(".actions .primary").dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", repeat: true, bubbles: true, cancelable: true }))`);
+  assert.deepEqual([await stopped("Enter"), await stopped("PageDown"), await stopped("Tab")], [true, false, false]);
+  // Presses the button in the frame in which it becomes "Approve".
+  await browser.run(`new Promise((done) => { const button = document.querySelector(".actions .primary"); new MutationObserver(() => { if (button.innerText === "Approve") { button.click(); done(); } }).observe(button, { childList: true }); const next = () => { if (button.innerText !== "Approve") { button.click(); setTimeout(next, 100); } }; next(); })`);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.equal(state(asked), "pending");
+  assert.equal(await browser.run(`document.querySelector(".actions .primary").getAttribute("aria-busy")`), null);
+  await browser.approve();
+  await browser.sees("Approved.");
+  assert.equal(state(asked), "approved");
+  assert.deepEqual(browser.errors, []);
+});
+
+test("#27: titles, names, errors at their field, focus after Back, and the keys can be switched off", { skip }, async (t) => {
+  const { browser, ask, load, origin } = await signedIn(t);
+  const title = (text: string) => browser.until(`document.title === ${JSON.stringify(`${text} · Human Review`)}`);
+  const focused = (text: string) => browser.until(`document.activeElement.innerText === ${JSON.stringify(text)}`, `the focus on "${text}"`);
+  await title("Waiting");
+  await ask(message({ thread: { ...message().thread, unanswered: true } }));
+  await ask(message({ content: { to: ["ben@example.com"] } }));
+  await load();
+  await browser.click("Refuse");
+  await browser.click("Back");
+  await focused("Refuse");
+  await browser.click("Edit");
+  await browser.click("Back");
+  await focused("Edit");
+
+  await browser.click("Settings");
+  await title("Settings");
+  await browser.click("Add a person");
+  await browser.type(".inline [name=person]", SAM);
+  await browser.until(`((form) => (form.requestSubmit(), true))(document.querySelector(".inline [name=person]").form)`);
+  await browser.until(`!!document.querySelector('[aria-label="Remove ${SAM}"]')`);
+  await browser.click("Add a kind");
+  await browser.type("[name=kind]", "message.send");
+  await browser.until(`((form) => (form.requestSubmit(), true))(document.querySelector("[name=kind]").form)`);
+  await browser.until(`((input) => input.getAttribute("aria-invalid") === "true" && document.getElementById(input.getAttribute("aria-describedby")).innerText.includes("already listed") && document.activeElement === input)(document.querySelector("[name=kind]"))`);
+
+  await browser.run(`document.querySelector('[aria-label="Remove ${SAM}"]').scrollIntoView()`);
+  await browser.run(`[...document.querySelectorAll("label")].find((label) => label.innerText.includes("keys j and k")).querySelector("input").click()`);
+  await browser.click("Waiting");
+  await browser.sees("2 waiting");
+  const before = await browser.run(`document.querySelector("main h1").innerText`);
+  await browser.run(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true }))`);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.deepEqual(await browser.run(`[document.querySelector("main h1").innerText, document.querySelectorAll(".keys").length]`), [before, 0]);
+
+  await browser.open(`${origin}/enrol`);
+  await title("Set up a passkey");
+  await browser.type("[name=code]", "WRONG");
+  await browser.click("Create passkey");
+  await browser.until(`document.querySelector("[name=code]").getAttribute("aria-invalid") === "true" && document.querySelector("label + .wrong").innerText.includes("wrong or too old")`);
+  assert.deepEqual(browser.errors, []);
+});

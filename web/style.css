@@ -70,6 +70,8 @@ body:has(.actions) #notice:not(:has(.bad)) { position: static; }
 /* Green says approved, sent or passed, and nothing else. */
 .notice, .banner { padding: var(--hr-space-3) var(--hr-space-4); border-left: 4px solid var(--hr-border-strong); background: var(--hr-subtle); }
 .notice { font-weight: 600; }
+.wrong { margin: 0; color: var(--hr-refused); font-weight: 600; }
+.wrong::before { content: "✕ "; content: "✕ " / ""; }
 .notice.good, .banner.good { background: var(--hr-approved-bg); border-color: var(--hr-approved); }
 .notice.bad, .banner.bad { background: var(--hr-refused-bg); border-color: var(--hr-refused); }
 .notice.good::before, .notice.bad::before { margin-right: 10px; font-weight: 700; }
