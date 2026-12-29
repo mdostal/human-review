@@ -60,11 +60,14 @@ td:nth-child(2) { font-variant-numeric: tabular-nums; }
 #log .good { color: var(--hr-approved); }
 #log .bad { color: var(--hr-rejected); }
 
-.grid, .steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
-.grid li, .steps li { display: grid; gap: 8px; align-content: start; padding-top: 14px; border-top: 3px solid var(--hr-primary); }
-.steps { counter-reset: step; }
-.steps li { counter-increment: step; }
-.steps h3::before { content: counter(step) ". "; }
+.grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
+.grid li { display: grid; gap: 8px; align-content: start; padding-top: 14px; border-top: 3px solid var(--hr-primary); }
+.flow { display: grid; grid-template-columns: 1fr 1.4fr 1fr 1.4fr 1fr; align-items: center; }
+.flow .node { display: grid; place-items: center; min-height: 96px; padding: 12px; text-align: center; background: var(--hr-card); border: 2px solid var(--hr-primary); border-radius: var(--hr-radius-lg); font: 600 1.125rem var(--hr-font-head); }
+.flow .link { display: grid; gap: 14px; padding: 0 10px; text-align: center; color: var(--hr-muted); font-size: 0.95rem; }
+.flow .link span { display: grid; gap: 2px; }
+.flow .there::after { content: "→" / ""; color: var(--hr-primary); font-size: 1.75rem; line-height: 1; }
+.flow .back::before { content: "←" / ""; color: var(--hr-secondary); font-size: 1.75rem; line-height: 1; }
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 12px 12px 12px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--hr-border); }
@@ -80,12 +83,17 @@ footer a { display: inline-block; padding: 8px 0; margin-right: 18px; }
 
 @media (max-width: 860px) {
   main > .hero, .try { grid-template-columns: 1fr; }
-  .grid, .steps { grid-template-columns: 1fr 1fr; }
+  .grid { grid-template-columns: 1fr 1fr; }
+  .flow { grid-template-columns: 1fr; max-width: 420px; }
+  .flow .node { min-height: 64px; }
+  .flow .link { grid-template-columns: 1fr 1fr; padding: 12px 0; }
+  .flow .there::after { content: "↓" / ""; }
+  .flow .back::before { content: "↑" / ""; }
 }
 @media (max-width: 520px) {
   .top nav { width: 100%; justify-content: space-between; }
   .top nav a { padding: 0 6px; }
-  .grid, .steps { grid-template-columns: 1fr; gap: 20px; }
+  .grid { grid-template-columns: 1fr; gap: 20px; }
   .code, .code:has(button) { padding: 16px; }
   .code button { position: static; margin-top: 14px; }
 }
