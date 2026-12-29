@@ -97,9 +97,9 @@ Votum adds rules and votes for larger setups. It isn't public yet. If you run it
 
 The token needs the scope `relay`.
 
-- **Requests** show in the same list, and your signed answer goes back to Votum. A message is shown whole, like Human Review's own. You can't edit it here: refuse it and say what to change. A request in a format or with a field that this version doesn't know is shown without buttons.
+- **Requests** show in the same list, and your signed answer goes back to Votum. A message is shown whole, like Human Review's own. A public comment under somebody's post says **Public: everyone can read this** above its text and shows the post first, with its author, address and text. The address is a link only when it is a plain https address. You can't edit either here: refuse it and say what to change. A request in a format or with a field that this version doesn't know is shown without buttons.
 - **The last word:** when a vote falls short, Votum can ask the owner. **Let it through** needs a reason, **No** doesn't. After a no, that version can't go ahead without a person's approval, even if reviewers vote again.
-- **History** shows Votum's requests together with the own ones, marked "Votum". The owner sees all of them, other people only what they were asked. If Votum is down or too old for this, a notice says that its items are missing.
+- **History** shows Votum's requests together with the own ones, marked "Votum", and comments also "Public". The owner sees all of them, other people only what they were asked. If Votum is down or too old for this, a notice says that its items are missing.
 - **Stop all** stops Votum too, also when an app calls it. If that fails, the page says so in red and you can try again. Resuming Human Review doesn't resume Votum: only `votum resume` can, on Votum's computer. Until then the history says that Votum is stopped. If Votum is resumed while Human Review is still stopped, the page says so and can stop it again.
 - **Notifications** come once for each request, also for one that arrived while Human Review was off. The first start with this version can repeat one for a request that already waits.
 
