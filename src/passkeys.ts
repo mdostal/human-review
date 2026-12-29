@@ -68,13 +68,24 @@ export function readPasskeys(home: string): StoredPasskey[] {
 const writePasskeys = (home: string, keys: StoredPasskey[]) => writeJson(passkeysFile(home), { format: FORMAT, keys });
 
 /**
- * Makes a one-time code for a passkey and stores only its hash. The setup code works only while there is no passkey at
- * all, and a new one replaces the old. The caller decides who may make an invitation; the HTTP service asks for an
- * approval with a passkey first.
+ * A setup code works while nobody has a passkey. After a move to another address, it works there once more, for a person
+ * who has a passkey at the old one, until somebody has one at the new address.
+ */
+function setUpAlready(home: string, origin: string, person: string | null) {
+  const keys = readPasskeys(home);
+  if (!keys.length) return;
+  if (person && keys.some((key) => key.person === person) && !keys.some((key) => key.origin === origin)) return;
+  throw new Refusal("set-up-already", "Human Review is set up. Sign in with your passkey.", 409);
+}
+
+/**
+ * Makes a one-time code for a passkey and stores only its hash. The setup code works only while there is no passkey (or, after a
+ * move, none at the new address), and a new one replaces the old. The caller decides who may make an invitation; the HTTP
+ * service asks for an approval with a passkey first.
  */
 export function makeCode(home: string, input: { purpose: "setup" | "invite"; person: string | null; origin: string; lasts?: number; now?: number }): string {
   const now = input.now ?? Date.now();
-  if (input.purpose === "setup" && readPasskeys(home).length) throw new Refusal("set-up-already", "Human Review is set up. Sign in with your passkey.", 409);
+  if (input.purpose === "setup") setUpAlready(home, input.origin, input.person);
   if (input.purpose === "invite" && !input.person) throw new Error("An invitation is for one person.");
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const code = randomBytes(16).toString("base64url");
@@ -91,7 +102,7 @@ function findCode(home: string, code: string, person: string, origin: string, no
   const hash = Buffer.from(hashOfCode(code), "hex");
   const made = readCodes(home, now).find((each) => each.hash.length === 64 && timingSafeEqual(Buffer.from(each.hash, "hex"), hash)) ?? badCode();
   if (made.origin !== origin || (made.person !== null && made.person !== person)) badCode();
-  if (made.purpose === "setup" && readPasskeys(home).length) throw new Refusal("set-up-already", "Human Review is set up. Sign in with your passkey.", 409);
+  if (made.purpose === "setup") setUpAlready(home, made.origin, made.person);
   return made;
 }
 
