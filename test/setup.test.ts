@@ -123,11 +123,12 @@ test("start: the code goes only to the browser, and finishing setup signs the ow
     if (pid) try { process.kill(pid); } catch {}
   });
 
-  const loginFile = join(tools, "human-review.plist");
+  const loginFile = join(tools, "login-entry");
   const started = await run(process.execPath, [CLI, "start", "--port", String(port)], { env: personEnv(home, { HUMAN_REVIEW_BROWSER: browser, HUMAN_REVIEW_LOGIN_FILE: loginFile }) });
   assert.match(started.stdout, /browser opened the setup page/);
   assert.match(started.stdout, /^It starts when you log in\. To stop that: human-review login off$/m);
-  assert.ok(readFileSync(loginFile, "utf8").includes(`<string>${port}</string>`));
+  // Each system writes its own format (a plist, a desktop entry, a .cmd); all of them run serve on this port.
+  assert.match(readFileSync(loginFile, "utf8").replace(/<[^>]+>/g, " "), new RegExp(`serve\\W+--port\\W+${port}\\b`));
   const link = new URL((await lastOpened(opened)).trim());
   assert.equal(link.origin + link.pathname + link.search, `${origin}/setup`, "the code is only after #");
   const code = new URLSearchParams(link.hash.slice(1)).get("code")!;
