@@ -71,9 +71,17 @@ export const payloads = {
 export const mustAccept = (request: Request): Warning[] =>
   request.warnings.filter((warning) => warning !== "offer" && warning !== "hidden-characters");
 
-/** Who may approve. An offer is always the owner's decision. */
-export const approversOf = (request: Request, settings: Settings): string[] =>
-  request.warnings.includes("offer") ? [settings.owner] : request.rule.approvers.filter((p) => settings.people.includes(p));
+const isOffer = ({ warnings }: Request) => warnings.includes("offer");
+/** Money in anything but a message: the setting's rule holds, and the owner has to approve as well. So an app can't use it to get around an approver. */
+const ownerToo = (request: Request) => isOffer(request) && request.content.type !== "message";
+
+/** Who may approve. An offer in a message is the owner's decision alone. */
+export const approversOf = (request: Request, settings: Settings): string[] => {
+  if (isOffer(request) && !ownerToo(request)) return [settings.owner];
+  const approvers = request.rule.approvers.filter((p) => settings.people.includes(p));
+  if (!ownerToo(request)) return approvers;
+  return neededFor(request, settings) === 1 ? [settings.owner] : [...new Set([settings.owner, ...approvers])];
+};
 
 const parseAppInput = object<{ name: string; kinds: string[] }>({
   name: line(60),
@@ -124,12 +132,12 @@ export class Engine {
   }
 
   get healthy() {
-    return this.#log.healthy;
+    return this.#log.isHealthy(this.#now());
   }
 
-  /** Reads the log file again. Damage stops all writing, so nothing more is approved or used. */
+  /** Reads the log file again if it was touched or not read for a day. Damage stops all writing, so nothing more is approved or used. */
   checkLog(): LogCheck {
-    return this.#log.check(this.#now());
+    return this.#log.status(this.#now());
   }
 
   get logFile(): string {
@@ -509,7 +517,7 @@ export class Engine {
         entry!.answers.push({ person, choice, reason, acknowledged, via, checkedBy, at });
         if (via) this.failedProofs.delete(pair(via.channelId, person));
         if (choice === "reject") decide("denied");
-        else if (approvalsOf(entry!, this.settings) >= neededFor(entry!.request)) approve();
+        else if (approvalsOf(entry!, this.settings) >= neededFor(entry!.request, this.settings)) approve();
         break;
       }
       case "automatic":
@@ -529,11 +537,16 @@ export class Engine {
 /** The name of the setting that holds the rule for a kind. */
 const kindOf = (settings: Pick<Settings, "kinds">, kind: string) => Object.hasOwn(settings.kinds, kind) ? kind : DEFAULT_KIND;
 
-/** Only the owner can approve an offer, so there is nobody else to add a second approval. */
-export const neededFor = (request: Request): number => (request.warnings.includes("offer") ? 1 : request.rule.approvals);
+/** Only the owner can approve an offer in a message, so there is nobody else to add a second approval. */
+export const neededFor = (request: Request, { owner }: Settings): number =>
+  ownerToo(request) ? request.rule.approvals + (request.rule.approvers.includes(owner) ? 0 : 1) : isOffer(request) ? 1 : request.rule.approvals;
 
 /** Someone who was removed since no longer counts. */
-export const approvalsOf = ({ request, answers }: Entry, settings: Settings): number =>
-  answers.filter(({ choice, person }) => choice === "approve" && approversOf(request, settings).includes(person)).length;
+export const approvalsOf = ({ request, answers }: Entry, settings: Settings): number => {
+  const from = answers.filter(({ choice, person }) => choice === "approve" && approversOf(request, settings).includes(person)).map(({ person }) => person);
+  if (!ownerToo(request) || from.includes(settings.owner)) return from.length;
+  // One place stays free for the owner.
+  return Math.min(from.length, neededFor(request, settings) - 1);
+};
 
 const notYours = () => new Refusal("not-yours", "Someone else has to answer this.", 403);

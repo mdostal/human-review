@@ -1,9 +1,17 @@
-import { closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { type BigIntStats, closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { hashOf } from "./canonical.ts";
 
 export type LogEvent = { seq: number; at: number; type: string; prev: string; hash: string; [field: string]: any };
 
+const DAY = 24 * 60 * 60 * 1000;
+/** Which file it is, its size and its change time. A program can't set the change time back, as it can the modification time. */
+const lookAt = ({ dev, ino, size, ctimeNs }: BigIntStats) => `${dev}:${ino} ${size} ${ctimeNs}`;
+const fileOf = (seen: string) => seen.split(" ")[0];
+const look = (path: string) => {
+  const stats = statSync(path, { bigint: true, throwIfNoEntry: false });
+  return stats && lookAt(stats);
+};
 const NEWLINE = 10;
 const START = "0".repeat(64);
 
@@ -82,19 +90,25 @@ export class Log {
   readonly events: LogEvent[];
   #fd: number;
   #size: number;
+  /** What our file looked like after the last full read or own write. */
+  #seen: string;
+  #checkedAt: number;
   #lock: string;
   readonly path: string;
   #broken = false;
   #damage?: { entry: number; problem: string };
 
-  constructor(path: string) {
+  constructor(path: string, at = Date.now()) {
     this.path = path;
+    this.#checkedAt = at;
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.#lock = `${path}.lock`;
     takeLock(this.#lock);
     try {
-      this.events = readLog(path);
       this.#fd = openSync(path, "a", 0o600);
+      // Taken before reading, so that a change while reading leads to a new check.
+      this.#seen = this.#look();
+      this.events = readLog(path);
       this.#size = fstatSync(this.#fd).size;
     } catch (error) {
       unlinkSync(this.#lock);
@@ -104,16 +118,17 @@ export class Log {
 
   /** The event is on disk when this returns. After any failure the log takes nothing more until a restart. */
   append(type: string, at: number, fields: object): LogEvent {
-    if (this.#broken) throw new Error("The log is broken. Restart the service.");
+    if (!this.isHealthy(at)) throw new Error("The log is broken. Restart the service.");
     const last = this.events.at(-1);
     const body = { ...fields, seq: (last?.seq ?? 0) + 1, at, type, prev: last?.hash ?? START };
     const event = JSON.parse(JSON.stringify({ ...body, hash: hashOf(body) })) as LogEvent;
     const line = Buffer.from(`${JSON.stringify(event)}\n`);
     this.#broken = true;
-    if (fstatSync(this.#fd).size !== this.#size) throw new Error("Something else wrote to the log.");
     if (writeSync(this.#fd, line) !== line.length) throw new Error("The log line was cut off.");
-    fsyncSync(this.#fd);
     this.#size += line.length;
+    if (fstatSync(this.#fd).size !== this.#size) throw new Error("Something else wrote to the log.");
+    this.#seen = this.#look();
+    fsyncSync(this.#fd);
     this.#broken = false;
     this.events.push(event);
     return event;
@@ -126,6 +141,9 @@ export class Log {
    */
   check(at: number): LogCheck {
     if (this.#damage) return report(this.events.slice(0, this.#damage.entry - 1), this.#damage, at);
+    const seen = look(this.path);
+    // It may only be out of reach for a moment, so this doesn't stay. Nothing is approved meanwhile.
+    if (!seen) return report([], { entry: 1, problem: "can't be read, because the file isn't there" }, at);
     const { events, broken } = scan(this.path);
     let damage = broken;
     const differs = events.findIndex((event, index) => event.hash !== this.events[index]?.hash);
@@ -133,14 +151,33 @@ export class Log {
       damage = { entry: differs + 1, problem: differs < this.events.length ? "was replaced" : "was added by something else" };
     }
     if (!damage && events.length < this.events.length) damage = { entry: events.length + 1, problem: "is missing" };
-    if (!damage) return report(this.events, undefined, at);
+    // The same text in another file: what is written from now on would go to the old one and be lost.
+    if (!damage && fileOf(seen) !== fileOf(this.#look())) damage = { entry: 1, problem: "is in another file than the one the service writes" };
+    if (!damage) {
+      this.#seen = seen;
+      this.#checkedAt = at;
+      return report(this.events, undefined, at);
+    }
     this.#broken = true;
     this.#damage = damage;
     return report(this.events.slice(0, damage.entry - 1), damage, at);
   }
 
-  get healthy(): boolean {
-    return !this.#broken && fstatSync(this.#fd).size === this.#size;
+  /** The last check, while the file is untouched since and the check is less than a day old. Otherwise a new one. */
+  status(at: number): LogCheck {
+    return !this.#broken && this.#fresh(at) ? report(this.events, undefined, this.#checkedAt) : this.check(at);
+  }
+
+  isHealthy(at: number): boolean {
+    return !this.#broken && (this.#fresh(at) || this.check(at).intact);
+  }
+
+  #look() {
+    return lookAt(fstatSync(this.#fd, { bigint: true }));
+  }
+
+  #fresh(at: number): boolean {
+    return at - this.#checkedAt < DAY && look(this.path) === this.#seen;
   }
 
   close() {

@@ -149,8 +149,8 @@ const pill = (entry) => {
 const CHANNELS = { email: "Email", linkedin: "LinkedIn message" };
 /** Where a public comment appears. */
 const PLACES = { linkedin: "LinkedIn" };
-/** The channel comes from outside, so it can be called `constructor`. */
-const nameOf = (names, channel) => Object.hasOwn(names, channel) ? names[channel] : channel;
+/** The key comes from outside, so it can be `constructor`. */
+const nameOf = (names, key) => Object.hasOwn(names, key) ? names[key] : key;
 const titleOf = ({ content }) => content.type === "message"
   ? `${nameOf(CHANNELS, content.channel)} to ${content.to[0]}${content.to.length > 1 ? ` and ${content.to.length - 1} more` : ""}`
   : content.type === "comment" ? `Public comment on ${nameOf(PLACES, content.channel)} under a post by ${content.author}` : content.title;
@@ -298,6 +298,9 @@ const warningsOf = (warnings = [], words = WARNINGS) => warnings.length > 0
 /** Votum's own policy says who may approve an offer. */
 const VOTUM_WARNINGS = { ...WARNINGS, offer: "This looks like an offer or names a price." };
 
+/** Outside messages, the people in the settings still have to approve, and the owner as well. */
+const MONEY_WARNINGS = { ...WARNINGS, offer: "This names an amount of money, or the app calls it an offer. The owner has to approve it too." };
+
 const ACCEPT = {
   unanswered: "Send anyway, although my last message is unanswered",
   placeholder: "The words in brackets are meant that way",
@@ -313,7 +316,8 @@ const ownField = ({ label, value, format }) => field(plain(label), format === "c
   : /\n/.test(value) || value.length > 120 ? h("div", { className: "body" }, plain(value)) : plain(value));
 
 function contentOf(content) {
-  if (content.type === "fields") return h("section", { className: "card", "aria-label": "Details" }, h("dl", {}, content.fields.map(ownField)));
+  if (content.type === "fields") return h("section", { className: "card" }, h("h2", {}, "The app's own fields"),
+    h("p", { className: "meta" }, "The app chose these names itself. This is not a message."), h("dl", {}, content.fields.map(ownField)));
   if (content.type === "action") {
     return h("section", { className: "card" }, h("dl", {}, field("Target", plain(content.target)), content.revision && field("Exact version", h("code", {}, plain(content.revision)))),
       content.text && h("div", { className: "body" }, plain(content.text)));
@@ -440,7 +444,7 @@ function request(entry) {
   const accepted = () => entry.mustAccept.filter((warning, index) => accepts[index].querySelector("input").checked);
   const thread = threadOf(r.thread);
   const content = contentOf(r.content);
-  const warnings = warningsOf(r.warnings);
+  const warnings = warningsOf(r.warnings, r.content.type === "message" ? WARNINGS : MONEY_WARNINGS);
   const checks = r.checks?.length > 0 && h("section", {}, h("h2", {}, r.editedBy ? "The app's checks, from before the edit" : "The app's checks"), h("ul", { className: "checks" }, r.checks.map((check) =>
     h("li", { className: check.passed ? "good" : "bad" }, h("strong", {}, check.passed ? "Passed: " : "Failed: "), plain(check.name), check.note && [" · ", plain(check.note)]))));
   const main = h("article", { className: "request" },
@@ -507,9 +511,9 @@ function request(entry) {
 const howOf = (answer) => ({ channel: answer.via?.channel ?? answer.channel ?? "page", proof: answer.via?.method ?? answer.proof ?? "passkey", checkedBy: answer.via?.checkedBy ?? answer.checkedBy });
 const channelText = (channel) => channel === "page" ? "on the page" : `through ${channel}`;
 const PROOFS = { passkey: "Passkey", automatic: "Automatic, by a setting" };
-const proofText = (proof) => PROOFS[proof] ?? proof;
+const proofText = (proof) => nameOf(PROOFS, proof);
 const howText = (answer) => { const { channel, proof } = howOf(answer); return `${proofText(proof)}, ${channelText(channel)}`; };
-const ruleText = ({ setting, afterSeconds }) => `the setting for ${setting === "default" ? "anything else" : KINDS[setting]?.toLowerCase() ?? setting}, after ${duration(afterSeconds)}`;
+const ruleText = ({ setting, afterSeconds }) => `the setting for ${setting === "default" ? "anything else" : Object.hasOwn(KINDS, setting) ? KINDS[setting].toLowerCase() : setting}, after ${duration(afterSeconds)}`;
 const OUTCOMES = { sent: "Sent", failed: "Failed", unknown: "Result unknown" };
 const CANCELLED = { "thread-changed": "the conversation moved on" };
 
@@ -518,7 +522,7 @@ function decisions(entry) {
   const { request: r, answers, automatic } = entry;
   const hash = (value) => h("code", { className: "hash" }, value);
   const asked = h("dl", {}, field("App", entry.app), r.askedBy && field("Agent", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")),
-    field("Kind", KINDS[r.kind] ? `${KINDS[r.kind]} (${r.kind})` : r.kind), field("Asked", moment(r.createdAt)),
+    field("Kind", kindText(r.kind)), field("Asked", moment(r.createdAt)),
     field("Content hash", hash(entry.contentHash)), field("Request hash", hash(entry.requestHash)));
   const answered = [
     ...answers.map((answer) => {
@@ -754,7 +758,7 @@ async function historyPage() {
   channel = choose("channel", "Any", named(options.channels, (value) => value === "page" ? "On the page" : value));
   proof = choose("proof", "Any", named(options.proofs, proofText));
   app = choose("app", "Any", named(options.apps));
-  kind = choose("kind", "Any", named(options.kinds, (value) => KINDS[value] ? `${KINDS[value]} (${value})` : value));
+  kind = choose("kind", "Any", named(options.kinds, kindText));
   const label = (text, control) => h("label", {}, text, control);
   return h("section", { className: "wide" }, h("h1", {}, "History"),
     logStatus(log),
@@ -788,7 +792,7 @@ async function settingsPage() {
       Object.entries(settings.kinds).map(([kind, rule]) => kindSettings(kind, rule, settings, save, readOnly, channels)),
       !readOnly && fold("Add a kind", h("form", { className: "inline", onsubmit: press((event) => {
         const kind = new FormData(event.target).get("kind").trim();
-        if (settings.kinds[kind]) throw new Error("This kind is already listed.");
+        if (Object.hasOwn(settings.kinds, kind)) throw new Error("This kind is already listed.");
         return save((next) => { next.kinds[kind] = structuredClone(next.kinds.default); });
       }) }, h("label", {}, "New kind", h("input", { name: "kind", required: true, placeholder: "invoice.send", autocapitalize: "none", spellcheck: false })), h("button", {}, "Add")))),
     h("section", {}, h("h2", {}, "People"), h("ul", { className: "plain" }, settings.people.map((person) => h("li", {}, person, person === settings.owner ? h("span", { className: "meta" }, " (owner)")
@@ -864,6 +868,8 @@ const KINDS = {
   "portunus.password": "Read a password", "portunus.password.dev": "Read a test password",
 };
 
+const kindText = (kind) => Object.hasOwn(KINDS, kind) ? `${KINDS[kind]} (${kind})` : kind;
+
 function kindSettings(kind, rule, settings, save, readOnly, channels) {
   const summary = `${rule.approvals === 1 ? "1 approval" : `${rule.approvals} approvals`}; no answer: ${rule.noAnswer === "wait" ? "keeps waiting" : `${rule.noAnswer === "deny" ? "refuse" : "approve"} ${rule.afterSeconds === 0 ? "at once" : `after ${duration(rule.afterSeconds)}`}`}${rule.channels ? `; also through ${rule.channels.allow.join(", ")}` : ""}`;
   const choice = (value, text) => h("option", { value, selected: rule.noAnswer === value }, text);
@@ -872,7 +878,7 @@ function kindSettings(kind, rule, settings, save, readOnly, channels) {
   // A channel that was removed stays listed while a kind still names it, so that saving doesn't drop it unseen.
   // The default can't allow channels, because it also covers kinds nobody has thought about.
   const channelNames = [...new Set([...kind === "default" ? [] : channels.map(({ name }) => name), ...(rule.channels?.allow ?? [])])];
-  return h("details", { className: "kind" }, h("summary", {}, h("strong", {}, KINDS[kind] ?? kind), " ", KINDS[kind] && h("code", {}, kind), h("span", { className: "meta" }, summary),
+  return h("details", { className: "kind" }, h("summary", {}, h("strong", {}, nameOf(KINDS, kind)), " ", Object.hasOwn(KINDS, kind) && h("code", {}, kind), h("span", { className: "meta" }, summary),
     rule.noAnswer === "approve" && h("span", { className: "pill wait" }, "! Needs no person")),
     h("form", { onsubmit: press((event) => save((next) => {
       const data = new FormData(event.target);

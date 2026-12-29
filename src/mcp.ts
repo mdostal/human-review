@@ -7,7 +7,8 @@ import { API_VERSION, openapi } from "./openapi.ts";
  * An MCP server over stdio, so that an agent can ask for an approval, wait, use it once and say what happened.
  * It holds an app token, so it can do only what an app can: nothing here approves, resumes or changes settings.
  */
-const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+/** Not 2025-03-26: a server has to take batches there. */
+const PROTOCOLS = ["2025-06-18", "2024-11-05"];
 const LONGEST_WAIT = 600;
 
 /** A schema from the API description with its references filled in, because a tool's schema stands alone. */
@@ -129,6 +130,10 @@ export function serveMcp({ review, input, output, log = (text) => process.stderr
       message = JSON.parse(line);
     } catch {
       return write({ id: null, error: { code: -32700, message: "This isn't JSON." } });
+    }
+    // A batch would hold back the content of a used approval until its slowest call is done.
+    if (typeof message !== "object" || message === null || Array.isArray(message)) {
+      return write({ id: null, error: { code: -32600, message: Array.isArray(message) ? "Send one message at a time, not a batch." : "This isn't a request." } });
     }
     // Each call runs on its own, so a long wait doesn't hold up a ping.
     handle(message).then(

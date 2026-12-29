@@ -1,0 +1,8 @@
+id: review-follow-ups
+title: "Follow-up fixes from the review of main"
+status: in_review
+methodology: tdd
+version_bump: none
+base_branch: main
+source: "triage t-001"
+stories: [own-fields-and-money, log-check, mcp-and-recipe]

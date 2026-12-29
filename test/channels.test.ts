@@ -292,6 +292,8 @@ test("every field of an app's own kind is in the text: the payee, the amount and
   const [{ text }] = (await chat.call("GET", "/v1/channel/requests")).body.requests;
   const lines = text.split("\n");
   assert.ok(lines.includes(`What: ${sent.content.title}`));
+  assert.ok(lines.includes("Warning: This names an amount of money, or the app calls it an offer. The owner has to approve it too."));
+  assert.ok(lines.includes("The app chose the names of these fields itself. This is not a message."));
   for (const { label, value, format } of sent.content.fields) {
     assert.ok(lines.includes(`Field: ${label}${format === "code" ? " (exactly as written)" : ""}`), label);
     for (const line of value.split("\n")) assert.ok(lines.includes(`> ${line}`), `${label}: ${line}`);

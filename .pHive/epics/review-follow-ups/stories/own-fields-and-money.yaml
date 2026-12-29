@@ -1,0 +1,10 @@
+id: own-fields-and-money
+title: "Own fields say what they are, and money needs the owner too"
+status: in_review
+depends_on: []
+files: [src/content.ts, src/engine.ts, src/http.ts, web/app.js, web/style.css]
+acceptance:
+  - "An amount in own fields or an action needs the approvals of the setting and the owner, and is never approved automatically."
+  - "Two labels that look the same are refused."
+  - "The page says that the fields are the app's own, shows repeated spaces, and shows a kind called constructor by its name."
+tests: [test/engine.test.ts, test/page.test.ts]
