@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **The waiting list filters** by app, kind and warning ([#28](https://github.com/mdostal/human-review/issues/28)). The filter stays folded until you use it, the list says how many it leaves out, and **Show all** brings them back. A request opened by its address is shown even when the filter leaves it out.
+- **Keys:** `g` goes to the first request and `/` to the filter, besides `j` and `k`. Still no key approves or refuses.
+- **After an answer** the page shows the request that came after it in the list, under the same filter, instead of the first one. Each one still has to be read to its end before Approve works.
+
 ## 0.2.0 (2026-12-29)
 
 **New look**
