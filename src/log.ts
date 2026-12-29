@@ -7,6 +7,14 @@ export type LogEvent = { seq: number; at: number; type: string; prev: string; ha
 const NEWLINE = 10;
 const START = "0".repeat(64);
 
+/** What to do about a damaged log. The page and the command line say the same. */
+export const DAMAGED_LOG_ADVICE = [
+  "Nothing is approved or used until the log is fixed.",
+  "Stop the service and keep the damaged file as it is, so that you can find out what changed it.",
+  "Then move it aside and start again with an empty log, or put back an export that `human-review check-log` passes.",
+  "Everything after that export is lost. An approval in it that was used later counts as unused again, so revoke the apps' tokens or wait until those approvals expired.",
+];
+
 export type LogCheck = {
   intact: boolean;
   entries: number;
