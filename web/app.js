@@ -1163,7 +1163,7 @@ function linkComputer(settings, origin) {
 async function reachPage() {
   const check = (good, yes, no) => h("li", {}, h("span", { className: `pill ${good ? "good" : "bad"}` }, good ? "Yes" : "No"), " ", good ? yes : no);
   const passkeys = "PublicKeyCredential" in window;
-  const own = passkeys && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?.().catch(() => false);
+  const own = passkeys && await Promise.resolve(PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?.()).catch(() => false);
   return h("section", { className: "wide" }, h("h1", {}, "Does it work on this device?"),
     h("ul", { className: "plain checks" },
       check(true, ["This device reaches Human Review at ", h("code", {}, location.origin), "."]),
