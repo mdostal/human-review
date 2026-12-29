@@ -268,7 +268,7 @@ test("Stop all says plainly that Votum was not stopped", { skip }, async (t) => 
   const { browser } = await signedIn(t, { votum: fake.votum });
   fake.old = true;
   await browser.click("History");
-  await browser.sees("Settings, apps and stops");
+  await browser.sees("Settings, apps, channels and stops");
   await browser.click("Stop all");
   await browser.sees("Votum is NOT stopped.");
   await browser.sees("may still be sent");
@@ -376,8 +376,8 @@ test("Read on: a jump to the end leaves the middle unread, and a short message n
   await browser.resize(1280, 900);
   await load();
   await browser.sees("Can you send the menu?");
-  await settle();
-  assert.equal(await label(), "Approve", "all of it is on the screen at once");
+  // All of it is on the screen at once: Approve comes without a step, once the page has looked.
+  await browser.until(`document.querySelector(".actions .primary")?.innerText === "Approve"`, "Approve without a step");
   await browser.resize(1000, 500);
   fake.items.length = 0;
   fake.add(votumMessage({ warnings: ["hidden-characters"], thread: { ...conversation, unanswered: false, messages: [{ from: "p", at: "x", text: long(12, "Earlier"), mine: false }] } }));
