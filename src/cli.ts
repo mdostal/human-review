@@ -31,7 +31,7 @@ For a sending app. The token is read from HUMAN_REVIEW_TOKEN, never from an argu
   stop                  Block every send
   mcp                   An MCP server on stdin and stdout, for an agent. It can ask, wait, use
                         and report, and nothing else
-  --url <address>       Default: http://127.0.0.1:${DEFAULT_PORT}
+  --url <address>       Default: HUMAN_REVIEW_URL, or http://127.0.0.1:${DEFAULT_PORT}
 
 Files are in ${homeDir()}. Set HUMAN_REVIEW_HOME to change that.`;
 
@@ -97,7 +97,7 @@ function print(value: unknown): number {
 function client() {
   const token = process.env.HUMAN_REVIEW_TOKEN;
   if (!token) throw new Error("Set HUMAN_REVIEW_TOKEN to the app's token.");
-  return new HumanReview({ url: values.url, token });
+  return new HumanReview({ url: values.url ?? process.env.HUMAN_REVIEW_URL, token });
 }
 
 async function serve(): Promise<number> {

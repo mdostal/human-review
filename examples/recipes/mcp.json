@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "human-review": {
+      "command": "node",
+      "args": ["/path/to/human-review/src/cli.ts", "mcp"],
+      "env": { "HUMAN_REVIEW_TOKEN": "${HUMAN_REVIEW_TOKEN}" }
+    }
+  }
+}
