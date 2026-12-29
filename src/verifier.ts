@@ -64,11 +64,53 @@ export function commandVerifier(config: VerifierConfig): Verifier {
   };
 }
 
+/**
+ * Checks a proof that a channel brings: that a person proved who they are for one exact payload hash, without a
+ * passkey on the page. See guide/channels.md. Without one, every answer has to be given on the page.
+ */
+export type ProofVerifier = {
+  /** Resolves only when the proof is good for exactly this payload hash and person. Rejects in every other case. */
+  verify(input: { payloadHash: string; person: string; channel: string; proof: Record<string, unknown> }): Promise<{ method: string; checkedBy: string }>;
+};
+
+const METHOD = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const proofAnswer = (answer: any): { method: string; checkedBy: string } => {
+  const { method, checkedBy } = answer ?? {};
+  if (typeof method !== "string" || !METHOD.test(method) || method.length > 40 || typeof checkedBy !== "string" || !/^[\w.-]{1,60}$/.test(checkedBy)) {
+    throw new Refusal("proof-refused", "The proof check gave an answer that doesn't fit.", 422);
+  }
+  return { method, checkedBy };
+};
+
+export async function loadProofVerifier(config: VerifierConfig): Promise<ProofVerifier> {
+  if (!config.module) return commandProofVerifier(config);
+  if (!isAbsolute(config.module)) throw new Error("proofs.module must be an absolute path.");
+  const { create } = await import(pathToFileURL(config.module).href);
+  const verifier = await create(config.options);
+  if (typeof verifier?.verify !== "function") throw new Error("proofs.module: verify is missing.");
+  return { verify: async (input) => proofAnswer(await verifier.verify(input)) };
+}
+
+/** Runs `<command> verify --json`. The proof goes on standard input, never in an argument. */
+export function commandProofVerifier(config: VerifierConfig): ProofVerifier {
+  const { command, env = {}, timeoutSeconds = 10 } = config;
+  if (!command?.length || !isAbsolute(command[0])) throw new Error("proofs.command must start with an absolute path.");
+  return {
+    async verify({ payloadHash, person, channel, proof }) {
+      const { code, answer } = await runJson([...command, "verify", "--json"], env, timeoutSeconds, { format: "human-review.proof-verify/1", payloadHash, person, channel, proof });
+      const good = code === 0 && answer?.verified === true && !answer.error && answer.payloadHash === payloadHash && answer.person === person;
+      // The reason is a short word from the program. It never echoes the proof.
+      if (!good) throw new Refusal("proof-refused", `The proof check said no: ${String(answer?.reason ?? answer?.error ?? "no").replace(/[^\w-]/g, "").slice(0, 40) || "no"}.`, 422);
+      return proofAnswer(answer);
+    },
+  };
+}
+
 const MAX_OUTPUT = 64 * 1024;
 
 function runJson(command: string[], env: Record<string, string>, timeoutSeconds: number, input?: object): Promise<{ code: number | null; answer: any }> {
   return new Promise((resolve, reject) => {
-    const failed = () => reject(new Refusal("verifier-unavailable", "The passkey check can't run. Nothing was approved.", 503));
+    const failed = () => reject(new Refusal("verifier-unavailable", "The check can't run. Nothing was approved.", 503));
     // The service's own environment is not passed on, because it could point the program at other keys.
     const child = spawn(command[0], command.slice(1), {
       cwd: "/", detached: true, stdio: ["pipe", "pipe", "ignore"],

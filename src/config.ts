@@ -10,6 +10,8 @@ export type Config = {
   origin: string;
   port: number;
   verifier: VerifierConfig;
+  /** Checks the proofs that channels bring. Without it, every answer is given on the page. */
+  proofs?: VerifierConfig;
   /** Where push services can reach the operator: a mailto: or https: address. */
   pushContact?: string;
   votum?: { socket: string; tokenFile: string };
@@ -30,6 +32,10 @@ const parse = object<Config>({
     command: optional(list(line(1000), 20, 1)), env: optional(strings), proofType: optional(line(60)),
     timeoutSeconds: optional(integer(1, 60)), module: optional(line(1000)), options: (value) => value,
   }),
+  proofs: optional(object({
+    command: optional(list(line(1000), 20, 1)), env: optional(strings),
+    timeoutSeconds: optional(integer(1, 60)), module: optional(line(1000)), options: (value) => value,
+  })),
   pushContact: optional(line(300)),
   votum: optional(object({ socket: line(200), tokenFile: line(1000) })),
 });
