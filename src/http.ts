@@ -277,7 +277,8 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       if (text.length > channel.maxCharacters) throw pageOnly("too-long", `The text is too long for ${channel.name}. Answer on the page.`, entry, 422);
       const report = optional(object({ textHash: line(64), full: boolean }))(shown, "shown");
       if (report?.full !== true || report.textHash !== textHash) throw new Refusal("not-shown", "Show the person the full, current text first.", 422);
-      const answer = firstWins(() => core.checkAnswer(id, input.person, input));
+      const { person, ...given } = input;
+      const answer = firstWins(() => core.checkAnswer(id, person, given));
       const { payload } = challenges.make({ requestId: id, channelId: channel.id, person: input.person, payload: { ...answer, channel: channel.name } });
       const signed = payloads.channelAnswer(payload);
       return { nonce: payload.nonce, expiresAt: payload.expiresAt, payload: signed, payloadHash: hashOf(signed), proofs: enough };

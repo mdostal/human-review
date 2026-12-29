@@ -29,7 +29,13 @@ export class ChatChannel {
     const { stopped, requests } = await this.#review.requests(waitSeconds);
     if (stopped) return ["stopped"];
     const outcomes: string[] = [];
-    for (const request of requests) for (const person of request.people) outcomes.push(await this.carry(request, person));
+    for (const request of requests) {
+      for (const person of request.people) {
+        outcomes.push(await this.carry(request, person));
+        // After a stop nobody else is asked anything.
+        if (outcomes.at(-1) === "stopped") return outcomes;
+      }
+    }
     return outcomes;
   }
 

@@ -88,6 +88,11 @@ export async function loadProofVerifier(config: VerifierConfig): Promise<ProofVe
   const { create } = await import(pathToFileURL(config.module).href);
   const verifier = await create(config.options);
   if (typeof verifier?.verify !== "function") throw new Error("proofs.module: verify is missing.");
+  return moduleProofVerifier(verifier);
+}
+
+/** What `proofs.module` made, checked the same way as a command. */
+export function moduleProofVerifier(verifier: { verify(input: Parameters<ProofVerifier["verify"]>[0]): Promise<unknown> }): ProofVerifier {
   return {
     async verify(input) {
       // Any failure is a no, without its message: it might hold what the person entered.

@@ -1,0 +1,386 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import type { TestContext } from "node:test";
+import { test } from "node:test";
+import { type Chat, ChatChannel } from "../examples/chat-channel.ts";
+import { create as codeVerifier } from "../examples/code-verifier.ts";
+import { HumanReviewChannel } from "../src/client.ts";
+import { MAX_FAILED_PROOFS } from "../src/engine.ts";
+import { Refusal } from "../src/errors.ts";
+import type { Rule } from "../src/settings.ts";
+import { type ProofVerifier, loadProofVerifier, moduleProofVerifier } from "../src/verifier.ts";
+import { OWNER, SAM, action, engine, message, refuses } from "./helpers.ts";
+import { service } from "./service.ts";
+
+const code = ({ status, body }: any) => [status, body.error?.code];
+const SECRET = "482915-never-logged";
+
+/** Says yes to { ok: payload hash, person } once per id, and names the method the proof says. */
+const fakeProofs = (): ProofVerifier & { calls: number } => {
+  const used = new Set<string>();
+  const verifier = {
+    calls: 0,
+    async verify({ payloadHash, person, proof }: any) {
+      verifier.calls += 1;
+      if (proof.ok !== payloadHash || proof.person !== person || used.has(String(proof.id))) throw new Refusal("proof-refused", "The proof check said no: no.", 422);
+      used.add(String(proof.id));
+      return { method: proof.method ?? "code", checkedBy: "fake" };
+    },
+  };
+  return verifier;
+};
+const proofOf = (challenge: any, person = OWNER, over = {}) => ({ ok: challenge.payloadHash, person, id: randomUUID(), secret: SECRET, ...over });
+
+/** A service with the channels "Chat" and "Phone", and kinds that allow them unless `kinds` says otherwise. */
+async function setup(t: TestContext, { proofs = fakeProofs() as ProofVerifier | null, channels = { allow: ["Chat", "Phone"], proofs: ["code"] } as Rule["channels"] | null, maxCharacters = 10_000 } = {}) {
+  let skew = 0;
+  const kit = await service(t, { proofs: proofs ?? undefined, now: () => Date.now() + skew });
+  const { core, call, signIn } = kit;
+  const rule = { ...core.settings.kinds.default, approvers: [OWNER, SAM], ...(channels && { channels }) };
+  core.changeSettings(OWNER, { ...core.settings, kinds: { ...core.settings.kinds, "message.send": rule, "pull-request.merge": rule } }, "test");
+  const olive = await signIn();
+  const connect = async (name: string, max = maxCharacters) => {
+    const channel = { name, maxCharacters: max };
+    const { nonce, proof } = await olive.proofFor("/api/channels/challenge", { channel });
+    const { body } = await olive.call("POST", "/api/channels", { channel, nonce, proof });
+    const as = (method: string, path: string, input?: unknown) => call(method, path, input, { Authorization: `Bearer ${body.token}` });
+    return { ...body, call: as, client: new HumanReviewChannel({ url: kit.origin, token: body.token }) };
+  };
+  const chat = await connect("Chat");
+  const ask = async (input: object = message()) => (await kit.app("POST", "/v1/requests", input)).body;
+  /** Gets a challenge the way a channel should: from the listed request, after showing all of it. */
+  const challenge = async (via: typeof chat, asked: any, over: object = {}) => {
+    const { body } = await via.call("GET", "/v1/channel/requests");
+    const listed = body.requests.find((request: any) => request.requestId === asked.requestId);
+    return via.call("POST", `/v1/channel/requests/${asked.requestId}/challenge`, {
+      requestHash: listed?.requestHash ?? asked.requestHash, person: OWNER, choice: "approve", shown: { textHash: listed?.textHash ?? "0".repeat(64), full: true }, ...over,
+    });
+  };
+  const answer = (via: typeof chat, asked: any, made: any, proof: object, over: object = {}) =>
+    via.call("POST", `/v1/channel/requests/${asked.requestId}/answer`, { nonce: made.nonce, requestHash: made.payload.requestHash, choice: made.payload.choice, proof, ...over });
+  return { ...kit, olive, connect, chat, ask, challenge, answer, pass: (ms: number) => { skew += ms; } };
+}
+
+// ---- the proof: one request, one choice, one person, a short time
+
+test("a replayed proof is refused", async (t) => {
+  const { chat, ask, challenge, answer, core } = await setup(t);
+  const [one, two] = [await ask(), await ask()];
+  const { body: made } = await challenge(chat, one);
+  const proof = proofOf(made);
+  assert.deepEqual((await answer(chat, one, made, proof)).body, { recorded: true, state: "approved" });
+  assert.deepEqual(code(await answer(chat, one, made, proof)), [422, "too-late"], "the same challenge again");
+  const { body: again } = await challenge(chat, two);
+  assert.deepEqual(code(await answer(chat, two, again, proof)), [422, "proof-refused"], "the same proof for another answer");
+  assert.equal(core.get(two.requestId).state, "pending");
+});
+
+test("a late proof is refused: an old challenge, and a proof the verifier gave too long ago", async (t) => {
+  const { chat, ask, challenge, answer, pass, core } = await setup(t);
+  const asked = await ask();
+  const { body: made } = await challenge(chat, asked);
+  pass(5 * 60 * 1000 + 1);
+  assert.deepEqual(code(await answer(chat, asked, made, proofOf(made))), [422, "too-late"]);
+
+  const verifier = codeVerifier({ codes: { [OWNER]: "1234" }, lastsSeconds: -1 });
+  const { payloadHash } = (await challenge(chat, asked)).body;
+  const proof = await verifier.issue({ payloadHash, person: OWNER, code: "1234" });
+  await assert.rejects(verifier.verify({ payloadHash, person: OWNER, channel: "Chat", proof }), /too late/);
+  assert.equal(core.get(asked.requestId).state, "pending");
+});
+
+test("a changed answer is refused: another choice or another version than the challenge", async (t) => {
+  const { chat, ask, challenge, answer, core, olive } = await setup(t);
+  const asked = await ask();
+  const { body: made } = await challenge(chat, asked);
+  assert.deepEqual(code(await answer(chat, asked, made, proofOf(made), { choice: "reject" })), [422, "changed"]);
+  const { body: second } = await challenge(chat, asked);
+  assert.deepEqual(code(await answer(chat, asked, second, proofOf(second), { requestHash: "0".repeat(64) })), [422, "changed"]);
+  // An edit on the page makes a new version. A challenge for the old one is worth nothing.
+  const { body: third } = await challenge(chat, asked);
+  await olive.call("POST", `/api/requests/${asked.requestId}/edit`, { requestHash: asked.requestHash, subject: "The menu", body: "Hi Priya, the new menu." });
+  assert.deepEqual(code(await answer(chat, asked, third, proofOf(third))), [409, "answered-elsewhere"]);
+  assert.equal(core.get(asked.requestId).state, "replaced");
+});
+
+test("a foreign proof is refused: for another request, another person or through another channel", async (t) => {
+  const { chat, connect, ask, challenge, answer, core } = await setup(t);
+  const phone = await connect("Phone");
+  const [one, two] = [await ask(), await ask()];
+  const { body: forTwo } = await challenge(chat, two);
+  const { body: made } = await challenge(chat, one);
+  assert.deepEqual(code(await answer(chat, one, made, proofOf(forTwo))), [422, "proof-refused"], "another request");
+  const { body: next } = await challenge(chat, one);
+  assert.deepEqual(code(await answer(chat, one, next, proofOf(next, SAM))), [422, "proof-refused"], "another person");
+  const { body: last } = await challenge(chat, one);
+  assert.deepEqual(code(await answer(phone, one, last, proofOf(last))), [422, "too-late"], "another channel's challenge");
+  assert.equal(core.get(one.requestId).state, "pending");
+});
+
+// ---- connecting, settings and what a channel must report
+
+test("the owner connects and removes a channel with the passkey, and its token works only for channels", async (t) => {
+  const { olive, chat, ask, app, signIn, token, call } = await setup(t);
+  const channel = { name: "Pager", maxCharacters: 500 };
+  const { nonce } = await olive.proofFor("/api/channels/challenge", { channel });
+  assert.deepEqual(code(await olive.call("POST", "/api/channels", { channel, nonce })), [400, "invalid-input"], "no passkey");
+  assert.deepEqual(code(await olive.call("POST", "/api/channels", { channel, nonce: "x", proof: {} })), [422, "too-late"]);
+  const sam = await signIn(SAM);
+  assert.deepEqual(code(await sam.call("POST", "/api/channels/challenge", { channel })), [403, "owner-only"]);
+  assert.deepEqual(code(await olive.call("POST", "/api/channels/challenge", { channel: { name: "Chat", maxCharacters: 500 } })), [409, "name-taken"]);
+
+  const asked = await ask();
+  for (const [method, path] of [["POST", "/v1/requests"], ["GET", `/v1/requests/${asked.requestId}`], ["POST", `/v1/requests/${asked.requestId}/use`], ["POST", "/v1/stop"]]) {
+    assert.deepEqual(code(await chat.call(method, path, method === "GET" ? undefined : {})), [401, "unauthorized"], `channel token on ${path}`);
+  }
+  assert.equal((await chat.call("GET", "/api/settings")).status, 401, "nor on the page");
+  assert.deepEqual(code(await app("GET", "/v1/channel/requests")), [401, "unauthorized"], "an app's token on a channel route");
+  assert.deepEqual(code(await call("GET", "/v1/channel/requests", undefined, { Authorization: `Bearer ${token.replace("hr_", "hrc_")}` })), [401, "unauthorized"]);
+
+  const { body: settings } = await olive.call("GET", "/api/settings");
+  assert.deepEqual(settings.channels.map(({ name, maxCharacters, blocked }: any) => [name, maxCharacters, blocked]), [["Chat", 10_000, []]]);
+  assert.equal(JSON.stringify(settings).includes("tokenHash"), false);
+  assert.equal(settings.proofCheck, true);
+
+  const path = `/api/channels/${chat.id}/remove`;
+  assert.equal((await olive.call("POST", path, {})).status, 400, "no passkey");
+  const { proof } = await olive.proofFor(`${path}/challenge`, {});
+  assert.equal((await olive.call("POST", path, { proof })).status, 200);
+  assert.deepEqual(code(await chat.call("GET", "/v1/channel/requests")), [401, "unauthorized"], "the token stops at once");
+});
+
+test("out of the box only the passkey counts: no channel may carry anything", async (t) => {
+  const { chat, ask, core, origin } = await setup(t, { channels: null });
+  const asked = await ask();
+  assert.deepEqual((await chat.call("GET", "/v1/channel/requests")).body, { stopped: false, requests: [] });
+  const refused = await chat.call("POST", `/v1/channel/requests/${asked.requestId}/challenge`, { requestHash: asked.requestHash, person: OWNER, choice: "approve", shown: { textHash: "x", full: true } });
+  assert.deepEqual(code(refused), [403, "channel-not-allowed"]);
+  assert.equal(refused.body.error.pageUrl, `${origin}/r/${asked.requestId}`);
+  assert.equal(core.get(asked.requestId).state, "pending");
+  for (const kind of Object.values(core.settings.kinds)) assert.equal((kind as Rule).channels, undefined);
+});
+
+test("a channel the settings don't name, a proof that isn't enough and no proof check are each refused", async (t) => {
+  const { chat, connect, ask, challenge, answer, core } = await setup(t, { channels: { allow: ["Chat"], proofs: ["code"] } });
+  const pager = await connect("Pager");
+  const asked = await ask();
+  assert.equal((await pager.call("GET", "/v1/channel/requests")).body.requests.length, 0);
+  assert.deepEqual(code(await pager.call("POST", `/v1/channel/requests/${asked.requestId}/challenge`, {
+    requestHash: asked.requestHash, person: OWNER, choice: "approve", shown: { textHash: "x", full: true },
+  })), [403, "channel-not-allowed"]);
+  const { body: made } = await challenge(chat, asked);
+  const refused = await answer(chat, asked, made, proofOf(made, OWNER, { method: "sms" }));
+  assert.deepEqual(code(refused), [403, "proof-not-enough"]);
+  assert.match(refused.body.error.pageUrl, /\/r\//);
+  assert.equal(core.get(asked.requestId).state, "pending");
+
+  const without = await setup(t, { proofs: null });
+  const other = await without.ask();
+  assert.deepEqual(code(await without.challenge(without.chat, other)), [409, "no-proof-check"]);
+});
+
+test("a channel must report that the person got the full text, and a text too long for it is answered on the page", async (t) => {
+  const { chat, connect, ask, challenge, core } = await setup(t);
+  const asked = await ask();
+  const { body } = await chat.call("GET", "/v1/channel/requests");
+  const [listed] = body.requests;
+  assert.match(listed.text, /Mailer asks to send this email\./);
+  assert.match(listed.text, /Hi Priya, the menu is attached\./);
+  assert.match(listed.text, /Can you send the menu\?/, "the conversation too");
+  assert.deepEqual([listed.people, listed.fits, listed.characters], [[OWNER, SAM], true, listed.text.length]);
+  for (const shown of [undefined, { textHash: listed.textHash, full: false }, { textHash: "0".repeat(64), full: true }]) {
+    assert.deepEqual(code(await challenge(chat, asked, { shown })), [422, "not-shown"], JSON.stringify(shown));
+  }
+  const pager = await connect("Phone", 100);
+  const { body: short } = await pager.call("GET", "/v1/channel/requests");
+  assert.equal(short.requests[0].fits, false);
+  const refused = await challenge(pager, asked);
+  assert.deepEqual(code(refused), [422, "too-long"]);
+  assert.equal(refused.body.error.pageUrl, short.requests[0].pageUrl);
+  assert.equal(core.get(asked.requestId).state, "pending");
+});
+
+test("hidden characters are written out in the text a channel gets", async (t) => {
+  const { chat, ask } = await setup(t);
+  await ask(message({ content: { body: "Hi Priya,‮the menu." } }));
+  const [listed] = (await chat.call("GET", "/v1/channel/requests")).body.requests;
+  assert.match(listed.text, /Hi Priya,<U\+202E>the menu\./);
+  assert.equal(listed.text.includes("‮"), false);
+});
+
+// ---- once, failures, stop and the log
+
+test("a request is answered once: the first valid answer counts and the other channel is told so", async (t) => {
+  const { chat, connect, ask, challenge, answer, olive, core } = await setup(t);
+  const phone = await connect("Phone");
+  const asked = await ask();
+  const [{ body: byChat }, { body: byPhone }] = [await challenge(chat, asked), await challenge(phone, asked)];
+  const both = await Promise.all([answer(chat, asked, byChat, proofOf(byChat)), answer(phone, asked, byPhone, proofOf(byPhone))]);
+  assert.deepEqual(both.map(code).sort(), [[200, undefined], [409, "answered-elsewhere"]], "at the same moment, one counts");
+  assert.equal(core.get(asked.requestId).answers.length, 1);
+  assert.equal((await phone.call("GET", `/v1/channel/requests/${asked.requestId}`)).body.state, "approved");
+
+  // The page first, then a channel.
+  const other = await ask();
+  const { body: late } = await challenge(chat, other);
+  const page = { requestHash: other.requestHash, choice: "reject", reason: "Not now." };
+  const { proof } = await olive.proofFor(`/api/requests/${other.requestId}/challenge`, page);
+  await olive.call("POST", `/api/requests/${other.requestId}/answer`, { ...page, proof });
+  assert.deepEqual(code(await answer(chat, other, late, proofOf(late))), [409, "answered-elsewhere"]);
+  assert.equal(core.get(other.requestId).state, "denied");
+});
+
+test(`after ${MAX_FAILED_PROOFS} failed proofs the channel is blocked for that person and the owner is told`, async (t) => {
+  const { chat, connect, ask, challenge, answer, olive, pushed, core, path: _ } = await setup(t) as any;
+  await olive.call("POST", "/api/push", { endpoint: "https://web.push.apple.com/olive" });
+  const phone = await connect("Phone");
+  const asked = await ask();
+  // A good proof resets the count.
+  for (let i = 0; i < MAX_FAILED_PROOFS - 1; i += 1) {
+    const { body: made } = await challenge(chat, asked);
+    assert.deepEqual(code(await answer(chat, asked, made, { wrong: true })), [422, "proof-refused"]);
+  }
+  const warm = await ask(action("pull-request.merge"));
+  const { body: good } = await challenge(chat, warm);
+  assert.equal((await answer(chat, warm, good, proofOf(good))).status, 200);
+  const before = pushed.length;
+  for (let i = 0; i < MAX_FAILED_PROOFS; i += 1) {
+    assert.equal(core.isBlocked(chat.id, OWNER), false, `not after ${i}`);
+    const { body: made } = await challenge(chat, asked);
+    await answer(chat, asked, made, { wrong: true });
+  }
+  assert.equal(core.isBlocked(chat.id, OWNER), true);
+  assert.equal(pushed.length, before + 1, "one push to the owner");
+  const refused = await challenge(chat, asked);
+  assert.deepEqual(code(refused), [403, "blocked"]);
+  assert.match(refused.body.error.pageUrl, new RegExp(asked.requestId));
+  assert.deepEqual((await chat.call("GET", "/v1/channel/requests")).body.requests[0].people, [SAM]);
+  assert.equal((await challenge(phone, asked)).status, 200, "other channels still work");
+  assert.deepEqual((await olive.call("GET", "/api/settings")).body.channels.find(({ name }: any) => name === "Chat").blocked, [OWNER]);
+  assert.ok((await olive.call("GET", "/api/history")).body.events.some(({ type, channel, person }: any) => type === "channel-blocked" && channel === "Chat" && person === OWNER));
+
+  const unblock = `/api/channels/${chat.id}/unblock`;
+  assert.equal((await olive.call("POST", unblock, { person: OWNER })).status, 400, "no passkey");
+  const { proof } = await olive.proofFor(`${unblock}/challenge`, { person: OWNER });
+  assert.equal((await olive.call("POST", unblock, { person: OWNER, proof })).status, 200);
+  assert.equal((await challenge(chat, asked)).status, 200);
+});
+
+test("blocks and counts are rebuilt from the log after a restart", (t) => {
+  const kit = engine(t);
+  const { id } = kit.core.addChannel(OWNER, { name: "Chat", maxCharacters: 1000 }, "proof");
+  for (let i = 0; i < MAX_FAILED_PROOFS - 1; i += 1) assert.equal(kit.core.proofRefused(id, OWNER, "r", "no"), false);
+  assert.equal(kit.core.proofRefused(id, OWNER, "r", "no"), true);
+  kit.restart();
+  assert.equal(kit.core.isBlocked(id, OWNER), true);
+  assert.throws(() => kit.core.checkUnblock(SAM, id, OWNER), refuses("owner-only"));
+  kit.core.unblock(OWNER, id, OWNER, "proof");
+  kit.restart();
+  assert.equal(kit.core.isBlocked(id, OWNER), false);
+  kit.close();
+});
+
+test("stop all also stops channels, and no challenge from before counts after resume", async (t) => {
+  const { chat, ask, challenge, answer, olive, core, app } = await setup(t);
+  const asked = await ask();
+  const { body: before } = await challenge(chat, asked);
+  assert.deepEqual((await chat.call("POST", "/v1/channel/stop", {})).body, { stopped: true });
+  assert.ok(core.stopped);
+  assert.deepEqual((await chat.call("GET", "/v1/channel/requests")).body, { stopped: true, requests: [] });
+  assert.deepEqual(code(await challenge(chat, asked)), [409, "stopped"]);
+  assert.deepEqual(code(await answer(chat, asked, before, proofOf(before))), [409, "stopped"]);
+  assert.deepEqual(code(await chat.call("POST", "/api/resume", {})), [403, "bad-origin"], "a channel can't resume");
+
+  const { proof } = await olive.proofFor("/api/resume/challenge", {});
+  await olive.call("POST", "/api/resume", { proof });
+  assert.deepEqual(code(await answer(chat, asked, before, proofOf(before))), [422, "too-late"]);
+
+  // The button on the page and an app's stop stop channels as well.
+  await olive.call("POST", "/api/stop", {});
+  assert.equal((await chat.call("GET", "/v1/channel/requests")).body.stopped, true);
+  const again = await olive.proofFor("/api/resume/challenge", {});
+  await olive.call("POST", "/api/resume", { proof: again.proof });
+  await app("POST", "/v1/stop", {});
+  assert.equal((await chat.call("GET", "/v1/channel/requests")).body.stopped, true);
+  assert.equal(core.get(asked.requestId).state, "pending");
+});
+
+test("the log keeps who, what, where, which proof and who checked it, and never the proof itself", async (t) => {
+  const { chat, ask, challenge, answer, core, dir, olive } = await setup(t);
+  const asked = await ask();
+  const { body: made } = await challenge(chat, asked);
+  await answer(chat, asked, made, { wrong: true, secret: SECRET });
+  const { body: next } = await challenge(chat, asked);
+  await answer(chat, asked, next, proofOf(next));
+  const event = core.history.find(({ type }) => type === "answer")!;
+  assert.deepEqual({ ...event, seq: 0, at: 0, hash: "", prev: "" }, {
+    ...event, seq: 0, at: 0, hash: "", prev: "",
+    requestId: asked.requestId, requestHash: asked.requestHash, person: OWNER, choice: "approve",
+    via: { channel: "Chat", channelId: chat.id, method: "code", checkedBy: "fake", proofHash: event.via.proofHash },
+  });
+  assert.equal(event.proof, undefined);
+  assert.match(event.via.proofHash, /^[0-9a-f]{64}$/);
+  const log = readFileSync(`${dir}/log.jsonl`, "utf8");
+  assert.equal(log.includes(SECRET), false, "no code, phrase or proof in the log");
+  assert.equal(log.includes(chat.token), false);
+  assert.ok(core.history.some(({ type, reason }) => type === "channel-proof-refused" && !String(reason).includes(SECRET)));
+  const { body: shown } = await olive.call("GET", `/api/requests/${asked.requestId}`);
+  assert.equal(shown.answers[0].via.channel, "Chat");
+});
+
+test("a proof module that throws counts as a no, without its message", async (t) => {
+  const kit = engine(t);
+  kit.close();
+  const file = new URL("../examples/code-verifier.ts", import.meta.url).pathname;
+  const verifier = await loadProofVerifier({ module: file, options: { codes: { [OWNER]: "1234" } } });
+  await assert.rejects(verifier.verify({ payloadHash: "a".repeat(64), person: OWNER, channel: "Chat", proof: { id: "x", until: 1, signature: "1234" } }), (error: any) => {
+    assert.equal(error.code, "proof-refused");
+    assert.equal(error.message.includes("1234"), false);
+    return true;
+  });
+});
+
+// ---- the example
+
+/** A chat where each person's answers are written in advance. */
+const scripted = (answers: Record<string, string[]>) => {
+  const said: { person: string; text: string }[] = [];
+  const chat: Chat = {
+    say: async (person, text) => { said.push({ person, text }); },
+    ask: async (person, question) => { said.push({ person, text: question }); return answers[person]?.shift() ?? ""; },
+  };
+  return { chat, said };
+};
+
+test("the made-up chat channel shows the whole path", async (t) => {
+  const verifier = codeVerifier({ codes: { [OWNER]: "1234", [SAM]: "9876" } });
+  const { chat: channel, ask, core, connect } = await setup(t, { proofs: moduleProofVerifier(verifier) });
+
+  // A wrong code: the verifier gives no proof, so the answer is refused and counted.
+  const first = await ask();
+  const wrong = scripted({ [OWNER]: ["approve", "0000"], [SAM]: [""] });
+  assert.deepEqual(await new ChatChannel(channel.client, wrong.chat, verifier).round(), ["proof-refused", "no-answer"]);
+  assert.equal(core.get(first.requestId).state, "pending");
+  assert.equal(wrong.said.some(({ text }) => text.includes("0000")), false);
+
+  // The right code approves, and the other person is told that someone answered first.
+  const right = scripted({ [OWNER]: ["approve", "1234"] });
+  const flow = new ChatChannel(channel.client, right.chat, verifier);
+  const [listed] = (await channel.client.requests()).requests;
+  assert.equal(await flow.carry(listed, OWNER), "approved");
+  assert.ok(right.said.some(({ text }) => text === listed.text), "the full text was shown");
+  assert.equal(core.get(first.requestId).answers[0].via?.method, "code");
+  const late = scripted({ [SAM]: ["reject", "No.", "9876"] });
+  assert.equal(await new ChatChannel(channel.client, late.chat, verifier).carry(listed, SAM), "answered-elsewhere");
+
+  // A text too long for a channel goes to the page, and "stop" stops everything.
+  const pager = await connect("Phone", 100);
+  const second = await ask();
+  const short = scripted({});
+  assert.deepEqual(await new ChatChannel(pager.client, short.chat, verifier).round(), ["too-long", "too-long"]);
+  assert.ok(short.said[0].text.includes(`/r/${second.requestId}`));
+  const stop = scripted({ [OWNER]: ["stop"] });
+  assert.deepEqual(await new ChatChannel(channel.client, stop.chat, verifier).round(), ["stopped"]);
+  assert.ok(core.stopped);
+});
