@@ -76,6 +76,8 @@ export class Portunus {
   #timeoutSeconds: number;
   readonly proofType: string;
   #seen = new Map<string, PortunusRequest>();
+  /** What couldn't be fetched just now, so it is asked for again. */
+  #retry = new WeakSet<PortunusRequest>();
 
   constructor({ command, env, timeoutSeconds = 15, proofType = "portunus-passkey" }: PortunusConfig) {
     if (!command?.length || !isAbsolute(command[0])) throw new Error("portunus.command must start with an absolute path, such as /home/you/.local/bin/portunus.");
@@ -102,8 +104,8 @@ export class Portunus {
       const item = this.#seen.get(listed.requestHash) ?? await this.#fetch(listed);
       if (item) seen.set(listed.requestHash, item);
     }
-    // A request never changes, so each one that can be answered is fetched once.
-    this.#seen = new Map([...seen].filter(([, item]) => !item.problem));
+    // A request never changes, so each one is fetched once.
+    this.#seen = new Map([...seen].filter(([, item]) => !this.#retry.has(item)));
     return [...seen.values()];
   }
 
@@ -117,7 +119,9 @@ export class Portunus {
       // Answered or ended in the meantime.
       if (error.extra?.reason === "not_waiting" || error.extra?.reason === "off") return;
       if (error.extra?.reason === "request_changed") return { requestHash, request: listed, problem: REFUSED.request_changed };
-      return { requestHash, request: listed, problem: `${error.message} It can't be answered here now.` };
+      const item = { requestHash, request: listed, problem: `${error.message} It can't be answered here now.` };
+      this.#retry.add(item);
+      return item;
     }
     if (got?.requestHash !== requestHash) return { requestHash, request: listed, problem: "Portunus sent a request that doesn't fit its hash." };
     const problem = problemOf(requestHash, got.request);

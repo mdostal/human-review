@@ -8,6 +8,7 @@ import { createService } from "../src/http.ts";
 import { Log } from "../src/log.ts";
 import { Push, type Send } from "../src/push.ts";
 import type { ProofVerifier, Verifier } from "../src/verifier.ts";
+import type { Portunus } from "../src/portunus.ts";
 import type { Votum } from "../src/votum.ts";
 import { OWNER, SAM, tempDir } from "./helpers.ts";
 
@@ -36,7 +37,7 @@ async function freePort(): Promise<number> {
   return free ? port : freePort();
 }
 
-export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number } = {}) {
+export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; portunus?: Portunus; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number } = {}) {
   const dir = tempDir(t);
   const port = await freePort();
   const origin = `http://localhost:${port}`;
@@ -47,7 +48,7 @@ export async function service(t: TestContext, over: { verifier?: (origin: string
   const pushed: string[] = [];
   const push = new Push(dir, "mailto:olive@example.com", over.send ?? (async (url) => { pushed.push(url); return { status: 201 }; }));
   const verifier = over.verifier?.(origin) ?? fakeVerifier();
-  const server = createService({ core, verifier, push, votum: over.votum, proofs: over.proofs, origin, now: over.now, proofCheckLasts: over.proofCheckLasts });
+  const server = createService({ core, verifier, push, votum: over.votum, portunus: over.portunus, proofs: over.proofs, origin, now: over.now, proofCheckLasts: over.proofCheckLasts });
   await new Promise<void>((resolve) => { server.listen(port, "127.0.0.1", resolve); });
   t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); log.close(); });
 
