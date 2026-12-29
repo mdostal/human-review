@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import { writeConfig } from "../src/config.ts";
 import { Passkeys, makeCode, readPasskeys } from "../src/passkeys.ts";
 import { setupHandler } from "../src/setup.ts";
 import { loginEntry, loginFile, loginOff, loginOn } from "../src/login.ts";
-import { AGENT_MARKERS, agentTerminal, startService } from "../src/start.ts";
+import { AGENT_MARKERS, agentTerminal, running, startService, stopService } from "../src/start.ts";
 import { authenticator } from "./authenticator.ts";
 import { MINUTE, OWNER, tempDir } from "./helpers.ts";
 import { freePort } from "./service.ts";
@@ -189,13 +189,46 @@ test("start at login: an entry for each system that runs serve with these files,
   assert.equal(loginOn(login, 7806, { force: true }), file, "login on does");
 });
 
-test("start: a port in use by another program is named", async (t) => {
+test("start: a port in use by another program is named, and nothing is set up on it", async (t) => {
   const home = tempDir(t);
   const port = await freePort();
-  const other = createServer((_, response) => { response.end("<html>"); });
+  // Another program that answers 404 and JSON, as many do. It is not Human Review.
+  const other = createServer((_, response) => { response.writeHead(404, { "Content-Type": "application/json" }).end('{"setup":"done"}'); });
   await new Promise<void>((resolve) => { other.listen(port, "127.0.0.1", resolve); });
-  t.after(() => other.close());
+  t.after(() => { other.closeAllConnections(); other.close(); });
+  assert.equal(await running(port), null);
   await assert.rejects(startService(home, port), { message: `Port ${port} is in use by another program. Run human-review start --port ${port + 1}.` });
+
+  const tools = tempDir(t);
+  const opened = join(tools, "opened.txt");
+  const env = personEnv(home, { HUMAN_REVIEW_BROWSER: join(tools, "no-browser"), HUMAN_REVIEW_LOGIN_FILE: join(tools, "login-entry") });
+  const failed = await run(process.execPath, [CLI, "start", "--port", String(port)], { env }).catch((error) => error);
+  assert.equal(failed.code, 1);
+  assert.match(failed.stderr, new RegExp(`Port ${port} is in use by another program\\. Run human-review start --port ${port + 1}\\.`));
+  assert.doesNotMatch(failed.stdout, /setup page/);
+  assert.ok(!existsSync(join(tools, "login-entry")), "no start at login");
+  assert.ok(!existsSync(join(home, "enrol-codes.json")), "no setup code");
+  assert.ok(!existsSync(opened), "no browser");
+});
+
+test("stopping: only the serve noted in service.pid is stopped, and its note goes with it", { skip: process.platform === "win32" }, async (t) => {
+  const home = tempDir(t);
+  const port = await freePort();
+  // A note that names another program stops nothing.
+  const sleeper = spawn("sleep", ["30"], { stdio: "ignore" });
+  t.after(() => sleeper.kill());
+  writeFileSync(join(home, "service.pid"), `${sleeper.pid}\n`);
+  assert.equal(await stopService(home, port), false);
+  assert.equal(sleeper.exitCode, null, "the other program still runs");
+
+  const pid = await startService(home, port);
+  t.after(() => { try { process.kill(pid); } catch {} });
+  assert.deepEqual(await running(port), { setup: "needed" });
+  assert.equal(readFileSync(join(home, "service.pid"), "utf8").trim(), String(pid), "serve notes itself");
+  assert.equal(await stopService(home, port), true);
+  assert.equal(await running(port), null);
+  for (let tries = 0; tries < 50 && existsSync(join(home, "service.pid")); tries += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(!existsSync(join(home, "service.pid")), "the note is removed when it stops");
 });
 
 test("after a move with the built-in check, start opens the owner's passkey page at the new address", { skip: process.platform === "win32" }, async (t) => {

@@ -20,7 +20,7 @@ It installs Human Review for you alone, with no administrator password, and open
 - **It starts when you log in,** so agents always find it. `human-review login off` stops that.
 - **Later:** `human-review start` opens the page again. Your passkey works on this computer, at `localhost`. For your phone, see [Your phone and other computers](#your-phone-and-other-computers).
 - **Run it yourself.** Setup makes you the owner. In a terminal that looks like a coding agent's, `start` explains this and does nothing.
-- **To start over,** run `human-review reset`. It moves the old files to a folder and deletes nothing.
+- **To start over,** run `human-review reset`. It stops the service that `start` started, moves the old files to a folder and deletes nothing.
 
 The scripts work from the first release after 0.3.0. Until then, use the long way.
 
