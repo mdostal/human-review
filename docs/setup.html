@@ -108,10 +108,46 @@ WantedBy=default.target
 <li>A request in a format or with a field that this version doesn't know is shown without buttons.</li>
 <li><strong>Notifications</strong> come once for each request.</li>
 </ul>
+<h2 id="requests-by-email">Requests by email</h2>
+<p>Human Review can email each waiting request to the people who may answer it. The email holds the full text and the warnings, and one button, <strong>Review and approve</strong>, that opens the request on the page. <strong>The link alone approves nothing.</strong> Opening it, a preview or a mail scanner that follows it only shows the page. Without <code>mail</code> in the config, nothing changes.</p>
+<p>Add the sender and everyone's address to <code>~/.human-review/config.json</code>:</p>
+<pre class="code"><code>&quot;mail&quot;: {
+  &quot;from&quot;: &quot;review@example.com&quot;,
+  &quot;to&quot;: { &quot;you@example.com&quot;: &quot;you@example.com&quot; },
+  &quot;sender&quot;: { &quot;type&quot;: &quot;smtp&quot;, &quot;host&quot;: &quot;smtp.example.com&quot;, &quot;port&quot;: 465, &quot;security&quot;: &quot;tls&quot;, &quot;user&quot;: &quot;review@example.com&quot;, &quot;key&quot;: { &quot;env&quot;: &quot;HUMAN_REVIEW_MAIL_KEY&quot; } }
+}
+</code></pre>
+<ul>
+<li><strong>`sender`</strong> is one of:<ul>
+<li><code>smtp</code>, with <code>security</code> <code>tls</code>, <code>starttls</code>, or <code>none</code> only for a mail server on this machine. <code>user</code> and <code>key</code> go together.</li>
+<li><code>http</code>, a mail service that takes a JSON POST with <code>from</code>, <code>to</code>, <code>subject</code>, <code>text</code> and <code>html</code> and a <code>Bearer</code> key, at an <code>https</code> <code>url</code>.</li>
+<li><code>command</code>, an absolute path and its arguments. It gets the whole message on its standard input, such as <code>[&quot;/usr/sbin/sendmail&quot;, &quot;-t&quot;]</code>.</li>
+</ul></li>
+<li><strong>The key</strong> comes from the service's environment (<code>{ &quot;env&quot;: &quot;NAME&quot; }</code>) or from a command that prints it (<code>{ &quot;command&quot;: [&quot;/absolute/path&quot;, &quot;...&quot;] }</code>), which gets only <code>PATH</code> and <code>HOME</code>. A key is never written in the config, never on the settings page and never in the log. If an error message holds the key, it is removed.</li>
+<li><strong>`to`</strong> names who gets email, person by person. Nobody else does.</li>
+<li><strong>`waitSeconds`</strong> (10 by default) collects what arrives together into one email.</li>
+</ul>
+<p>Use a key that only sends mail, and only for this. Then, under <strong>Settings</strong> → <strong>This device</strong>, choose <strong>Send me a test</strong>.</p>
+<ul>
+<li><strong>Which requests:</strong> those whose kind notifies (<strong>Also notify phones and email</strong> in the kind's settings), each version once, also after a restart. Not one that will be decided by itself before anyone could read it.</li>
+<li><strong>In the email:</strong> hidden characters are written out as <code>[U+200B]</code> and the warnings say the same as on the page. Addresses in the text are broken, like <code>example[.]com</code> and <code>https[:]//</code>, so that a request can't put its own links or buttons in the email. The only button is Human Review's own.</li>
+<li><strong>An old email:</strong> when the request was changed or answered since, the page says so and shows the request as it is now.</li>
+<li><strong>If an email can't be sent,</strong> it is tried again twice, the page says so, and nothing is approved. The log notes each email sent or failed, without its text.</li>
+<li>Requests from Votum and Portunus get an email too, but they always need your passkey, because they check the answer themselves. The email and the page say so.</li>
+</ul>
+<h2 id="one-press">One press</h2>
+<p>For some kinds, a browser that is signed in with your passkey can answer with one press, without touching the passkey again. In a browser that isn't signed in, you sign in with the passkey once. Choose it per kind under <strong>Settings</strong> → <strong>Kinds of approval</strong> → <strong>On the page, an answer takes</strong>: <strong>One press in a signed-in browser</strong> or <strong>A passkey each time</strong>.</p>
+<ul>
+<li><strong>A new install</strong> starts with one press for <code>message.send</code> and <code>pull-request.merge</code>, and a passkey for the rest: money, secrets, deleting, settings, and every kind the settings don't name. <code>default</code> can't be one press. An install from before this version keeps the passkey everywhere until you change it.</li>
+<li><strong>The sign-in lasts seven days</strong>, or until the service restarts. <strong>Settings</strong> → <strong>This device</strong> → <strong>Sign out on every device</strong> ends it everywhere.</li>
+<li><strong>Another website can't use it.</strong> The cookie is <code>SameSite=Strict</code>, and a one-press answer must come with this page's own <code>Origin</code> and, when the browser sends it, <code>Sec-Fetch-Site: same-origin</code>.</li>
+<li><strong>The history</strong> shows whether an answer was one press or a passkey, and whether it came from an email. The filter <strong>One press, signed in</strong> finds them, and the export holds both.</li>
+<li><strong>What it doesn't stop:</strong> a program that controls your signed-in browser, such as an agent that clicks in it, can now approve these kinds. Only a passkey touch stops that. Keep one press for kinds where that is acceptable, and approve on a device that no agent uses.</li>
+</ul>
 <h2 id="files">Files</h2>
 <p>Everything is in <code>~/.human-review</code>, or in the folder that <code>HUMAN_REVIEW_HOME</code> names.</p>
 <div class="scroll" tabindex="0"><table><thead><tr><th>File</th><th>What it holds</th></tr></thead>
-<tbody><tr><td><code>config.json</code></td><td>The owner, the address, the port and how passkeys are checked</td></tr>
+<tbody><tr><td><code>config.json</code></td><td>The owner, the address, the port, how passkeys are checked and how email is sent, without its key</td></tr>
 <tr><td><code>log.jsonl</code></td><td>Every request, answer, use and setting, <strong>with the full text of the messages</strong>. Back it up, and don't share it</td></tr>
 <tr><td><code>votum-seen.json</code></td><td>Which of Votum's requests you were notified about, as hashes</td></tr>
 <tr><td><code>portunus-seen.json</code></td><td>The same for Portunus's requests</td></tr>

@@ -10,7 +10,9 @@ Only the latest release gets fixes.
 
 | Who | Can | Can't |
 |---|---|---|
-| An agent that clicks in your browser | Read the list, edit a request, stop everything, raise a passkey prompt | Confirm that prompt. So it can't approve, change settings, add an app or resume |
+| An agent that clicks in your browser | Read the list, **approve or refuse the kinds set to one press**, edit a request, stop everything, raise a passkey prompt | Confirm that prompt. So it can't approve a kind that needs a passkey, change settings, add an app or resume |
+| Someone who has the link in an email | Open the page, like anyone who knows the address | Answer anything with the link alone: a browser that isn't signed in has to sign in with the passkey |
+| Another website you visit while signed in | Link to the page | Answer, because the cookie is `SameSite=Strict` and an answer must carry the page's own `Origin` (and `Sec-Fetch-Site: same-origin` when the browser sends it) |
 | An agent that runs scripts in the page | Also change what the page shows, so that you confirm something else | Confirm by itself |
 | Someone with an app's token | Ask for that app's kinds and use its approvals, **including automatic ones** | Answer, or see another app's requests |
 | Someone with a channel's token | See the full text of the requests the settings let that channel carry, offer answers, and stop everything | Answer without a proof the proof check accepts, for that version, choice and person. Get a channel blocked for a person by sending bad proofs, which the owner sees |
@@ -20,6 +22,8 @@ Only the latest release gets fixes.
 ## What to do about the last ones
 
 - Approve on a phone or computer that no agent uses.
+- Keep one press for kinds where an agent clicking **Approve** would be acceptable. A sign-in lasts seven days or until the service restarts, and **Sign out on every device** in the settings ends it at once.
+- Give the mail sender a key of its own that can only send mail.
 - Run Human Review and Portunus as a system user of their own if agents run as you. This is the only real protection against an agent that looks for a way around it.
 - Give automatic approval only to things that may go wrong, such as passwords for a test environment.
 - Allow a channel only for kinds where its proof is good enough. A channel's proof is never as strong as the passkey on your own device; that's why none is allowed out of the box.

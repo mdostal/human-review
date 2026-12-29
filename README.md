@@ -41,7 +41,7 @@ Open the address it prints and set up a passkey with the code `DEMO`. To file yo
 - **One use.** After that, or when the time is up, it is worth nothing.
 - **One state of the conversation.** If a new message arrives before the send, the approval is cancelled.
 - **What you have read.** On a long text, **Approve** works only after the end was on the screen.
-- **One person.** Every answer needs a passkey with a fingerprint, face or PIN. An agent in your browser can press the button, but it can't confirm.
+- **One person.** Every answer needs a passkey with a fingerprint, face or PIN: either a fresh touch, or, for the kinds you allow, one press in a browser you signed in to with it. An agent in your browser can press the button but can't confirm a passkey, so keep the fresh touch for anything that matters.
 
 If Human Review is down or its log was changed, nothing is approved.
 
@@ -73,6 +73,7 @@ You also get warnings for a message that is still unanswered, for a price or off
 | **MCP server** (`human-review mcp`) | Lets an agent ask, wait, use the approval and report. It has no tool to approve, resume or change settings |
 | **[Agent guard](guide/guard.md)** (`guard`) | Stops Claude Code and Codex from clicking and typing on mail and social sites |
 | **[Channels](guide/channels.md)** (a proposal) | Let another tool, such as a chat, show a request and pass on the answer with a proof of who gave it. Off until a kind's settings allow a channel |
+| **[Email](guide/setup.md#requests-by-email)** (optional) | Each waiting request by email, with the full text and one button that opens it on the page. The link alone approves nothing. SMTP, an HTTP mail service or a command |
 | **[Portunus requests](guide/setup.md)** (optional) | Portunus's own requests, such as reading a password, in the same list. Portunus checks the passkey answer itself |
 | **Votum** (optional, not public yet) | Rules and votes for larger setups. Its requests show in the same list and the same history, and **Stop all** stops it too |
 

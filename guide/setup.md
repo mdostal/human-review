@@ -124,13 +124,53 @@ portunus review config --enable --url https://computer.example.ts.net --approver
 - A request in a format or with a field that this version doesn't know is shown without buttons.
 - **Notifications** come once for each request.
 
+## Requests by email
+
+Human Review can email each waiting request to the people who may answer it. The email holds the full text and the warnings, and one button, **Review and approve**, that opens the request on the page. **The link alone approves nothing.** Opening it, a preview or a mail scanner that follows it only shows the page. Without `mail` in the config, nothing changes.
+
+Add the sender and everyone's address to `~/.human-review/config.json`:
+
+```json
+"mail": {
+  "from": "review@example.com",
+  "to": { "you@example.com": "you@example.com" },
+  "sender": { "type": "smtp", "host": "smtp.example.com", "port": 465, "security": "tls", "user": "review@example.com", "key": { "env": "HUMAN_REVIEW_MAIL_KEY" } }
+}
+```
+
+- **`sender`** is one of:
+  - `smtp`, with `security` `tls`, `starttls`, or `none` only for a mail server on this machine. `user` and `key` go together.
+  - `http`, a mail service that takes a JSON POST with `from`, `to`, `subject`, `text` and `html` and a `Bearer` key, at an `https` `url`.
+  - `command`, an absolute path and its arguments. It gets the whole message on its standard input, such as `["/usr/sbin/sendmail", "-t"]`.
+- **The key** comes from the service's environment (`{ "env": "NAME" }`) or from a command that prints it (`{ "command": ["/absolute/path", "..."] }`), which gets only `PATH` and `HOME`. A key is never written in the config, never on the settings page and never in the log. If an error message holds the key, it is removed.
+- **`to`** names who gets email, person by person. Nobody else does.
+- **`waitSeconds`** (10 by default) collects what arrives together into one email.
+
+Use a key that only sends mail, and only for this. Then, under **Settings** → **This device**, choose **Send me a test**.
+
+- **Which requests:** those whose kind notifies (**Also notify phones and email** in the kind's settings), each version once, also after a restart. Not one that will be decided by itself before anyone could read it.
+- **In the email:** hidden characters are written out as `[U+200B]` and the warnings say the same as on the page. Addresses in the text are broken, like `example[.]com` and `https[:]//`, so that a request can't put its own links or buttons in the email. The only button is Human Review's own.
+- **An old email:** when the request was changed or answered since, the page says so and shows the request as it is now.
+- **If an email can't be sent,** it is tried again twice, the page says so, and nothing is approved. The log notes each email sent or failed, without its text.
+- Requests from Votum and Portunus get an email too, but they always need your passkey, because they check the answer themselves. The email and the page say so.
+
+## One press
+
+For some kinds, a browser that is signed in with your passkey can answer with one press, without touching the passkey again. In a browser that isn't signed in, you sign in with the passkey once. Choose it per kind under **Settings** → **Kinds of approval** → **On the page, an answer takes**: **One press in a signed-in browser** or **A passkey each time**.
+
+- **A new install** starts with one press for `message.send` and `pull-request.merge`, and a passkey for the rest: money, secrets, deleting, settings, and every kind the settings don't name. `default` can't be one press. An install from before this version keeps the passkey everywhere until you change it.
+- **The sign-in lasts seven days**, or until the service restarts. **Settings** → **This device** → **Sign out on every device** ends it everywhere.
+- **Another website can't use it.** The cookie is `SameSite=Strict`, and a one-press answer must come with this page's own `Origin` and, when the browser sends it, `Sec-Fetch-Site: same-origin`.
+- **The history** shows whether an answer was one press or a passkey, and whether it came from an email. The filter **One press, signed in** finds them, and the export holds both.
+- **What it doesn't stop:** a program that controls your signed-in browser, such as an agent that clicks in it, can now approve these kinds. Only a passkey touch stops that. Keep one press for kinds where that is acceptable, and approve on a device that no agent uses.
+
 ## Files
 
 Everything is in `~/.human-review`, or in the folder that `HUMAN_REVIEW_HOME` names.
 
 | File | What it holds |
 |---|---|
-| `config.json` | The owner, the address, the port and how passkeys are checked |
+| `config.json` | The owner, the address, the port, how passkeys are checked and how email is sent, without its key |
 | `log.jsonl` | Every request, answer, use and setting, **with the full text of the messages**. Back it up, and don't share it |
 | `votum-seen.json` | Which of Votum's requests you were notified about, as hashes |
 | `portunus-seen.json` | The same for Portunus's requests |
