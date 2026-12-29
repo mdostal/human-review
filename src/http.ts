@@ -187,7 +187,7 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
     stopFailed = undefined;
     return { stopped };
   }, (error) => unknownStop(error.message)) : undefined);
-  const checkVotum = async (requestHash: string, person: string, input: unknown) => {
+  const checkVotum = async (requestHash: string, person: string, input: unknown, press = false) => {
     if (!votum) throw new Refusal("not-found", "Votum isn't connected.", 404);
     const answer = votumAnswer(input, "answer");
     const { request, problem } = await votum.find(requestHash);
@@ -200,6 +200,8 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
     if (answer.choice !== "approve" && !plainNo && !answer.reason) throw new Refusal("missing-reason", "Say why.", 422);
     const missing = ["approve", "overrule"].includes(answer.choice) ? votumMustAccept(request).filter((warning) => !answer.acknowledged?.includes(warning)) : [];
     if (missing.length) throw new Refusal("warning-not-accepted", `Accept the warning first: ${missing.join(", ")}.`, 422);
+    // As for Human Review's own requests: an offer, and letting through what Votum stopped, always take the passkey.
+    if (press && (request.asks === "overrule" || (request.warnings ?? []).includes("offer"))) throw new Refusal("passkey-needed", "This request needs your passkey.", 422);
     return payloads.answer({ ...answer, requestHash, person });
   };
   /** Portunus checks the passkey itself, against its own list of who may answer. */
@@ -503,9 +505,9 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
     { method: "POST", path: "/api/votum/:/challenge", who: "person", run: async ({ id, person, body }) => challengeFor(await checkVotum(id, person, body), person) },
     { method: "POST", path: "/api/votum/:/answer", who: "person", run: async ({ id, person, body, request }) => {
       const { proof, rest } = split(body);
-      const decision = await checkVotum(id, person, rest);
       // One press: Votum checks it once with human-review verify, and accepts it only for the kinds its policy allows.
       if (proof === undefined) samePage(request);
+      const decision = await checkVotum(id, person, rest, proof === undefined);
       await votum!.decide({ ...decision, proof: proof ?? presses.issue(hashOf(decision), person) });
       return { recorded: true };
     } },

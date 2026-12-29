@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { test } from "node:test";
 import { hashOf } from "../src/canonical.ts";
 import { PROOF_VERIFY, SignedInPresses, askService, serveChecks } from "../src/signedin.ts";
-import { fakeVotum, votumRequest } from "./fake-votum.ts";
+import { fakeVotum, votumMessage, votumRequest } from "./fake-votum.ts";
 import { OWNER, SAM, tempDir } from "./helpers.ts";
 import { service } from "./service.ts";
 
@@ -108,4 +108,20 @@ test("Signed in: Votum's proof checks the press it was made for", async (t) => {
   const payloadHash = hashOf({ requestHash, choice: "approve", person: OWNER });
   assert.equal(presses.check(check(proof, { payloadHash })).verified, true);
   assert.equal(presses.check(check(proof, { payloadHash })).verified, false);
+});
+
+test("Signed in: no press for a Votum offer, nor to let through what Votum stopped", async (t) => {
+  const fake = await fakeVotum(t);
+  const { signIn } = await service(t, { votum: fake.votum, press: true });
+  const olive = await signIn();
+  const offer = fake.add(votumMessage({ warnings: ["offer"] }));
+  const stopped = fake.add(votumRequest({ asks: "overrule", seat: null }));
+  for (const [{ requestHash }, choice] of [[offer, "approve"], [stopped, "overrule"], [stopped, "approve"]] as const) {
+    const answered = await olive.call("POST", `/api/votum/${requestHash}/answer`, { choice, reason: "Fine." });
+    assert.deepEqual([answered.status, answered.body.error.code], [422, "passkey-needed"], `${choice} on ${requestHash}`);
+  }
+  assert.equal(fake.calls.some(({ path }) => path === "POST /v1/human-decisions"), false);
+  // A plain message still takes one press, so the refusal above is about the offer.
+  const { requestHash } = fake.add(votumMessage());
+  assert.equal((await olive.call("POST", `/api/votum/${requestHash}/answer`, { choice: "approve" })).body.recorded, true);
 });
