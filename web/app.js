@@ -665,7 +665,7 @@ function logStatus(log) {
   }
   const { entry, problem } = log.broken;
   return h("section", { className: "banner bad log", role: "alert", "aria-label": "Log" },
-    h("p", {}, h("strong", {}, `The log is damaged from entry ${entry}: it ${problem}. `), `The ${entry - 1} ${entry === 2 ? "entry" : "entries"} before it are intact. Checked `, moment(log.checkedAt), "."),
+    h("p", {}, h("strong", {}, `The log is damaged from entry ${entry}: it ${problem}. `), `The ${log.entries} ${log.entries === 1 ? "entry" : "entries"} before it are intact. Checked `, moment(log.checkedAt), "."),
     h("ol", {}, (log.advice ?? []).map((line) => h("li", {}, line))));
 }
 

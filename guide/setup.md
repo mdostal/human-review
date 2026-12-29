@@ -113,4 +113,20 @@ Everything is in `~/.human-review`, or in the folder that `HUMAN_REVIEW_HOME` na
 | `votum-seen.json` | Which of Votum's requests you were notified about, as hashes |
 | `push.json` | The devices that get notifications, and the key for that |
 
-`human-review check-log` tells you whether the log was changed. The service doesn't start with a log that was.
+## The log
+
+The top of **History** says whether the log is intact: how many entries it has, when it was checked and the hash of the last entry. The page checks the file each time you open History. If it was changed, cut off or written to by something else, it names the first broken entry, and from then on nothing is approved or used until it is fixed. The service doesn't start with a damaged log.
+
+The owner can export the log from History. The file is the log itself, with every text, so keep it like the log. To check an export, or the log, without a running service:
+
+```sh
+human-review check-log human-review-log-2026-12-28.jsonl --last-hash <the last hash History showed>
+```
+
+`--last-hash` also finds entries that are missing at the end, and `--entries <n>` checks the number. Without a file it checks `log.jsonl`. It prints `Intact: …` and exits with 0, or names the first broken entry, prints what to do and exits with 1.
+
+If the log is damaged:
+
+1. Stop the service and keep the damaged file as it is.
+2. Move it aside, or put back an export that `check-log` passes.
+3. Everything after that export is lost: revoke the apps' tokens, or wait until their approvals have expired.
