@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Votum's messages** are shown whole, with the conversation, the warnings and the same steps as Human Review's own.
+- **Votum's public comments** (`votum.human-request/3`) are shown with **Public: everyone can read this** above their text and the post they go under: its author, its address and its text. They are marked Public in the list and the history. A comment whose post changed says so. A comment in any other format, or one that breaks a limit, can't be answered.
 - **What Votum says**, such as that an earlier round may have been sent already, stands above the message.
 - **Read on** goes to the next part you haven't seen. **Approve** comes only after every line of the warnings, what Votum says, the conversation, findings and the message has been on the screen, also on low screens and after a jump to the end. The reason, who asked, the links and what Votum records stand below, and reading them isn't enforced. While you are zoomed in with two fingers, nothing counts as read.
 - **The conversation** stands next to the message, with its id.

@@ -87,3 +87,14 @@ export const votumMessage = (over: any = {}) => votumRequest({
   warnings: [], ...over,
   message: { channel: "email", account: OWNER, to: ["priya@example.com"], subject: "The menu", body: "Hi Priya, the menu is attached.", ...over.message },
 });
+/** A public comment under someone's post, as Votum's format 3 has it. */
+export const votumComment = (over: any = {}) => votumRequest({
+  format: "votum.human-request/3", title: "Publish a comment", why: "Sam asked for contractors under their post.", what: "Publish one comment on LinkedIn",
+  subject: { action: "comment.publish", id: "linkedin-comment:post-9312", revision: "r1", attributes: {} },
+  rules: { policy: { id: "comment-publish", version: 1, hash: HASH }, mode: "live", round: 1 },
+  warnings: [], ...over,
+  comment: {
+    channel: "linkedin", account: "olive", body: "Happy to help with the move to the new booking system. I did the same for two venues last year.", ...over.comment,
+    post: { url: "https://www.example.com/posts/9312", author: "Sam Lee", text: "We are hiring a contractor for our booking system.", state: "e41c", ...over.comment?.post },
+  },
+});
