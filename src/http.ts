@@ -10,18 +10,20 @@ import { AUTOMATIC, type Change, type EventRow, PAGE_CHANNEL, PASSKEY, type Want
 import { DAMAGED_LOG_ADVICE } from "./log.ts";
 import { API_VERSION, openapi } from "./openapi.ts";
 import type { Push } from "./push.ts";
-import { firstSettings, ruleFor } from "./settings.ts";
+import { firstSettings } from "./settings.ts";
 import { boolean, line, list, object, oneOf, optional, text } from "./validate.ts";
 import type { ProofVerifier, Verifier } from "./verifier.ts";
 import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "./votum.ts";
 
-export type Parts = { core: Engine; verifier: Verifier; push: Push; votum?: Votum; proofs?: ProofVerifier; origin: string; now?: () => number };
+export type Parts = { core: Engine; verifier: Verifier; push: Push; votum?: Votum; proofs?: ProofVerifier; origin: string; now?: () => number; proofCheckLasts?: number };
 
 const DAY = 24 * 60 * 60 * 1000;
 const SESSION_LASTS = 30 * DAY;
 const NONCE_LASTS = 5 * 60 * 1000;
 const MAX_BODY = 512 * 1024;
 const MAX_WAIT_SECONDS = 60;
+/** A proof check that takes longer is a failed proof, so a stuck verifier can't hold a channel. */
+const PROOF_CHECK_LASTS = 30 * 1000;
 const MAX_WAITS_PER_APP = 10;
 const MAX_NONCES_PER_PERSON = 20;
 const MAX_STRANGERS_AT_ONCE = 6;
@@ -54,7 +56,7 @@ const HEADERS = {
 type Call = { id: string; body: any; query: URLSearchParams; person: string; app: App; channel: Channel; response: ServerResponse; request: IncomingMessage };
 type Route = { method: string; path: string; who: "anyone" | "person" | "app" | "channel"; run: (call: Call) => unknown };
 
-export function createService({ core, verifier, push, votum, proofs, origin, now = Date.now }: Parts): Server {
+export function createService({ core, verifier, push, votum, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS }: Parts): Server {
   const host = new URL(origin).host;
   const secure = origin.startsWith("https:");
   const cookieName = secure ? "__Host-human-review" : "human-review";
@@ -192,7 +194,10 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
   const notStopped = () => {
     if (core.stopped) throw new Refusal("stopped", "Everything is stopped. Only the owner can resume, on the page.");
   };
-  const ruleOf = (entry: Entry, channel: Channel) => channelRule(entry.request.rule, ruleFor(core.settings, entry.request.kind), channel.name);
+  /** Only a kind the settings name can go through a channel. The default covers kinds nobody has thought about. */
+  const ruleOf = (entry: Entry, channel: Channel) => Object.hasOwn(core.settings.kinds, entry.request.kind)
+    ? channelRule(entry.request.rule, core.settings.kinds[entry.request.kind], channel.name)
+    : { allowed: false, proofs: [] };
   /** Those who may still answer, approve or reject, and aren't blocked on this channel. */
   const peopleFor = (entry: Entry, channel: Channel) => [...new Set([...approversOf(entry.request, core.settings), ...entry.request.rule.approvers, core.settings.owner])]
     .filter((person) => core.settings.people.includes(person) && !entry.answers.some((given) => given.person === person) && !core.isBlocked(channel.id, person));
@@ -204,6 +209,11 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       text, textHash: sha256(text), characters: text.length, fits: text.length <= channel.maxCharacters,
       mustAccept: mustAccept(entry.request), proofs: ruleOf(entry, channel).proofs, pageUrl: pageUrl(entry), automaticAt: core.automaticAt(entry),
     };
+  };
+  /** What a channel may carry now. `version` changes whenever anything in it does. */
+  const listFor = (channel: Channel) => {
+    const list = { stopped: !!core.stopped, requests: carried(channel).map((entry) => forChannel(entry, channel)) };
+    return { ...list, version: sha256(JSON.stringify(list)) };
   };
   const pageOnly = (code: string, message: string, entry: Entry, status = 409) => new Refusal(code, message, status, { pageUrl: pageUrl(entry) });
   /** What has to hold for an answer through this channel, before and again after the proof. */
@@ -230,8 +240,10 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
   const channelAnswer = object({ requestHash: line(64), person: line(200), choice: oneOf("approve", "reject"), reason: optional(text(2000)), acknowledged: optional(list(line(60), 5)) });
   const failedProof = (channel: Channel, person: string, requestId: string, reason: string) => {
     // The owner learns of a block at once. The push itself says nothing; the page says what happened.
-    if (core.proofRefused(channel.id, person, requestId, reason)) void push.notify([core.settings.owner]);
+    if (core.proofRefused(channel.id, person, requestId, reason, true)) void push.notify([core.settings.owner]);
   };
+  /** Channel and person pairs whose proof is being checked. One at a time, so many tries at once can't pass the block. */
+  const checking = new Set<string>();
 
   const routes: Route[] = [
     // The service is up only if it can still write its log.
@@ -261,11 +273,14 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     { method: "GET", path: "/v1/channel/requests", who: "channel", run: async ({ channel, query, response }) => {
       const until = now() + Math.min(Number(query.get("wait")) || 0, MAX_WAIT_SECONDS) * 1000;
       const waiter = `channel ${channel.id}`;
-      if (until > now() && !carried(channel).length && (waitsOf.get(waiter) ?? 0) >= MAX_WAITS_PER_APP) {
+      // With `after`, it waits until the list differs from the one with that version. Without, while the list is empty.
+      const after = query.get("after");
+      const waiting = () => after ? listFor(channel).version === after : !core.stopped && !carried(channel).length;
+      if (until > now() && waiting() && (waitsOf.get(waiter) ?? 0) >= MAX_WAITS_PER_APP) {
         throw new Refusal("too-many-waits", `A channel can wait ${MAX_WAITS_PER_APP} times at once.`, 429);
       }
-      await waitWhile(waiter, until, response, () => !core.stopped && !carried(channel).length);
-      return { stopped: !!core.stopped, requests: carried(channel).map((entry) => forChannel(entry, channel)) };
+      await waitWhile(waiter, until, response, waiting);
+      return listFor(channel);
     } },
     { method: "GET", path: "/v1/channel/requests/:", who: "channel", run: ({ id, channel }) => {
       const entry = core.get(id);
@@ -291,6 +306,9 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       const { proof, rest } = split(body);
       const input = object({ nonce: line(64), requestHash: line(64), choice: oneOf("approve", "reject") })(rest, "answer");
       notStopped();
+      // Before the challenge is used up, so the channel can send the same answer again once the check ends.
+      const busy = challenges.personOf(input.nonce, channel.id);
+      if (busy !== undefined && checking.has(`${channel.id}\n${busy}`)) throw new Refusal("busy", "A proof for this person is being checked on this channel. Wait for its answer, then send this again.", 429);
       const made = challenges.take(input.nonce, channel.id, id, core.lastStoppedAt);
       if (input.requestHash !== made.payload.requestHash || input.choice !== made.payload.choice) {
         throw new Refusal("changed", "This isn't the answer the challenge was for. Ask for a new one.", 422);
@@ -302,20 +320,43 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       firstWins(() => core.checkAnswer(id, person, answer));
       if (typeof proof !== "object" || proof === null || Array.isArray(proof)) throw invalid("The proof is missing.");
       const signed = payloads.channelAnswer(made.payload);
-      let checked: { method: string; checkedBy: string };
+      const key = `${channel.id}\n${person}`;
+      checking.add(key);
       try {
-        checked = await proofs!.verify({ payloadHash: hashOf(signed), person, channel: channel.name, proof });
-      } catch (error) {
-        if (error instanceof Refusal && error.code === "proof-refused") failedProof(channel, person, id, error.message);
-        throw error;
+        // The try counts before the check. Whatever the check says, nothing else runs for this pair meanwhile.
+        core.proofTried(channel.id, person, id);
+        let checked: { method: string; checkedBy: string };
+        try {
+          let timer: NodeJS.Timeout | undefined;
+          const late = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Refusal("proof-refused", "The proof check took too long.", 422)), proofCheckLasts);
+            timer.unref();
+          });
+          try {
+            checked = await Promise.race([proofs!.verify({ payloadHash: hashOf(signed), person, channel: channel.name, proof }), late]);
+          } finally {
+            clearTimeout(timer);
+          }
+        } catch (error) {
+          failedProof(channel, person, id, error instanceof Refusal ? error.message : "The proof check failed.");
+          throw error;
+        }
+        try {
+          // Everything is checked again: the settings, a stop or another answer may have come meanwhile.
+          const enough = channelMay(core.get(id), channel, person);
+          if (core.lastStoppedAt >= made.madeAt) throw new Refusal("stopped", "Everything was stopped meanwhile. Nothing was recorded.");
+          if (!enough.includes(checked.method)) throw pageOnly("proof-not-enough", `A ${checked.method} proof isn't enough for this. Answer on the page.`, entry, 403);
+          const via = { channel: channel.name, channelId: channel.id, ...checked, proofHash: sha256(JSON.stringify(proof)) };
+          const after = firstWins(() => core.answer(id, person, answer, undefined, via));
+          return { recorded: true, state: after.state };
+        } catch (error) {
+          // A proof the settings don't accept here proves nothing, so it doesn't reset the count.
+          if (core.healthy && !(error instanceof Refusal && error.code === "proof-not-enough")) core.proofPassed(channel.id, person, id);
+          throw error;
+        }
+      } finally {
+        checking.delete(key);
       }
-      // Everything is checked again: the settings, a stop or another answer may have come meanwhile.
-      const enough = channelMay(core.get(id), channel, person);
-      if (core.lastStoppedAt >= made.madeAt) throw new Refusal("stopped", "Everything was stopped meanwhile. Nothing was recorded.");
-      if (!enough.includes(checked.method)) throw pageOnly("proof-not-enough", `A ${checked.method} proof isn't enough for this. Answer on the page.`, entry, 403);
-      const via = { channel: channel.name, channelId: channel.id, ...checked, proofHash: sha256(JSON.stringify(proof)) };
-      const after = firstWins(() => core.answer(id, person, answer, undefined, via));
-      return { recorded: true, state: after.state };
     } },
     { method: "POST", path: "/v1/channel/stop", who: "channel", run: async ({ channel }) => {
       const { votumStop } = await stopAll(`channel ${channel.name}`);

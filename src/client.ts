@@ -104,9 +104,12 @@ export class HumanReviewChannel {
     this.#token = token;
   }
 
-  /** The waiting requests this channel may carry. Waits up to `waitSeconds` while there are none. */
-  requests(waitSeconds = 0): Promise<{ stopped: boolean; requests: Carried[] }> {
-    return this.#call("GET", `/v1/channel/requests?wait=${waitSeconds}`);
+  /**
+   * The waiting requests this channel may carry. Waits up to `waitSeconds` while there are none, or, given the
+   * `version` of the last answer as `after`, while nothing changed since.
+   */
+  requests(waitSeconds = 0, after?: string): Promise<{ stopped: boolean; requests: Carried[]; version: string }> {
+    return this.#call("GET", `/v1/channel/requests?wait=${waitSeconds}${after ? `&after=${encodeURIComponent(after)}` : ""}`);
   }
 
   status(requestId: string): Promise<Status & { stopped: boolean }> {
