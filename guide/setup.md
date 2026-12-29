@@ -146,6 +146,8 @@ Add the sender and everyone's address to `~/.human-review/config.json`:
 - **`to`** names who gets email, person by person. Nobody else does.
 - **`waitSeconds`** (10 by default) collects what arrives together into one email.
 
+**The button opens the page's own address**, the `origin` in the config. It has to open where you read the email: with `http://localhost:7806` that is only this computer, and the email, the start of the service and **Settings** → **This device** say so. To answer from a phone or another computer, use an address they can reach, such as the Tailscale one from step 2.
+
 Use a key that only sends mail, and only for this. Then, under **Settings** → **This device**, choose **Send me a test**.
 
 - **Which requests:** those whose kind notifies (**Also notify phones and email** in the kind's settings), each version once, also after a restart. Not one that will be decided by itself before anyone could read it.

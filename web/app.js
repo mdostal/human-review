@@ -1239,7 +1239,8 @@ function deviceSettings() {
 function mailSettings() {
   if (!me.mail) return h("p", {}, "Email: no sender is set up. The guide says how, in config.json.");
   if (!me.mail.on) return h("p", {}, "Email: the mail settings in config.json have no address for you.");
-  return [h("p", {}, "Email: on. Each request that waits for you comes by email too. Its button opens it here; the email itself answers nothing."),
+  return [h("p", {}, "Email: on. Each request that waits for you comes by email too. Its button opens ", h("code", {}, me.mail.opens), "; the email itself answers nothing."),
+    me.mail.onlyHere && h("p", { className: "banner wait" }, "That address works only on this computer. On a phone or another computer, the button in the email won't open. To read and answer emails elsewhere, give Human Review an address your other devices can reach, such as one from Tailscale (guide: Set it up, step 2)."),
     h("div", { className: "buttons" }, h("button", { type: "button", onclick: press(async () => { await post("/api/mail/test"); notice("A test email is on its way."); }) }, "Send me a test"))];
 }
 

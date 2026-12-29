@@ -8,7 +8,7 @@ import { Engine } from "./engine.ts";
 import { createService } from "./http.ts";
 import { DAMAGED_LOG_ADVICE, Log, checkLog } from "./log.ts";
 import { serveMcp } from "./mcp.ts";
-import { Mailer } from "./mail.ts";
+import { Mailer, onlyHere } from "./mail.ts";
 import { Push } from "./push.ts";
 import { loadProofVerifier, loadVerifier } from "./verifier.ts";
 import { Portunus } from "./portunus.ts";
@@ -134,6 +134,7 @@ async function serve(): Promise<number> {
   votum?.watch(join(homeDir(), "votum-seen.json"), (item) => { void push.notify([item.request.person]); mailer?.votum(item); });
   portunus?.watch(join(homeDir(), "portunus-seen.json"), (item) => { void push.notify(item.request.approvers); mailer?.portunus(item); });
   console.log(`Human Review is on 127.0.0.1:${config.port}. Open ${config.origin}`);
+  if (mailer && onlyHere(config.origin)) console.log(`Emails link to ${config.origin}, which opens only on this computer. Use an address your other devices can reach to answer from them.`);
   return new Promise((resolve) => {
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       process.once(signal, () => {

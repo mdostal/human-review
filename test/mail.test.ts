@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { test } from "node:test";
 import { checkConfig } from "../src/config.ts";
-import { buildMessage, defang, parseMailConfig, portunusItem, readKey, renderMail, requestItem, senderOf, votumItem, writeOutHidden } from "../src/mail.ts";
+import { buildMessage, defang, onlyHere, parseMailConfig, portunusItem, readKey, renderMail, requestItem, senderOf, votumItem, writeOutHidden } from "../src/mail.ts";
 import { OWNER, SAM, action, message } from "./helpers.ts";
 import { service } from "./service.ts";
 
@@ -261,4 +261,24 @@ test("Send me a test: once a minute for each person", async (t) => {
   clock += 60_000;
   assert.equal((await olive.call("POST", "/api/mail/test", {})).status, 200);
   assert.equal(sent.length, 2);
+});
+
+test("the email's button opens the page's address, and on localhost the email and the settings say it opens only on this computer", async (t) => {
+  assert.deepEqual(["http://localhost:7806", "https://localhost", "http://review.localhost:7806", "http://127.0.0.1:7806", "http://[::1]:7806", "https://computer.example.ts.net", "https://review.example.com"].map(onlyHere),
+    [true, true, true, true, true, false, false]);
+  const item = { title: "t", from: "f", warnings: [], sections: [], href: "x", answer: "a" };
+  assert.match(renderMail([item], "http://localhost:7806").text, /opens only on the computer that runs Human Review \(http:\/\/localhost:7806\)/);
+  assert.match(renderMail([item], "http://localhost:7806").html, /opens only on the computer/);
+  assert.doesNotMatch(renderMail([item], "https://computer.example.ts.net").text + renderMail([item], "https://computer.example.ts.net").html, /opens only/);
+  const { sent, send } = catcher();
+  const { app, signIn, mailer, origin } = await service(t, { mail: send });
+  const olive = await signIn();
+  const { mail } = (await olive.call("GET", "/api/me")).body;
+  assert.deepEqual([mail.opens, mail.onlyHere], [origin, true]);
+  await app("POST", "/v1/requests", message());
+  await mailer.flush();
+  assert.ok(sent[0].text.includes(`Review and approve: ${origin}/r/`));
+  assert.match(sent[0].text, /opens only on the computer/);
+  await olive.call("POST", "/api/mail/test", {});
+  assert.match(sent[1].text, new RegExp(`Their buttons open ${origin}\\.\\nThis link opens only`));
 });

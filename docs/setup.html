@@ -127,6 +127,7 @@ WantedBy=default.target
 <li><strong>`to`</strong> names who gets email, person by person. Nobody else does.</li>
 <li><strong>`waitSeconds`</strong> (10 by default) collects what arrives together into one email.</li>
 </ul>
+<p><strong>The button opens the page's own address</strong>, the <code>origin</code> in the config. It has to open where you read the email: with <code>http://localhost:7806</code> that is only this computer, and the email, the start of the service and <strong>Settings</strong> → <strong>This device</strong> say so. To answer from a phone or another computer, use an address they can reach, such as the Tailscale one from step 2.</p>
 <p>Use a key that only sends mail, and only for this. Then, under <strong>Settings</strong> → <strong>This device</strong>, choose <strong>Send me a test</strong>.</p>
 <ul>
 <li><strong>Which requests:</strong> those whose kind notifies (<strong>Also notify phones and email</strong> in the kind's settings), each version once, also after a restart. Not one that will be decided by itself before anyone could read it.</li>

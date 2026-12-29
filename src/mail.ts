@@ -173,8 +173,16 @@ export const portunusItem = (item: PortunusRequest, origin: string) => theirs("P
 const DEFANG_NOTE = "Web addresses and domains are written with [.] and [:] so that no mail program turns them into links. The page shows them as written.";
 const FOOTER = "Opening this email or its link answers nothing. Only a press on the page does.";
 
+/** Whether the page's address opens only on the computer that runs it, such as http://localhost:7806. Then so does every link in an email. */
+export function onlyHere(origin: string) {
+  const host = new URL(origin).hostname;
+  return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127\./.test(host);
+}
+const onlyHereNote = (origin: string) => `This link opens only on the computer that runs Human Review (${origin}), not on a phone or another computer.`;
+
 /** The subject says nothing about the requests, so a glance at the inbox gives nothing away and nobody can write it. */
-export function renderMail(items: MailItem[]): { subject: string; text: string; html: string } {
+export function renderMail(items: MailItem[], origin?: string): { subject: string; text: string; html: string } {
+  const here = origin && onlyHere(origin) ? [onlyHereNote(origin)] : [];
   const subject = items.length === 1 ? "A request waits for your answer" : `${items.length} requests wait for your answer`;
   const text = [
     ...items.flatMap((item, index) => [
@@ -184,7 +192,7 @@ export function renderMail(items: MailItem[]): { subject: string; text: string; 
       ...item.sections.flatMap(({ label, text }) => [`${shown(label)}:`, ...shown(text).split("\n").map((line) => `| ${line}`), ""]),
       item.answer, `Review and approve: ${item.href}`, "", "----", "",
     ]),
-    DEFANG_NOTE, FOOTER,
+    ...here, DEFANG_NOTE, FOOTER,
   ].join("\n");
   const block = (text: string) => `<div style="white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;border-left:3px solid #ccc;padding:4px 8px;margin:4px 0 12px">${escape(shown(text))}</div>`;
   const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;line-height:1.4;max-width:46em">${items.map((item) => `
@@ -196,6 +204,7 @@ ${item.sections.map(({ label, text }) => `<p style="margin:8px 0 0"><strong>${es
 <p style="margin:12px 0 6px">${escape(item.answer)}</p>
 <p><a href="${escape(item.href)}" style="display:inline-block;background:#1f4f99;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Review and approve</a></p>
 </section>`).join("\n<hr>\n")}
+${here.map((note) => `<p><strong>${escape(note)}</strong></p>`).join("")}
 <p style="color:#555;font-size:.9em">${escape(DEFANG_NOTE)}<br>${escape(FOOTER)}</p>
 </body></html>`;
   return { subject, text, html };
@@ -352,10 +361,13 @@ export class Mailer {
     this.#retryMs = retrySeconds.map((seconds) => seconds * 1000);
   }
 
-  /** Whether this person gets email, and the last problem. The address itself stays out of the page. */
+  /** Whether this person gets email, where its links open, and the last problem. The person's address stays out of the page. */
   statusOf(person: string) {
     const problem = this.#core.mailProblems.get(person);
-    return { on: Object.hasOwn(this.#config.to, person), ...problem && { problem: problem.problem, problemAt: problem.at } };
+    return {
+      on: Object.hasOwn(this.#config.to, person), opens: this.#origin, onlyHere: onlyHere(this.#origin),
+      ...problem && { problem: problem.problem, problemAt: problem.at },
+    };
   }
 
   /** Every request that waits now, such as after a restart. What went out before isn't sent again. */
@@ -394,11 +406,12 @@ export class Mailer {
     this.#tested.set(person, this.#now());
     const mailId = randomBytes(16).toString("hex");
     const mail = { mailId, person, requests: [] };
+    const here = onlyHere(this.#origin) ? [onlyHereNote(this.#origin)] : [];
     try {
       await this.#send(to, {
         subject: "A test from Human Review",
-        text: `This is a test. Emails about requests will look like this, and come from ${this.#config.from}.\n\n${FOOTER}`,
-        html: `<!doctype html><html><body><p>This is a test. Emails about requests will look like this.</p><p>${escape(FOOTER)}</p></body></html>`,
+        text: [`This is a test. Emails about requests will look like this, and come from ${this.#config.from}. Their buttons open ${this.#origin}.`, ...here, "", FOOTER].join("\n"),
+        html: `<!doctype html><html><body><p>This is a test. Emails about requests will look like this. Their buttons open ${escape(this.#origin)}.</p>${here.map((note) => `<p><strong>${escape(note)}</strong></p>`).join("")}<p>${escape(FOOTER)}</p></body></html>`,
       });
     } catch (error) {
       this.#core.mailFailed(mail, (error as Error).message);
@@ -452,7 +465,7 @@ export class Mailer {
       ...[...waiting.portunus.values()].map((item) => portunusItem(item, this.#origin)),
     ];
     try {
-      await this.#send(this.#config.to[person], renderMail(items));
+      await this.#send(this.#config.to[person], renderMail(items, this.#origin));
     } catch (error) {
       // Another try later, without holding up the emails to others.
       if (attempt < this.#retryMs.length) {
