@@ -656,7 +656,7 @@ function request(entry) {
     h("li", { className: check.passed ? "good" : "bad" }, h("strong", {}, check.passed ? "Passed: " : "Failed: "), plain(check.name), check.note && [" · ", plain(check.note)]))));
   const main = h("article", { className: "request" },
     h("header", {},
-      h("p", { className: "meta" }, `${entry.app} · ${nameOf(KINDS, r.kind)} · `, time(r.createdAt)),
+      h("p", { className: "meta" }, `${entry.app}${r.computer && r.computer !== entry.app ? ` on ${r.computer}` : ""} · ${nameOf(KINDS, r.kind)} · `, time(r.createdAt)),
       title,
       entry.state !== "pending" && h("p", {}, pill(entry), entry.replacedBy && [" ", h("a", { href: `/r/${entry.replacedBy}` }, "See the edited version")])),
     warnings,
@@ -728,7 +728,7 @@ const CANCELLED = { "thread-changed": "the conversation moved on" };
 function decisions(entry) {
   const { request: r, answers, automatic } = entry;
   const hash = (value) => h("code", { className: "hash" }, value);
-  const asked = h("dl", {}, field("App", entry.app), r.askedBy && field("Agent", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")),
+  const asked = h("dl", {}, field("App", entry.app), r.computer && field("Computer", plain(r.computer)), r.askedBy && field("Agent", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")),
     field("Kind", kindText(r.kind)), field("Asked", moment(r.createdAt)),
     field("Content hash", hash(entry.contentHash)), field("Request hash", hash(entry.requestHash)));
   if (entry.state === "pending" && !answers.length) return fold("Details", asked);
@@ -946,6 +946,7 @@ const portunusGone = () => h("section", { className: "empty" }, h("h1", {}, "Por
 
 const EVENTS = {
   settings: "Settings changed", "app-added": "App added", "app-removed": "App removed", stopped: "Stopped", resumed: "Resumed",
+  "computer-added": "Computer linked", "computer-removed": "Computer removed", address: "Address changed",
   "channel-added": "Channel added", "channel-removed": "Channel removed", "channel-blocked": "Channel blocked after failed proofs", "channel-unblocked": "Channel unblocked",
 };
 
@@ -1059,7 +1060,7 @@ async function historyPage() {
 // ---- settings
 
 async function settingsPage() {
-  const [{ settings, hash, apps, channels, proofCheck }] = await Promise.all([api("GET", "/api/settings"), stopsFrom(api("GET", "/api/stops"))]);
+  const [{ settings, hash, apps, channels, proofCheck }, , devices] = await Promise.all([api("GET", "/api/settings"), stopsFrom(api("GET", "/api/stops")), api("GET", "/api/devices")]);
   const save = async (change) => {
     const next = structuredClone(settings);
     change(next);
@@ -1072,6 +1073,7 @@ async function settingsPage() {
   return h("section", { className: "wide" }, h("h1", {}, "Settings"),
     readOnly && h("p", { className: "banner wait" }, "Only the owner can change these."),
     h("section", {}, h("h2", {}, "This device"), deviceSettings()),
+    devicesSettings(devices, settings, readOnly),
     h("section", {}, h("h2", {}, "Kinds of approval"), h("p", {}, "A kind is what an app asks for, such as sending a message. Each one has its own rules. A kind that isn't listed uses the default. Changes need your passkey and don't touch requests that already wait."),
       Object.entries(settings.kinds).map(([kind, rule]) => kindSettings(kind, rule, settings, save, readOnly, channels)),
       !readOnly && fold("Add a kind", h("form", { className: "inline", onsubmit: press((event) => {
@@ -1094,6 +1096,82 @@ async function settingsPage() {
       !readOnly && fold("Add an app", addApp(settings))),
     channelSettings(channels, proofCheck, readOnly),
     h("p", {}, h("a", { href: "https://github.com/mdostal/human-review/tree/main/guide", target: "_blank", rel: "noopener noreferrer" }, "Help: setup, apps and the agent guard")));
+}
+
+const REACH = {
+  "this-computer": "Only this computer. Phones and other computers can't open it.",
+  tailnet: "Devices in your Tailscale network.",
+  network: "Devices on this network, such as the office network.",
+  public: "Anyone on the internet.",
+  unknown: "Not known.",
+};
+const guideLink = (text) => h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/devices.md", target: "_blank", rel: "noopener noreferrer" }, text);
+
+/** The address the page is opened at, who can open it, and the other computers whose agents may ask. */
+function devicesSettings({ origin, reach, computers }, settings, readOnly) {
+  const test = `${origin}/reach`;
+  const remove = (computer) => press(async () => {
+    await post(`/api/apps/${computer.id}/remove`, { proof: await sign(await post(`/api/apps/${computer.id}/remove/challenge`)) });
+    notice(`${computer.computer} is removed. Its token no longer works.`);
+    await show();
+  });
+  return h("section", {}, h("h2", {}, "Devices and computers"),
+    h("dl", {}, field("Address", h("code", {}, origin)), field("Who can open it", REACH[reach.who] ?? reach.who)),
+    reach.who === "public" && h("p", { className: "banner bad", role: "alert" }, h("strong", {}, "The page is open to the internet. "), reach.problem ?? "", " Passkeys still guard every answer, but anyone can try. ", guideLink("How to keep it private")),
+    reach.who !== "public" && reach.problem && h("p", { className: "banner wait" }, reach.problem),
+    reach.who === "this-computer"
+      ? h("p", {}, "Links in notifications and emails work on this computer only. To use Human Review from your phone or another computer, ", guideLink("give it an address they can reach"), ", such as one from Tailscale.")
+      : h("p", {}, "Links in notifications and emails use this address. ",
+        h("a", { href: test }, "Test from another device"), ": open ", h("code", {}, test), " there. It says whether passkeys work on that device. ",
+        h("button", { className: "small", type: "button", onclick: press(async () => { await navigator.clipboard.writeText(test); notice("Copied."); }) }, "Copy")),
+    h("h3", {}, "Linked computers"),
+    h("p", {}, "An agent on another computer can ask for an approval through this address, and nothing else: it can't answer, see other requests or change settings. Its requests say which computer they come from."),
+    !computers.length && h("p", { className: "meta" }, "No other computer is linked."),
+    h("ul", { className: "plain" }, computers.map((computer) => h("li", {}, h("strong", {}, plain(computer.computer)),
+      " ", h("span", { className: "meta" }, computer.lastSeenAt ? ["last seen ", time(computer.lastSeenAt)] : "not seen yet"),
+      !readOnly && h("button", { className: "small", type: "button", onclick: remove(computer), ariaLabel: `Remove ${computer.computer}` }, "Remove"),
+      h("span", { className: "meta kinds" }, computer.kinds.map((kind) => nameOf(KINDS, kind)).join(", "))))),
+    !readOnly && (reach.who === "this-computer"
+      ? h("p", { className: "meta" }, "To link another computer, give the page an address that computer can reach first.")
+      : fold("Link another computer", linkComputer(settings, origin))));
+}
+
+function linkComputer(settings, origin) {
+  const form = h("form", { onsubmit: press(async (event) => {
+    const data = new FormData(event.target);
+    const computer = data.get("computer").trim();
+    const app = { name: computer, computer, kinds: data.getAll("kinds") };
+    if (!app.kinds.length) throw new Error("Choose at least one kind.");
+    const { nonce, ...challenge } = await post("/api/apps/challenge", { app });
+    const { token } = await post("/api/apps", { app, nonce, proof: await sign(challenge) });
+    const command = `printf '%s\\n' '${token}' | human-review link ${origin}`;
+    const banner = h("div", { className: "banner good", tabIndex: -1 },
+      h("p", {}, h("strong", {}, `Paste this on ${computer}. `), "It is shown only now. The token in it can only ask for approvals. That computer needs Human Review too: ", guideLink("how to get it"), "."),
+      h("code", { className: "token" }, command),
+      h("button", { type: "button", onclick: press(async () => { await navigator.clipboard.writeText(command); notice("Copied."); }) }, "Copy"),
+      h("p", { className: "meta" }, "Or give the agent there HUMAN_REVIEW_URL=", h("code", {}, origin), " and HUMAN_REVIEW_TOKEN with the token. The API answers at this address too."));
+    form.replaceWith(banner);
+    banner.focus();
+  }) },
+    h("label", {}, "Name of the other computer", h("input", { name: "computer", required: true, maxLength: 60, placeholder: "Build server" })),
+    h("fieldset", {}, h("legend", {}, "Its agents may ask for"), Object.keys(settings.kinds).filter((kind) => kind !== "default").map((kind) => h("label", { className: "check" }, h("input", { type: "checkbox", name: "kinds", value: kind }), kindText(kind)))),
+    h("button", {}, "Make the command"));
+  return form;
+}
+
+/** Opened on another device to see whether Human Review works there. It needs no sign-in. */
+async function reachPage() {
+  const check = (good, yes, no) => h("li", {}, h("span", { className: `pill ${good ? "good" : "bad"}` }, good ? "Yes" : "No"), " ", good ? yes : no);
+  const passkeys = "PublicKeyCredential" in window;
+  const own = passkeys && await Promise.resolve(PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?.()).catch(() => false);
+  return h("section", { className: "wide" }, h("h1", {}, "Does it work on this device?"),
+    h("ul", { className: "plain checks" },
+      check(true, ["This device reaches Human Review at ", h("code", {}, location.origin), "."]),
+      check(window.isSecureContext, "The address is secure, so passkeys can work here.", ["The address isn't secure. Passkeys work only on https, or on http://localhost on the computer itself. ", guideLink("Ways to fix it")]),
+      check(passkeys, "This browser knows passkeys.", "This browser doesn't know passkeys. Try another browser."),
+      passkeys && check(own, "This device can hold its own passkey, with a fingerprint, the face or a PIN.", "This device can't hold its own passkey. A phone nearby or a security key still works."),
+      check("PushManager" in window, "It can show notifications.", "It can't show notifications here. On an iPhone, add the page to the Home Screen first.")),
+    h("p", {}, me?.person ? [`Signed in as ${me.person}. `, h("a", { href: "/" }, "Open the requests")] : [h("a", { href: "/" }, "Sign in"), " or set up a passkey for this address with the code from the owner."]));
 }
 
 /** Channels carry a request to a person elsewhere. Which kinds they may carry is set per kind. */
@@ -1230,7 +1308,7 @@ let news, drawn;
 const go = (path) => { if (location.pathname !== path) history.pushState(null, "", path); void show(); };
 
 /** Without what a request says, because titles stay in the browser's history. */
-const TITLES = { r: "Request", votum: "Request", portunus: "Request", history: "History", settings: "Settings", enrol: "Set up a passkey" };
+const TITLES = { r: "Request", votum: "Request", portunus: "Request", history: "History", settings: "Settings", enrol: "Set up a passkey", reach: "Test this device" };
 
 let loading = 0;
 
@@ -1260,11 +1338,12 @@ async function load({ quiet = false } = {}) {
   let failed = false;
   try {
     if (page === "enrol") content = enrolPage();
+    else if (page === "reach") content = await reachPage();
     else if (!me?.person) content = signInPage();
     else if (page === "history") content = await historyPage();
     else if (page === "settings") content = await settingsPage();
     else content = await queuePage(id);
-    if (me?.person && page !== "enrol") content = [page !== "history" && brokenBanner(), stoppedBanner(), content];
+    if (me?.person && page !== "enrol" && page !== "reach") content = [page !== "history" && brokenBanner(), stoppedBanner(), content];
   } catch (error) {
     if (turn !== render) return;
     if (error.code === "signed-out") { me = null; return show(); }
@@ -1281,7 +1360,7 @@ async function load({ quiet = false } = {}) {
   const focused = document.activeElement !== document.body;
   const update = () => {
     put(content);
-    document.title = `${me?.person || page === "enrol" ? TITLES[page] ?? "Waiting" : "Sign in"} · Human Review`;
+    document.title = `${me?.person || page === "enrol" || page === "reach" ? TITLES[page] ?? "Waiting" : "Sign in"} · Human Review`;
     frame();
     // What was said about a stop can be out of date now.
     document.querySelector("#notice .hide")?.remove();

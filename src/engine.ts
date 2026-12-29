@@ -11,6 +11,8 @@ export type Request = Ask & {
   format: "human-review.request/1";
   requestId: string;
   app: string;
+  /** The linked computer the app runs on, by the name it had then. */
+  computer?: string;
   warnings: Warning[];
   rule: Rule;
   replaces?: string;
@@ -42,7 +44,8 @@ export type Entry = {
   usedBy?: string;
   result?: { outcome: "sent" | "failed" | "unknown"; note?: string; app?: string; at: number };
 };
-export type App = { id: string; name: string; kinds: string[]; tokenHash: string };
+/** `computer` is set for another computer linked to this Human Review. Its agents ask with this token. */
+export type App = { id: string; name: string; kinds: string[]; tokenHash: string; computer?: string };
 /** Carries requests to a person and their answers back. It can never approve by itself. */
 export type Channel = { id: string; name: string; maxCharacters: number; tokenHash: string };
 
@@ -55,7 +58,7 @@ export const payloads = {
   }),
   signIn: (person: string, nonce: string) => ({ purpose: "human-review.sign-in/1", person, nonce }),
   settings: (person: string, settings: Settings, replaces: string) => ({ purpose: "human-review.settings/1", person, settings, replaces }),
-  app: (person: string, name: string, kinds: string[], nonce: string) => ({ purpose: "human-review.app/1", person, name, kinds, nonce }),
+  app: (person: string, name: string, kinds: string[], nonce: string, computer?: string) => ({ purpose: "human-review.app/1", person, name, kinds, nonce, computer }),
   removeApp: (person: string, appId: string) => ({ purpose: "human-review.remove-app/1", person, appId }),
   resume: (person: string, stoppedAt: number) => ({ purpose: "human-review.resume/1", person, stoppedAt }),
   channel: (person: string, name: string, maxCharacters: number, nonce: string) => ({ purpose: "human-review.channel/1", person, name, maxCharacters, nonce }),
@@ -80,9 +83,10 @@ export const approversOf = (request: Request, settings: Settings): string[] => {
   return neededFor(request, settings) === 1 ? [settings.owner] : [...new Set([settings.owner, ...approvers])];
 };
 
-const parseAppInput = object<{ name: string; kinds: string[] }>({
+const parseAppInput = object<{ name: string; kinds: string[]; computer?: string }>({
   name: line(60),
   kinds: list((value, name) => kindName(value, name), 50, 1),
+  computer: optional(line(60)),
 });
 const parseChannelInput = object<{ name: string; maxCharacters: number }>({ name: line(60), maxCharacters: integer(100, 1_000_000) });
 const parseResult = object({ outcome: oneOf("sent", "failed", "unknown"), note: optional(text(1000)) });
@@ -171,7 +175,7 @@ export class Engine {
     if ([...this.entries.values()].filter((e) => e.request.app === app.id && e.request.createdAt > since).length >= MAX_ASKS_PER_HOUR) {
       throw new Refusal("too-many", `An app can ask ${MAX_ASKS_PER_HOUR} times an hour.`, 429);
     }
-    return this.#open({ ...ask, app: app.id });
+    return this.#open({ ...ask, app: app.id, computer: app.computer });
   }
 
   get(id: string, app?: App): Entry {
@@ -284,10 +288,11 @@ export class Engine {
     this.#write("settings", { by, settings: this.checkSettings(by, value), proof });
   }
 
-  checkApp(by: string, value: unknown): { name: string; kinds: string[] } {
+  checkApp(by: string, value: unknown): { name: string; kinds: string[]; computer?: string } {
     this.#owner(by);
     const app = parseAppInput(value, "app");
     if ([...this.apps.values()].some((other) => other.name === app.name)) throw new Refusal("name-taken", "An app has this name.");
+    if (app.computer !== undefined && [...this.apps.values()].some((other) => other.computer === app.computer)) throw new Refusal("name-taken", "A computer has this name.");
     return app;
   }
 
@@ -309,6 +314,14 @@ export class Engine {
   removeApp(by: string, id: string, proof: unknown) {
     this.checkRemoveApp(by, id);
     this.#write("app-removed", { by, appId: id, proof });
+  }
+
+  /** The address the page was opened at when the service last started. */
+  address?: string;
+
+  /** Records a new address, so the log says from when passkeys belong to it. */
+  noteAddress(origin: string) {
+    if (this.address !== origin) this.#write("address", { origin, before: this.address });
   }
 
   // ---- channels
@@ -454,7 +467,7 @@ export class Engine {
     return now;
   }
 
-  #open(ask: Ask & { app: string }, version: { replaces?: string; editedBy?: string } = {}): Entry {
+  #open(ask: Ask & { app: string; computer?: string }, version: { replaces?: string; editedBy?: string } = {}): Entry {
     const request: Request = {
       ...ask, ...version,
       format: "human-review.request/1",
@@ -493,6 +506,7 @@ export class Engine {
       case "settings": this.settings = event.settings; this.#countsFrom = event.at; break;
       case "app-added": this.apps.set(event.app.id, event.app); break;
       case "app-removed": this.apps.delete(event.appId); break;
+      case "address": this.address = event.origin; break;
       case "channel-added": this.channels.set(event.channel.id, event.channel); break;
       case "channel-removed": {
         const removed = this.channels.get(event.channelId);
