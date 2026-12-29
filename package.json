@@ -1,6 +1,6 @@
 {
   "name": "@dostal/human-review",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Holds an agent's outgoing action until a person has approved that exact content with a passkey.",
   "type": "module",

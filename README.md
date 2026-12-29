@@ -77,7 +77,7 @@ You also get warnings for a message that is still unanswered, for a price or off
 
 ## What isn't there yet
 
-- **The passkey commands aren't in a Portunus release yet.** They are in [pull request 346](https://github.com/mdostal/portunus/pull/346). [Setup](guide/setup.md) shows how to install that version.
+- **The passkey commands aren't in a Portunus release yet.** They are merged ([pull request 346](https://github.com/mdostal/portunus/pull/346)), but not released. [Setup](guide/setup.md) shows how to install that version.
 - **It hasn't been tried with a real phone or passkey device.** The tests use a real Chromium with a virtual passkey.
 - **No real channel or proof check exists yet.** The channel contract is a proposal; the tests and `examples/` use a made-up chat and code check.
 - **No mail or social app is connected.** You get a client library and an example with a made-up mailbox.

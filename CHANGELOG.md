@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-29)
+
+**New look**
+
+- A new logo: two hands that make an eye. New colours, the typeface Atkinson Hyperlegible, and light and dark designed alike. The page follows your device.
+- Three small movements, and none if your device asks for less motion.
+- **A message you haven't answered** is quoted whole in its warning, above the new one.
+- **Approving despite a warning** takes a second press, **Approve anyway**, instead of a tick box.
+- **Keys:** only `j` and `k` are left, to move between requests. The keys that approved or refused are gone.
+- **The list** says what each request is about and names its warnings in words.
+- **Votum:** approving no longer asks for an optional reason. Letting something through against the vote still needs one.
+- The [site](https://mdostal.github.io/human-review/) is redone, with a demo to try.
+
+**Everything else**
 
 - **Who approved, how, and what it was used for** ([#8](https://github.com/mdostal/human-review/issues/8)): each request shows what was asked (app, agent, kind and the hash of the exact content), each answer (who, on the page or through which channel, which proof, who checked it, when), the use (which app, when, sent, failed, unknown or never used) and what came after (replaced by an edit, expired, or cancelled because the conversation moved on). An automatic decision names the setting that made it. Answers from before read **Passkey, on the page**.
 - **History** says at the top whether the log is intact, with the number of entries, when it was checked and the last hash. A damaged log names its first broken entry, stops every approval and use, and says what to do; every page says it is damaged. The owner can export the log, and `human-review check-log <file> --last-hash <hash>` checks the export without a running service. History filters by person, channel, proof, app, kind, state, dates and approved but never used, and can show settings changes (what changed, who confirmed it), apps, channels and stops in the same timeline.
@@ -13,7 +26,7 @@
 - **Votum's messages** are shown whole, with the conversation, the warnings and the same steps as Human Review's own.
 - **Votum's public comments** (`votum.human-request/3`) are shown with **Public: everyone can read this** above their text and the post they go under: its author, its address and its text. They are marked Public in the list and the history. A comment whose post changed says so. A comment in any other format, or one that breaks a limit, can't be answered.
 - **What Votum says**, such as that an earlier round may have been sent already, stands above the message.
-- **When a panel says no**, the owner has the last word: the votes with their reasons, the findings and the link come first, then **Let it through** (needs a reason) or **No** (doesn't). The history then says "You said no". A Votum that can't record a no yet says so.
+- **When a panel says no**, the owner has the last word: the votes with their reasons, the findings and the link come first, then **Let it through** (needs a reason) or **Keep it blocked** (doesn't). The history then says "You kept it blocked". A Votum that can't record a no yet says so.
 - **Read on** goes to the next part you haven't seen. **Approve** comes only after every line of the warnings, what Votum says, the conversation, findings and the message has been on the screen, also on low screens and after a jump to the end. A line counts only once the browser drew it: fast presses, taps while the page is frozen and a held Enter key skip nothing. The reason, who asked, the links and what Votum records stand below, and reading them isn't enforced. While you are zoomed in with two fingers, nothing counts as read.
 - **The conversation** stands next to the message, with its id.
 - **Recipients** stand one by one, and an attachment's hash is shown whole.

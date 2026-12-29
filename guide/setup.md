@@ -7,7 +7,7 @@ You need a computer that stays on, Node 22.18 or later, and Python 3 for Portunu
 ```bash
 git clone https://github.com/mdostal/human-review.git
 cd human-review
-git checkout v0.1.0
+git checkout v0.2.0
 ln -s "$PWD/src/cli.ts" ~/.local/bin/human-review
 ```
 
@@ -29,10 +29,10 @@ To try it on the same computer, use `http://localhost:7806` instead.
 
 ## 3. Set up Portunus
 
-Portunus checks the passkeys. The commands for that aren't in a release yet, so install the version from [pull request 346](https://github.com/mdostal/portunus/pull/346):
+Portunus checks the passkeys. The commands for that are merged ([pull request 346](https://github.com/mdostal/portunus/pull/346)) but not in a release yet, so install the version that Human Review is tested with:
 
 ```bash
-pipx install 'pantheon-portunus[passkey] @ git+https://github.com/mdostal/portunus@vdg-5-portunus-passkeys'
+pipx install 'pantheon-portunus[passkey] @ git+https://github.com/mdostal/portunus@021bbbea4765d39118179d16266b124e449f4725'
 ```
 
 Tell it your address in `~/.portunus/passkey-config.json`:
