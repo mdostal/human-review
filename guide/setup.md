@@ -73,7 +73,7 @@ If Node isn't on the service's `PATH`, put its full path in front: `ExecStart=/p
 1. Open the address on the phone. On an iPhone, add the page to the Home Screen and open it from there, or it can't notify you.
 2. Choose **Set up a passkey on this device**.
 3. On the computer, run `portunus passkey enroll-code --person you@example.com`, and type the code on the phone.
-4. Sign in, then choose **Settings** → **Turn on notifications**.
+4. Sign in, then choose **Turn on** under **First steps**, or **Settings** → **Turn on notifications**.
 
 A notification says only that something is waiting. It holds no text and can't approve anything.
 
