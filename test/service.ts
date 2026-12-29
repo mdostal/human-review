@@ -7,7 +7,7 @@ import { Engine } from "../src/engine.ts";
 import { createService } from "../src/http.ts";
 import { Log } from "../src/log.ts";
 import { Push, type Send } from "../src/push.ts";
-import type { Verifier } from "../src/verifier.ts";
+import type { ProofVerifier, Verifier } from "../src/verifier.ts";
 import type { Votum } from "../src/votum.ts";
 import { OWNER, SAM, tempDir } from "./helpers.ts";
 
@@ -27,20 +27,20 @@ export const fakeVerifier = (): Verifier & { seen: string[] } => {
   };
 };
 
-export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; send?: Send; kinds?: string[] } = {}) {
+export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[] } = {}) {
   const dir = tempDir(t);
   const port = await new Promise<number>((resolve) => {
     const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address() as AddressInfo; probe.close(() => resolve(port)); });
   });
   const origin = `http://localhost:${port}`;
   const log = new Log(`${dir}/log.jsonl`);
-  const core = new Engine(log, OWNER);
+  const core = new Engine(log, OWNER, over.now);
   core.changeSettings(OWNER, { ...core.settings, people: [OWNER, SAM] }, "test");
   const { token } = core.addApp(OWNER, { name: "Mailer", kinds: [...KINDS, ...over.kinds ?? []] }, "test");
   const pushed: string[] = [];
   const push = new Push(dir, "mailto:olive@example.com", over.send ?? (async (url) => { pushed.push(url); return { status: 201 }; }));
   const verifier = over.verifier?.(origin) ?? fakeVerifier();
-  const server = createService({ core, verifier, push, votum: over.votum, origin });
+  const server = createService({ core, verifier, push, votum: over.votum, proofs: over.proofs, origin, now: over.now });
   await new Promise<void>((resolve) => { server.listen(port, "127.0.0.1", resolve); });
   t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); log.close(); });
 

@@ -9,6 +9,8 @@ export type Rule = {
   afterSeconds?: number;
   approvalLastsSeconds: number;
   ask: ("push" | "queue")[];
+  /** Which channels may carry this kind, and which kinds of proof are enough there. Missing: only the passkey on the page. */
+  channels?: { allow: string[]; proofs: string[] };
 };
 export type Settings = { owner: string; people: string[]; kinds: Record<string, Rule> };
 
@@ -17,6 +19,7 @@ const YEAR = 365 * DAY;
 export const DEFAULT_KIND = "default";
 
 const KIND = /^[a-z0-9]+([.-][a-z0-9]+)*$/;
+const METHOD = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export function kindName(value: unknown, name = "kind"): string {
   const kind = line(80)(value, name);
   if (!KIND.test(kind)) throw invalid(`${name} must be lowercase words joined by dots or dashes, such as message.send.`);
@@ -30,6 +33,14 @@ const parseRule = object<Rule>({
   afterSeconds: optional(integer(0, YEAR)),
   approvalLastsSeconds: integer(60, 30 * DAY),
   ask: list(oneOf("push", "queue"), 2, 1),
+  channels: optional(object({
+    allow: list(line(60), 20, 1),
+    proofs: list((value, name) => {
+      const method = line(40)(value, name);
+      if (!METHOD.test(method)) throw invalid(`${name} must be lowercase words joined by dashes, such as hardware-code.`);
+      return method;
+    }, 10, 1),
+  })),
 });
 
 export function parseSettings(value: unknown): Settings {
@@ -61,6 +72,9 @@ export function parseSettings(value: unknown): Settings {
       throw invalid(`${name}: say after how long to ${rule.noAnswer}.`);
     }
     if (rule.noAnswer === "deny" && rule.afterSeconds! < 60) throw invalid(`${name}: allow at least a minute to answer.`);
+    for (const [what, names] of Object.entries(rule.channels ?? {})) {
+      if (new Set(names).size !== names.length) throw invalid(`${name}: channels.${what} lists something twice.`);
+    }
     if (kind === DEFAULT_KIND && rule.noAnswer === "approve") {
       throw invalid("The default kind can't approve by itself, because it also covers kinds nobody has thought about.");
     }

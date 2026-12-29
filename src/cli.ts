@@ -9,7 +9,7 @@ import { createService } from "./http.ts";
 import { Log, readLog } from "./log.ts";
 import { serveMcp } from "./mcp.ts";
 import { Push } from "./push.ts";
-import { loadVerifier } from "./verifier.ts";
+import { loadProofVerifier, loadVerifier } from "./verifier.ts";
 import { Votum } from "./votum.ts";
 
 const HELP = `human-review: hold an action until a person has approved it
@@ -107,7 +107,8 @@ async function serve(): Promise<number> {
   const core = new Engine(log, config.owner);
   const push = new Push(homeDir(), config.pushContact ?? "https://github.com/mdostal/human-review");
   const votum = config.votum && new Votum(config.votum);
-  const server = createService({ core, verifier, push, votum, origin: config.origin });
+  const proofs = config.proofs && await loadProofVerifier(config.proofs);
+  const server = createService({ core, verifier, push, votum, proofs, origin: config.origin });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject).listen(config.port, "127.0.0.1", resolve);
   }).catch((error) => { log.close(); throw error; });

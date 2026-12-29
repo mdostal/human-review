@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { HIDDEN, warningsFor } from "../src/content.ts";
 import { hashOf } from "../src/canonical.ts";
 import { Votum } from "../src/votum.ts";
-import { fakeVotum, votumMessage, votumRequest } from "./fake-votum.ts";
+import { fakeVotum, votumComment, votumMessage, votumRequest } from "./fake-votum.ts";
 import { OWNER, SAM, message } from "./helpers.ts";
 import { service } from "./service.ts";
 
@@ -80,6 +80,74 @@ test("Votum: what can't be shown in full is listed, but can't be answered", asyn
   }
 });
 
+test("Votum: a public comment that breaks a rule, or comes in another format, can't be answered", async (t) => {
+  const fake = await fakeVotum(t);
+  const { signIn } = await service(t, { votum: fake.votum });
+  const comment = (over: object) => votumComment({ comment: over });
+  const post = (over: object) => votumComment({ comment: { post: over } });
+  const good = [
+    comment({ channel: "c".repeat(60), account: "a".repeat(200), body: "b".repeat(20_000) }),
+    post({ url: `http://example.com/${"p".repeat(1981)}`, author: "s".repeat(320), text: "t".repeat(40_000), state: "s".repeat(200) }),
+    // Hidden characters in what the person reads only give a warning.
+    comment({ body: "Happy to help\u200b." }), post({ author: "Sam\u202eLee", text: "We are hiring\u2060." }),
+    votumComment({ warnings: ["offer", "placeholder", "hidden-characters", "failed-check"] }), votumComment({ asks: "overrule", seat: null }),
+  ].map((request) => fake.add(request));
+  const withoutPost = votumComment();
+  delete withoutPost.comment.post;
+  const withoutComment = votumComment();
+  delete withoutComment.comment;
+  const bad = [
+    comment({ channel: "c".repeat(61) }), comment({ channel: "linked\nin" }), comment({ channel: "linked\u200bin" }), comment({ channel: "" }),
+    comment({ account: "a".repeat(201) }), comment({ account: "olive\u2028" }), comment({ account: "ol\u00adive" }),
+    comment({ body: "" }), comment({ body: "   " }), comment({ body: "b".repeat(20_001) }),
+    post({ url: "ftp://example.com/posts/1" }), post({ url: "javascript:alert(1)" }), post({ url: "www.example.com/posts/1" }), post({ url: `https://example.com/${"p".repeat(1981)}` }),
+    post({ url: "https://example.com/\nposts" }), post({ url: "https://exa\u200bmple.com/posts" }), post({ url: "HTTPS://example.com/posts" }),
+    post({ author: "s".repeat(321) }), post({ author: "Sam\nLee" }), post({ author: "" }),
+    post({ text: "" }), post({ text: "t".repeat(40_001) }),
+    post({ state: "none" }), post({ state: "s".repeat(201) }), post({ state: "e4\n1c" }), post({ state: undefined }),
+    withoutPost, comment({ to: ["priya@example.com"] }), comment({ subject: "Hi" }), post({ id: "9312" }),
+    // A comment has none of a message's fields, and a message has no comment.
+    votumComment({ message: votumMessage().message }), votumComment({ thread: votumMessage().thread }), votumComment({ newConversation: true }), votumComment({ contactType: "lead" }),
+    votumMessage({ comment: votumComment().comment }),
+    votumComment({ warnings: ["unanswered"] }), votumComment({ warnings: undefined }), withoutComment,
+    // Only format 3 publishes a comment, and it does nothing else.
+    votumComment({ format: "votum.human-request/2" }), votumComment({ format: "votum.human-request/1" }), votumComment({ format: "votum.human-request/4" }),
+    votumComment({ subject: { action: "message.send", id: "x", revision: "r1", attributes: {} } }),
+    votumMessage({ subject: { action: "comment.publish", id: "x", revision: "r1", attributes: {} } }),
+    votumRequest({ subject: { action: "comment.publish", id: "x", revision: "r1", attributes: {} } }),
+  ].map((request) => fake.add(request));
+  const olive = await signIn();
+  const { requests } = (await olive.call("GET", "/api/queue")).body.votum;
+  assert.deepEqual(requests.map(({ requestHash }: any) => requestHash), [...good, ...bad].map(({ requestHash }) => requestHash));
+  for (const [index, { problem }] of requests.slice(0, good.length).entries()) assert.equal(problem, undefined, `good ${index} is shown`);
+  for (const [index, { problem }] of requests.slice(good.length).entries()) assert.ok(problem, `bad ${index} is refused`);
+  assert.match(requests.find(({ problem }: any) => /human-request\/4/.test(problem)).problem, /format that this version doesn't know \(votum\.human-request\/4\)/);
+  for (const { requestHash } of bad) {
+    for (const choice of ["approve", "reject"]) assert.deepEqual(code(await olive.call("POST", `/api/votum/${requestHash}/challenge`, { choice, reason: "x" })), [409, "unknown-format"]);
+  }
+});
+
+test("Votum: a public comment is answered as a message is, with its warnings accepted and signed", async (t) => {
+  const fake = await fakeVotum(t);
+  const { signIn, verifier } = await service(t, { votum: fake.votum });
+  const { requestHash } = fake.add(votumComment({ warnings: ["offer", "placeholder", "hidden-characters", "failed-check"] }));
+  const olive = await signIn();
+  assert.deepEqual((await olive.call("GET", "/api/queue")).body.votum.requests[0].mustAccept, ["placeholder", "failed-check"]);
+  const path = `/api/votum/${requestHash}`;
+  for (const acknowledged of [undefined, ["placeholder"], ["failed-check", "offer", "hidden-characters"]]) {
+    assert.deepEqual(code(await olive.call("POST", `${path}/challenge`, { choice: "approve", acknowledged })), [422, "warning-not-accepted"]);
+  }
+  const body = { choice: "approve", acknowledged: ["placeholder", "failed-check"] };
+  const { proof } = await olive.proofFor(`${path}/challenge`, body);
+  assert.equal((verifier as any).seen.at(-1), hashOf({ requestHash, choice: "approve", person: OWNER, acknowledged: ["failed-check", "placeholder"] }));
+  assert.equal((await olive.call("POST", `${path}/answer`, { ...body, proof })).body.recorded, true);
+  const sent = fake.calls.find(({ path }) => path === "POST /v1/human-decisions")!.body;
+  assert.deepEqual([sent.format, sent.requestHash, sent.choice, sent.acknowledged], ["votum.human-decision/1", requestHash, "approve", ["failed-check", "placeholder"]]);
+  const plain = fake.add(votumComment());
+  await olive.proofFor(`/api/votum/${plain.requestHash}/challenge`, { choice: "approve" });
+  assert.equal((verifier as any).seen.at(-1), hashOf({ requestHash: plain.requestHash, choice: "approve", person: OWNER }), "without warnings there is nothing to accept");
+});
+
 test("Votum: an answer that it doesn't confirm may count, and one that never reached it doesn't", async (t) => {
   const fake = await fakeVotum(t);
   const { signIn } = await service(t, { votum: fake.votum });
@@ -144,6 +212,26 @@ test("history: both kinds in time order, page by page, with search, state and a 
   assert.deepEqual([body.request.message.body, body.usedAt, body.result.reference, body.refusedUses[0].code], ["Votum text 3", Date.parse("2026-01-06T10:01:00.000Z"), "mail-1", "already-used"]);
   assert.equal((await (await signIn(SAM)).call("GET", path)).status, 404);
   assert.equal((await olive.call("GET", `/api/votum/${"c".repeat(64)}`)).status, 404);
+});
+
+test("history: a public comment is a line of its own, without its text, and its page says what became of it", async (t) => {
+  const fake = await fakeVotum(t);
+  const { signIn } = await service(t, { votum: fake.votum });
+  const used = fake.add(votumComment());
+  const changed = fake.add(votumComment({ comment: { body: "Glad to help.", post: { author: "Kim Park" } } }));
+  Object.assign(fake.items[0], { state: "used", decision: { choice: "approve", person: OWNER, at: "2026-01-06T10:00:00.000Z" }, use: { at: "2026-01-06T10:01:00.000Z" },
+    result: { outcome: "sent", reference: "comment-1", at: "2026-01-06T10:02:00.000Z" }, refusedUses: [{ code: "post-changed", at: "2026-01-06T10:03:00.000Z" }] });
+  Object.assign(fake.items[1], { state: "cancelled", decision: { choice: "approve", person: OWNER, at: "2026-01-06T11:00:00.000Z" } });
+  const olive = await signIn();
+  const rows = await all(olive);
+  const row = (hash: string) => rows.find(({ href }) => href === `/votum/${hash}`);
+  assert.deepEqual([row(used.requestHash).kind, row(used.requestHash).content, row(used.requestHash).state], ["comment.publish", { type: "comment", channel: "linkedin", author: "Sam Lee" }, "used"]);
+  assert.deepEqual([row(changed.requestHash).content.author, row(changed.requestHash).state], ["Kim Park", "cancelled"]);
+  assert.doesNotMatch(JSON.stringify(rows), /happy to help|glad to help|hiring|posts\/9312/i, "the list doesn't carry the comment, nor the post");
+  assert.deepEqual((await all(olive, { search: "glad to HELP" })).map(({ href }) => href), [`/votum/${changed.requestHash}`]);
+  assert.deepEqual((await all(olive, { state: "cancelled" })).length, 1);
+  const { body } = await olive.call("GET", `/api/votum/${used.requestHash}`);
+  assert.deepEqual([body.request.comment.post.url, body.result.reference, body.refusedUses[0].code], ["https://www.example.com/posts/9312", "comment-1", "post-changed"]);
 });
 
 test("history: a request that arrives between two pages moves nothing", async (t) => {
@@ -230,6 +318,10 @@ test("one push for each request of Votum, also for one that came while Human Rev
   await during(() => { fake.down = false; });
   assert.deepEqual(pushed, [first, second, whileOff]);
   assert.doesNotMatch(readFileSync(fake.seen, "utf8"), /priya|menu/i);
+  const comment = fake.add(votumComment()).requestHash;
+  await during();
+  assert.deepEqual(pushed, [first, second, whileOff, comment]);
+  assert.doesNotMatch(readFileSync(fake.seen, "utf8"), /happy|hiring|sam|example\.com/i, "a push never carries a comment");
 });
 
 test("hidden characters: the service, the page and Votum find the same ones", () => {
