@@ -4,6 +4,8 @@ An app does four things: it asks, waits, uses the approval, and says what happen
 
 The app needs a token from **Settings** → **Apps**. Keep the token where only the app can read it.
 
+A tool that shows requests to people elsewhere and passes on their answers, such as a chat, is a channel, not an app. See [channels](channels.md).
+
 ## With the client
 
 `src/client.ts` needs nothing but Node.
