@@ -77,6 +77,8 @@ main { padding: var(--hr-space-4); max-width: 1200px; margin: 0 auto; }
 .card { background: var(--hr-card); border: 1px solid var(--hr-border); border-radius: var(--hr-radius-md); padding: var(--hr-space-4); gap: var(--hr-space-4) !important; }
 .card.edit { border-color: var(--hr-primary); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--hr-text-lg); border-top: 1px solid var(--hr-border); padding-top: var(--hr-space-4); max-width: 70ch; }
+dd .body { border-top: 0; padding-top: 0; font-size: inherit; }
+code.exact { display: block; white-space: pre-wrap; }
 .one { display: block; width: fit-content; max-width: 100%; padding: 0 8px; border: 1px solid var(--hr-border); border-radius: var(--hr-radius-sm); }
 .one + .one { margin-top: 4px; }
 .files li + li { margin-top: var(--hr-space-2); }

@@ -11,7 +11,9 @@ export type Message = {
   attachments?: { name: string; sha256: string; bytes: number }[];
 };
 export type Action = { type: "action"; title: string; target: string; revision?: string; text?: string };
-export type Content = Message | Action;
+/** An app's own kind of approval: its own fields, shown in this order. `code` shows a value exactly, in a fixed font. */
+export type Fields = { type: "fields"; title: string; fields: { label: string; value: string; format?: "text" | "code" }[] };
+export type Content = Message | Action | Fields;
 
 export type Thread = {
   id: string;
@@ -56,8 +58,23 @@ const parseAction = object<Action>({
   text: optional(text(50_000)),
 });
 
+const parseFieldList = object<Fields>({
+  type: oneOf("fields"),
+  title: line(300),
+  fields: list(object({ label: line(100), value: text(20_000), format: optional(oneOf("text", "code")) }), 50, 1),
+});
+const parseFields = (value: unknown, name: string): Fields => {
+  const content = parseFieldList(value, name);
+  // Two fields with one label would let one hide behind the other.
+  const labels = content.fields.map(({ label }) => label.trim().toLowerCase());
+  if (new Set(labels).size !== labels.length) throw invalid(`${name}.fields has a label twice.`);
+  return content;
+};
+
 export function parseContent(value: any, name = "content"): Content {
-  return value?.type === "message" ? parseMessage(value, name) : parseAction(value, name);
+  if (value?.type === "message") return parseMessage(value, name);
+  if (value?.type === "fields") return parseFields(value, name);
+  return parseAction(value, name);
 }
 
 const parseAsk = object<Ask>({
@@ -109,10 +126,12 @@ const PLACEHOLDER = new RegExp([
 const MAYBE_PLACEHOLDER = /\[[A-Za-z][^\]\n]{0,40}\](?!\()|\b(?:TODO|TBD|FIXME)\b/u;
 
 const wordsOf = (content: Message) => `${content.subject ?? ""}\n${content.body}`;
+/** The words in an app's own fields. A value shown as code is meant exactly as it is. */
+const fieldWords = (content: Fields) => [content.title, ...content.fields.filter(({ format }) => format !== "code").map(({ value }) => value)].join("\n");
 
 export function refusePlaceholders(content: Content) {
-  if (content.type !== "message") return;
-  const found = PLACEHOLDER.exec([wordsOf(content), content.account, ...content.to].join("\n"));
+  if (content.type === "action") return;
+  const found = PLACEHOLDER.exec(content.type === "fields" ? fieldWords(content) : [wordsOf(content), content.account, ...content.to].join("\n"));
   if (found) throw new Refusal("unfilled-placeholder", `The message still has a placeholder: ${found[0].slice(0, 60)}`, 422);
 }
 
@@ -137,7 +156,7 @@ export function warningsFor(ask: Ask): Warning[] {
   // The messages themselves count too, in case the app got the flag wrong.
   if (thread?.unanswered || thread?.messages.at(-1)?.mine) warnings.push("unanswered");
   if (ask.offer || OFFER.test(words)) warnings.push("offer");
-  if (MAYBE_PLACEHOLDER.test(words)) warnings.push("placeholder");
+  if (MAYBE_PLACEHOLDER.test(content.type === "fields" ? fieldWords(content) : words)) warnings.push("placeholder");
   if (HIDDEN.test(everyText(ask).join(" "))) warnings.push("hidden-characters");
   if (ask.checks?.some((check) => !check.passed)) warnings.push("failed-check");
   return warnings;

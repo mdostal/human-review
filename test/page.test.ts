@@ -268,7 +268,7 @@ test("Stop all says plainly that Votum was not stopped", { skip }, async (t) => 
   const { browser } = await signedIn(t, { votum: fake.votum });
   fake.old = true;
   await browser.click("History");
-  await browser.sees("Settings, apps and stops");
+  await browser.sees("Settings, apps, channels and stops");
   await browser.click("Stop all");
   await browser.sees("Votum is NOT stopped.");
   await browser.sees("may still be sent");
@@ -376,8 +376,8 @@ test("Read on: a jump to the end leaves the middle unread, and a short message n
   await browser.resize(1280, 900);
   await load();
   await browser.sees("Can you send the menu?");
-  await settle();
-  assert.equal(await label(), "Approve", "all of it is on the screen at once");
+  // All of it is on the screen at once: Approve comes without a step, once the page has looked.
+  await browser.until(`document.querySelector(".actions .primary")?.innerText === "Approve"`, "Approve without a step");
   await browser.resize(1000, 500);
   fake.items.length = 0;
   fake.add(votumMessage({ warnings: ["hidden-characters"], thread: { ...conversation, unanswered: false, messages: [{ from: "p", at: "x", text: long(12, "Earlier"), mine: false }] } }));
@@ -532,14 +532,14 @@ test("Votum's panel fell short: the owner sees the votes first, says no, and the
   const item = fake.add(fallenShort());
   await load();
   const texts = ["The last word is yours", "1 for, 1 against", "No vote from: qa.", "architect (architect@model): for. Small and clear.", "against. Anyone can change the prices.", "Prices can be changed by anyone", "Pull request 7", "Exact version"];
-  await browser.sees("After a no, this version can't go ahead without you, even if reviewers vote again.");
+  await browser.sees("After a no, this version can't go ahead without a person's approval, even if reviewers vote again.");
   for (const text of texts) await browser.sees(text);
   const order = await browser.run(`${JSON.stringify(texts)}.map((text) => document.querySelector("main .request").innerText.lastIndexOf(text))`);
   assert.deepEqual(order, [...order].sort((a, b) => a - b), "the votes, then the findings, the link and the record");
   assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true);
   fake.cantRefuse = true;
   await browser.click("No");
-  await browser.sees("This version of Votum can't record a no yet.");
+  await browser.sees("This version of Votum can't record a no yet. Your no was not recorded.");
   assert.equal(item.state, "pending");
   fake.cantRefuse = false;
   await browser.click("No");
@@ -575,4 +575,18 @@ test("Votum's panel fell short: letting it through needs a reason and reading", 
   assert.deepEqual([item.state, item.decision.choice, item.decision.reason], ["overruled", "overrule", "The form is behind the login"]);
   await browser.click("History");
   await browser.sees("Let through");
+});
+
+test("Votum's message or comment through a channel with an odd name shows that name", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { votum: fake.votum });
+  fake.add(votumMessage({ message: { channel: "constructor", to: ["priya@example.com"] } }));
+  await load();
+  await browser.sees("constructor to priya@example.com");
+  fake.items.length = 0;
+  fake.add(votumComment({ comment: { channel: "constructor" } }));
+  await load();
+  await browser.sees("Public comment on constructor under a post by");
+  assert.doesNotMatch(await browser.run("document.body.innerText"), /function|native code/);
+  assert.deepEqual(browser.errors, []);
 });

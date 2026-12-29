@@ -184,7 +184,7 @@ export class Votum {
         throw new Refusal("check-failed", "Not approved. A check failed since you were asked, so the app has to ask again with a new request. You can still refuse this one.");
       }
       if (error.code === "wrong-choice" && decision.choice === "reject") {
-        throw new Refusal("wrong-choice", "This version of Votum can't record a no yet. Nothing goes ahead without your yes.");
+        throw new Refusal("wrong-choice", "This version of Votum can't record a no yet. Your no was not recorded.");
       }
       if (error.status < 500 || error.code === NOT_REACHED) throw error;
     });

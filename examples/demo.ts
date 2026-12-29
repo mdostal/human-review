@@ -25,6 +25,8 @@ const app = (name: string, appKinds: string[]) => core.appByToken(core.addApp(OW
 const mail = app("Mail sender", ["message.send"]);
 const git = app("Merge bot", ["pull-request.merge"]);
 const vault = app("Portunus", ["portunus.password", "portunus.password.dev"]);
+// For your own first request: the recipes in guide/recipes.md use this token.
+const yours = core.addApp(OWNER, { name: "Your app", kinds: ["message.send", "pull-request.merge", "deploy.release", "invoice.pay"] }, "demo").token;
 const approve = (id: string) => core.answer(id, OWNER, { requestHash: core.get(id).requestHash, choice: "approve" }, "demo");
 const message = (to: string, subject: string, body: string, why: string, over: object = {}) => ({
   kind: "message.send", why, contactType: "existing-client", askedBy: "inbox-agent",
@@ -65,5 +67,11 @@ function reopen() {
   return new Log(join(dir, "log.jsonl"));
 }
 const server = createService({ core: live, verifier: create({ origin }), push: new Push(dir, "https://github.com/mdostal/human-review"), origin });
-server.listen(port, "127.0.0.1", () => console.log(`Open ${origin}/enrol\nName: ${OWNER}\nCode: DEMO`));
+server.listen(port, "127.0.0.1", () => console.log(`Open ${origin}/enrol
+Name: ${OWNER}
+Code: DEMO
+
+To file your own request, in another terminal:
+export HUMAN_REVIEW_URL=${origin} HUMAN_REVIEW_TOKEN=${yours}
+examples/recipes/approve-then-run.sh "Try Human Review for the first time" -- echo "It was approved."`));
 for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => { rmSync(dir, { recursive: true, force: true }); process.exit(0); });

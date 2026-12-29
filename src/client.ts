@@ -8,9 +8,12 @@ export type Status = {
 /** Thrown for every answer but a yes. If you catch it, don't send. */
 export class NotApproved extends Error {
   code: string;
-  constructor(code: string, message: string) {
+  /** For a channel: where the person can answer instead. */
+  pageUrl?: string;
+  constructor(code: string, message: string, pageUrl?: string) {
     super(message);
     this.code = code;
+    this.pageUrl = pageUrl;
   }
 }
 
@@ -69,8 +72,8 @@ export class HumanReview {
     return this.#call("POST", `/v1/requests/${encodeURIComponent(status.requestId)}/use`, { requestHash: status.requestHash, threadState });
   }
 
-  result(requestId: string, outcome: "sent" | "failed" | "unknown"): Promise<Status> {
-    return this.#call("POST", `/v1/requests/${encodeURIComponent(requestId)}/result`, { outcome });
+  result(requestId: string, outcome: "sent" | "failed" | "unknown", note?: string): Promise<Status> {
+    return this.#call("POST", `/v1/requests/${encodeURIComponent(requestId)}/result`, { outcome, note });
   }
 
   /** `votum` says whether Votum stopped too, if it is connected. */
@@ -78,19 +81,73 @@ export class HumanReview {
     return this.#call("POST", "/v1/stop", {});
   }
 
-  async #call(method: string, path: string, body?: object): Promise<any> {
-    let response: Response;
-    try {
-      response = await fetch(this.#url + path, {
-        method, redirect: "error", signal: AbortSignal.timeout(75_000),
-        headers: { Authorization: `Bearer ${this.#token}`, ...(body && { "Content-Type": "application/json" }) },
-        body: body && JSON.stringify(body),
-      });
-    } catch {
-      throw new NotApproved("unreachable", "Human Review can't be reached, so nothing may be sent.");
-    }
-    const answer: any = await response.json().catch(() => null);
-    if (!response.ok || !answer) throw new NotApproved(answer?.error?.code ?? "unreachable", answer?.error?.message ?? `Human Review answered ${response.status}.`);
-    return answer;
+  #call(method: string, path: string, body?: object): Promise<any> {
+    return call(this.#url, this.#token, method, path, body);
   }
+}
+
+/** A request as a channel gets it. Show or read `text` whole. See guide/channels.md. */
+export type Carried = {
+  requestId: string; requestHash: string; kind: string; people: string[]; text: string; textHash: string; characters: number; fits: boolean;
+  mustAccept: string[]; proofs: string[]; pageUrl: string; automaticAt: number | null;
+};
+export type ChannelChallenge = { nonce: string; expiresAt: number; payload: Record<string, unknown>; payloadHash: string; proofs: string[] };
+export type ChannelAnswer = { person: string; choice: "approve" | "reject"; reason?: string; acknowledged?: string[] };
+
+/** For a channel, such as a chat bot or a phone agent. It carries requests and answers; the proof makes an answer count. */
+export class HumanReviewChannel {
+  #url: string;
+  #token: string;
+
+  constructor({ url = "http://127.0.0.1:7806", token }: { url?: string; token: string }) {
+    this.#url = url.replace(/\/$/, "");
+    this.#token = token;
+  }
+
+  /** The waiting requests this channel may carry. Waits up to `waitSeconds` while there are none. */
+  requests(waitSeconds = 0): Promise<{ stopped: boolean; requests: Carried[] }> {
+    return this.#call("GET", `/v1/channel/requests?wait=${waitSeconds}`);
+  }
+
+  status(requestId: string): Promise<Status & { stopped: boolean }> {
+    return this.#call("GET", `/v1/channel/requests/${encodeURIComponent(requestId)}`);
+  }
+
+  /** Call it only after the person got all of `request.text`: that is what this reports. */
+  challenge(request: Carried, answer: ChannelAnswer): Promise<ChannelChallenge> {
+    return this.#call("POST", `/v1/channel/requests/${encodeURIComponent(request.requestId)}/challenge`, {
+      ...answer, requestHash: request.requestHash, shown: { textHash: request.textHash, full: true },
+    });
+  }
+
+  /** `proof` is what the verifier gave for `challenge.payloadHash`. */
+  answer(requestId: string, challenge: ChannelChallenge, proof: object): Promise<{ recorded: true; state: Status["state"] }> {
+    const { nonce, requestHash, choice } = challenge.payload as { nonce: string; requestHash: string; choice: string };
+    return this.#call("POST", `/v1/channel/requests/${encodeURIComponent(requestId)}/answer`, { nonce, requestHash, choice, proof });
+  }
+
+  /** For "stop" said on a call. Only the owner can resume, on the page. */
+  stop(): Promise<{ stopped: true }> {
+    return this.#call("POST", "/v1/channel/stop", {});
+  }
+
+  #call(method: string, path: string, body?: object): Promise<any> {
+    return call(this.#url, this.#token, method, path, body);
+  }
+}
+
+async function call(url: string, token: string, method: string, path: string, body?: object): Promise<any> {
+  let response: Response;
+  try {
+    response = await fetch(url + path, {
+      method, redirect: "error", signal: AbortSignal.timeout(75_000),
+      headers: { Authorization: `Bearer ${token}`, ...(body && { "Content-Type": "application/json" }) },
+      body: body && JSON.stringify(body),
+    });
+  } catch {
+    throw new NotApproved("unreachable", "Human Review can't be reached, so nothing may be sent.");
+  }
+  const answer: any = await response.json().catch(() => null);
+  if (!response.ok || !answer) throw new NotApproved(answer?.error?.code ?? "unreachable", answer?.error?.message ?? `Human Review answered ${response.status}.`, answer?.error?.pageUrl);
+  return answer;
 }
