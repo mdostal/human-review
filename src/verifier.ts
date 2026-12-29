@@ -88,7 +88,13 @@ export async function loadProofVerifier(config: VerifierConfig): Promise<ProofVe
   const { create } = await import(pathToFileURL(config.module).href);
   const verifier = await create(config.options);
   if (typeof verifier?.verify !== "function") throw new Error("proofs.module: verify is missing.");
-  return { verify: async (input) => proofAnswer(await verifier.verify(input)) };
+  return {
+    async verify(input) {
+      // Any failure is a no, without its message: it might hold what the person entered.
+      const answer = await verifier.verify(input).catch(() => { throw new Refusal("proof-refused", "The proof check said no.", 422); });
+      return proofAnswer(answer);
+    },
+  };
 }
 
 /** Runs `<command> verify --json`. The proof goes on standard input, never in an argument. */
