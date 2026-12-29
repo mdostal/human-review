@@ -47,7 +47,7 @@ export function commandVerifier(config: VerifierConfig): Verifier {
     const { code, answer } = await runJson([...command, ...args], env, timeoutSeconds, input);
     if (code !== 0 || !answer || answer.error) {
       const reason = String(answer?.error ?? answer?.reason ?? "verifier-failed").slice(0, 60);
-      throw new Refusal("proof-refused", `The passkey check said no: ${reason}.`, 422);
+      throw new Refusal("proof-refused", reason === "bad_enrolment_code" ? "This code is wrong or too old. Get a new one." : `The passkey check said no: ${reason}.`, 422);
     }
     return answer;
   };

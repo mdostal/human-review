@@ -19,7 +19,7 @@ function say(text, tone) {
   line.textContent = text;
   line.className = tone;
   $("log").append(line);
-  while ($("log").children.length > 4) $("log").firstChild.remove();
+  while ($("log").children.length > 2) $("log").firstChild.remove();
 }
 
 function send() {

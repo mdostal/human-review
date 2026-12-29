@@ -235,7 +235,7 @@ test("Votum: a panel says no, and the owner says no to one pull request and yes 
   ask("7");
   await reload();
   for (const text of ["The last word is yours", "qa vetoed.", "Group panel: 1 for, 1 against", "qa (qa@model): against. No test", "No test for prices", "Pull request 7"]) await browser.sees(text);
-  await browser.click("No");
+  await browser.click("Keep it blocked");
   await browser.sees("Votum has your answer.");
   assert.deepEqual([result("7").outcome, result("7").reasons.some((r: any) => r.code === "overrule-refused")], [false, true]);
 
@@ -249,7 +249,7 @@ test("Votum: a panel says no, and the owner says no to one pull request and yes 
   assert.deepEqual([result("8").state, result("8").outcome], ["decided", true]);
 
   await browser.click("History");
-  await browser.sees("You said no");
+  await browser.sees("You kept it blocked");
   await browser.sees("Let through");
   assert.deepEqual(browser.errors, []);
 });

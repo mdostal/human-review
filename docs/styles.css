@@ -52,7 +52,8 @@ dl div { display: grid; grid-template-columns: 64px 1fr; align-items: baseline; 
 dt { color: var(--hr-muted); font-size: var(--hr-text-sm); }
 dd { margin: 0; overflow-wrap: anywhere; }
 /* What gets signed lies between the two hands of the logo: ink above, blue below. Nothing else may look like this. */
-#asked { padding: 16px; border: 1px solid var(--hr-border); border-top: 4px solid var(--hr-ink); border-bottom: 4px solid var(--hr-primary); background: var(--hr-card); font-size: var(--hr-text-lg); }
+.sheet { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--hr-border); border-top: 4px solid var(--hr-ink); border-bottom: 4px solid var(--hr-primary); background: var(--hr-card); }
+#asked { padding-top: 12px; border-top: 1px solid var(--hr-hairline); font-size: var(--hr-text-lg); }
 label { font-weight: 600; }
 textarea { width: 100%; padding: 12px; border: 1px solid var(--hr-border); border-radius: var(--hr-radius-sm); background: var(--hr-card); color: var(--hr-ink); font: inherit; resize: vertical; }
 .pill { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 2px 12px; border-radius: var(--hr-radius-full); font-weight: 600; font-size: var(--hr-text-sm); }
@@ -62,7 +63,7 @@ textarea { width: 100%; padding: 12px; border: 1px solid var(--hr-border); borde
 .pill.wait::after { content: ""; position: absolute; left: 17.5px; top: calc(50% - 3.5px); width: 3px; height: 4px; border: solid; border-width: 0 0 1.5px 1.5px; }
 .pill.good { background: var(--hr-approved-bg); color: var(--hr-approved); }
 .pill.bad { background: var(--hr-refused-bg); color: var(--hr-refused); }
-#log { list-style: none; padding: 0; min-height: 8em; display: grid; align-content: start; gap: 6px; }
+#log { list-style: none; padding: 0; min-height: 7em; display: grid; align-content: start; gap: 6px; }
 #log li:last-child { font-weight: 600; }
 #log .good { color: var(--hr-approved); }
 #log .bad { color: var(--hr-refused); }
@@ -79,7 +80,6 @@ textarea { width: 100%; padding: 12px; border: 1px solid var(--hr-border); borde
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 12px 12px 12px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--hr-hairline); }
-td:nth-child(2) { font-variant-numeric: tabular-nums; }
 thead th { padding-top: 0; color: var(--hr-muted); font-size: var(--hr-text-sm); font-weight: 600; }
 tbody th { font-weight: 600; }
 .plain { padding-left: 1.3em; display: grid; gap: 6px; }
