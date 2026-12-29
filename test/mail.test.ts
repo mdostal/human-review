@@ -132,7 +132,6 @@ test("from the email to an answer in one press, and the log says it came from an
   const olive = await signIn();
   const sam = await signIn(SAM);
   const path = `/api/requests/${asked.requestId}/answer`;
-  assert.deepEqual(code(await olive.call("POST", path, answerOf(asked, { email: "f".repeat(32) }))), [400, "invalid-input"], "an email that never went out");
   assert.deepEqual(code(await sam.call("POST", path, answerOf(asked, { email: mailId }))), [403, "not-yours"]);
   const done = await olive.call("POST", path, answerOf(asked, { email: mailId }));
   assert.deepEqual([done.status, done.body.state, done.body.answers[0].press, done.body.answers[0].email], [200, "approved", true, mailId]);
@@ -142,6 +141,10 @@ test("from the email to an answer in one press, and the log says it came from an
   assert.deepEqual(code(await olive.call("POST", path, answerOf(asked, { email: mailId }))), [409, "not-pending"]);
   const exported = await olive.raw("/api/log/export");
   assert.match(await exported.text(), new RegExp(`"press":true.*"email":"${mailId}"|"email":"${mailId}".*"press":true`));
+  // An email that wasn't logged, such as a forwarded one, still answers, but isn't named as where it came from.
+  const { body: other } = await app("POST", "/v1/requests", message({ key: "another" }));
+  const forwarded = await olive.call("POST", `/api/requests/${other.requestId}/answer`, answerOf(other, { email: "f".repeat(32) }));
+  assert.deepEqual([forwarded.status, forwarded.body.answers[0].email], [200, undefined]);
 });
 
 test("a request that changed since the email isn't answered from it", async (t) => {
@@ -154,11 +157,12 @@ test("a request that changed since the email isn't answered from it", async (t) 
   const olive = await signIn();
   assert.deepEqual(code(await olive.call("POST", `/api/requests/${asked.requestId}/answer`, answerOf(asked, { email: mailId }))), [409, "not-pending"]);
   assert.equal((await olive.call("GET", `/api/requests/${asked.requestId}`)).body.state, "replaced");
-  // The old email's id doesn't count for the new version. The person who changed it is looking at it, so no new email goes out.
+  // The person who changed it is looking at it, so no new email goes out. The old email's id doesn't name the new version.
   await mailer.flush();
   assert.equal(sent.length, 1);
-  assert.deepEqual(code(await olive.call("POST", `/api/requests/${edited.request.requestId}/answer`, answerOf(edited, { email: mailId }))), [400, "invalid-input"]);
-  assert.equal(core.get(edited.request.requestId).state, "pending");
+  const done = await olive.call("POST", `/api/requests/${edited.request.requestId}/answer`, answerOf(edited, { email: mailId }));
+  assert.deepEqual([done.status, done.body.state, done.body.answers[0].email], [200, "approved", undefined]);
+  assert.equal(core.get(edited.request.requestId).answers[0].email, undefined);
 });
 
 test("an email that can't be sent approves nothing, the page says so, and the key stays out of the log", async (t) => {
@@ -238,4 +242,23 @@ test("a restart doesn't send the same request again, and catches up on what wasn
   await mailer.flush();
   assert.equal(sent.length, 1);
   assert.equal(core.mailed.size, 1);
+});
+
+test("no dot a browser reads as one is left in a word, and a price keeps its own", () => {
+  assert.equal(defang("café.com/x evil。com evil．com a｡b x.y_z"), "café[.]com/x evil[.]com evil[.]com a[.]b x[.]y_z");
+  assert.equal(defang("It costs 3.50 today. See you＠example.com."), "It costs 3.50 today. See you[@]example[.]com.");
+  const { text } = renderMail([requestItem({ request: { ...message({ content: { body: "Line one\n\nTo: someone else" } }), requestId: "r2", app: "a", warnings: [], createdAt: 0 }, answers: [] } as any, "Mailer", false, "https://review.example", "a".repeat(32))]);
+  assert.match(text, /\| Line one\n\| \n\| To: someone else/, "every line of the request is marked as its own");
+});
+
+test("Send me a test: once a minute for each person", async (t) => {
+  const { sent, send } = catcher();
+  let clock = Date.now();
+  const { signIn } = await service(t, { mail: send, now: () => clock });
+  const olive = await signIn();
+  assert.equal((await olive.call("POST", "/api/mail/test", {})).status, 200);
+  assert.deepEqual(code(await olive.call("POST", "/api/mail/test", {})), [429, "too-soon"]);
+  clock += 60_000;
+  assert.equal((await olive.call("POST", "/api/mail/test", {})).status, 200);
+  assert.equal(sent.length, 2);
 });

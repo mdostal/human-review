@@ -38,7 +38,7 @@ async function freePort(): Promise<number> {
   return free ? port : freePort();
 }
 
-export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; portunus?: Portunus; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number; press?: boolean; mail?: SendMail } = {}) {
+export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; portunus?: Portunus; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[]; proofCheckLasts?: number; press?: boolean; httpsOnly?: boolean; mail?: SendMail } = {}) {
   const dir = tempDir(t);
   const port = await freePort();
   const origin = `http://localhost:${port}`;
@@ -51,10 +51,10 @@ export async function service(t: TestContext, over: { verifier?: (origin: string
   const pushed: string[] = [];
   const push = new Push(dir, "mailto:olive@example.com", over.send ?? (async (url) => { pushed.push(url); return { status: 201 }; }));
   const verifier = over.verifier?.(origin) ?? fakeVerifier();
-  const mailer = over.mail && new Mailer({ core, origin, send: over.mail, retrySeconds: [], now: over.now, config: {
+  const mailer = over.mail && new Mailer({ core, origin, send: over.mail, retrySeconds: [], now: over.now, pressWithoutHttps: over.press && !over.httpsOnly, config: {
     from: "review@example.com", to: { [OWNER]: "olive@example.com", [SAM]: "sam@example.com" }, sender: { type: "command", command: ["/usr/sbin/sendmail", "-t"] }, waitSeconds: 3600,
   } });
-  const server = createService({ core, verifier, push, mailer, votum: over.votum, portunus: over.portunus, proofs: over.proofs, origin, now: over.now, proofCheckLasts: over.proofCheckLasts });
+  const server = createService({ core, verifier, push, mailer, votum: over.votum, portunus: over.portunus, proofs: over.proofs, origin, now: over.now, proofCheckLasts: over.proofCheckLasts, pressWithoutHttps: over.press && !over.httpsOnly });
   await new Promise<void>((resolve) => { server.listen(port, "127.0.0.1", resolve); });
   t.after(async () => { mailer?.stop(); server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); log.close(); });
 

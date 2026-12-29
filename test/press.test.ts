@@ -100,3 +100,12 @@ test("one press: only an approver, and a refusal still needs a reason", async (t
   assert.deepEqual(code(await olive.call("POST", path, answerOf(asked))), [409, "stopped"]);
   assert.equal(core.get(asked.requestId).state, "pending");
 });
+
+test("one press: on a plain http address it is off, because every localhost port gets the cookie", async (t) => {
+  const { app, signIn, core } = await service(t, { press: true, httpsOnly: true });
+  const { body: asked } = await app("POST", "/v1/requests", message());
+  const olive = await signIn();
+  assert.equal((await olive.call("GET", `/api/requests/${asked.requestId}`)).body.press, false);
+  assert.deepEqual(code(await olive.call("POST", `/api/requests/${asked.requestId}/answer`, answerOf(asked))), [422, "passkey-needed"]);
+  assert.equal(core.get(asked.requestId).state, "pending");
+});

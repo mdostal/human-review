@@ -22,7 +22,7 @@ Only the latest release gets fixes.
 ## What to do about the last ones
 
 - Approve on a phone or computer that no agent uses.
-- Keep one press for kinds where an agent clicking **Approve** would be acceptable. A sign-in lasts seven days or until the service restarts, and **Sign out on every device** in the settings ends it at once.
+- Keep one press for kinds where an agent clicking **Approve** would be acceptable. It works only on an https address, never on `http://localhost`, where every port gets the cookie. A sign-in lasts seven days or until the service restarts, and **Sign out on every device** in the settings ends it at once.
 - Give the mail sender a key of its own that can only send mail.
 - Run Human Review and Portunus as a system user of their own if agents run as you. This is the only real protection against an agent that looks for a way around it.
 - Give automatic approval only to things that may go wrong, such as passwords for a test environment.

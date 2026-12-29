@@ -93,10 +93,10 @@ export function readKey(source: KeySource): Promise<string> {
 }
 
 /** A key never appears in a problem that is shown or logged, nor in pieces of it. */
+/** Without the key and without any address: what a mail server says is shown to everyone who can sign in. */
 const scrub = (message: string, key?: string, user?: string) => {
-  if (!key) return message;
-  const shown = [key, Buffer.from(key).toString("base64"), Buffer.from(`\0${user ?? ""}\0${key}`).toString("base64")];
-  return shown.reduce((text, secret) => text.split(secret).join("[key]"), message);
+  const shown = key ? [key, Buffer.from(key).toString("base64"), Buffer.from(`\0${user ?? ""}\0${key}`).toString("base64")] : [];
+  return shown.reduce((text, secret) => text.split(secret).join("[key]"), message).replace(/[^\s<>"'()\[\]]+@[^\s<>"'()\[\]]+/g, "[address]");
 };
 
 // ---- what the email says
@@ -121,8 +121,9 @@ export const writeOutHidden = (text: string) => text.replace(new RegExp(HIDDEN.s
  */
 export const defang = (text: string) => text
   .replace(/:\/\//g, "[:]//")
-  .replace(/([\p{L}\p{N}_-])\.(?=[\p{L}\p{N}-])/gu, "$1[.]")
-  .replace(/@/g, "[@]");
+  // Every dot inside a word, also the ones a browser reads as a dot. Only a number like 3.50 keeps its own.
+  .replace(/(?<=\S)[.\u2024\u3002\uFE52\uFF0E\uFF61](?=\S)/gu, (dot, at: number, all: string) => (dot === "." && /\d/.test(all[at - 1]) && /\d/.test(all[at + 1]) ? dot : "[.]"))
+  .replace(/[@\uFE6B\uFF20]/g, "[@]");
 const shown = (text: string) => defang(writeOutHidden(text));
 const escape = (text: string) => text.replace(/[&<>"']/g, (letter) => `&#${letter.charCodeAt(0)};`);
 
@@ -179,7 +180,8 @@ export function renderMail(items: MailItem[]): { subject: string; text: string; 
     ...items.flatMap((item, index) => [
       `${items.length > 1 ? `${index + 1}. ` : ""}${shown(item.title)}`, shown(item.from), "",
       ...item.warnings.map((warning) => `Warning: ${shown(warning)}`), ...(item.warnings.length ? [""] : []),
-      ...item.sections.flatMap(({ label, text }) => [`${shown(label)}:`, shown(text), ""]),
+      // Each line of the request is marked, so that it can't pass for the email's own words.
+      ...item.sections.flatMap(({ label, text }) => [`${shown(label)}:`, ...shown(text).split("\n").map((line) => `| ${line}`), ""]),
       item.answer, `Review and approve: ${item.href}`, "", "----", "",
     ]),
     DEFANG_NOTE, FOOTER,
@@ -291,6 +293,8 @@ async function sendBySmtp(sender: Sender & { type: "smtp" }, key: string | undef
     await say("EHLO human-review", 250);
     if (sender.security === "starttls") {
       await say("STARTTLS", 220);
+      // Whatever came before the encryption can't count as a reply after it.
+      if (buffer) throw new Error("The mail server said more than it should before STARTTLS.");
       const plain = socket;
       socket = await new Promise<Socket>((resolve, reject) => {
         const secure = tlsConnect({ socket: plain, servername: sender.host }, () => resolve(secure));
@@ -316,6 +320,7 @@ async function sendBySmtp(sender: Sender & { type: "smtp" }, key: string | undef
 
 type Waiting = { requests: Set<string>; votum: Map<string, VotumRequest>; portunus: Map<string, PortunusRequest> };
 const RETRY_SECONDS = [30, 120];
+const TEST_EVERY = 60_000;
 
 /**
  * Sends one email per person for what waits for them, a few seconds after it came, so that several come as one.
@@ -332,9 +337,13 @@ export class Mailer {
   #waiting = new Map<string, Waiting>();
   #timers = new Map<string, ReturnType<typeof setTimeout>>();
   #busy: Promise<unknown> = Promise.resolve();
+  #tested = new Map<string, number>();
+  #pressWorks: boolean;
 
-  constructor({ core, config, origin, send, retrySeconds = RETRY_SECONDS, now = Date.now }: { core: Engine; config: MailConfig; origin: string; send?: Send; retrySeconds?: number[]; now?: () => number }) {
+  constructor({ core, config, origin, send, retrySeconds = RETRY_SECONDS, now = Date.now, pressWithoutHttps = false }: { core: Engine; config: MailConfig; origin: string; send?: Send; retrySeconds?: number[]; now?: () => number; pressWithoutHttps?: boolean }) {
     this.#now = now;
+    // As on the page: one press only on https.
+    this.#pressWorks = origin.startsWith("https:") || pressWithoutHttps;
     this.#core = core;
     this.#config = config;
     this.#origin = origin;
@@ -380,6 +389,9 @@ export class Mailer {
   async test(person: string): Promise<{ sent: true }> {
     const to = this.#config.to[person];
     if (!to) throw invalid("This person has no address in the mail settings.");
+    const last = this.#tested.get(person);
+    if (last !== undefined && this.#now() - last < TEST_EVERY) throw new Refusal("too-soon", "One test a minute is enough. Try again in a moment.", 429);
+    this.#tested.set(person, this.#now());
     const mailId = randomBytes(16).toString("hex");
     const mail = { mailId, person, requests: [] };
     try {
@@ -417,20 +429,25 @@ export class Mailer {
     this.#timers.delete(person);
     const waiting = this.#waiting.get(person);
     this.#waiting.delete(person);
-    if (waiting) this.#busy = this.#busy.then(() => this.#deliver(person, waiting));
+    // One id for every try, so an email that arrived although its sending seemed to fail still says where an answer came from.
+    if (waiting) this.#queue(() => this.#deliver(person, waiting, randomBytes(16).toString("hex")));
   }
 
-  async #deliver(person: string, waiting: Waiting, attempt = 0): Promise<void> {
+  /** One email at a time. A step that fails, such as a broken log, doesn't stop the ones after it. */
+  #queue(step: () => Promise<void>) {
+    this.#busy = this.#busy.then(step).catch((error) => console.error(`An email couldn't be handled: ${(error as Error).message}`));
+  }
+
+  async #deliver(person: string, waiting: Waiting, mailId: string, attempt = 0): Promise<void> {
     const core = this.#core;
     const entries = [...waiting.requests].map((id) => core.entries.get(id)).filter((entry): entry is Entry => !!entry && stillWaits(core, entry, this.#now()));
     if (!entries.length && !waiting.votum.size && !waiting.portunus.size) return;
-    const mailId = randomBytes(16).toString("hex");
     const mail = {
       mailId, person, requests: entries.map((entry) => entry.request.requestId),
       ...waiting.votum.size && { votum: [...waiting.votum.keys()] }, ...waiting.portunus.size && { portunus: [...waiting.portunus.keys()] },
     };
     const items = [
-      ...entries.map((entry) => requestItem(entry, core.apps.get(entry.request.app)?.name ?? "removed app", core.pressIsEnough(entry), this.#origin, mailId)),
+      ...entries.map((entry) => requestItem(entry, core.apps.get(entry.request.app)?.name ?? "removed app", this.#pressWorks && core.pressIsEnough(entry), this.#origin, mailId)),
       ...[...waiting.votum.values()].map((item) => votumItem(item, this.#origin)),
       ...[...waiting.portunus.values()].map((item) => portunusItem(item, this.#origin)),
     ];
@@ -439,7 +456,7 @@ export class Mailer {
     } catch (error) {
       // Another try later, without holding up the emails to others.
       if (attempt < this.#retryMs.length) {
-        setTimeout(() => { this.#busy = this.#busy.then(() => this.#deliver(person, waiting, attempt + 1)); }, this.#retryMs[attempt]).unref();
+        setTimeout(() => this.#queue(() => this.#deliver(person, waiting, mailId, attempt + 1)), this.#retryMs[attempt]).unref();
         return;
       }
       core.mailFailed(mail, (error as Error).message);

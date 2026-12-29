@@ -256,7 +256,7 @@ export class Engine {
   /** Through a channel, only a hash of the proof is kept. On the page, `checkedBy` names the check that took the passkey. */
   answer(id: string, person: string, input: unknown, proof: unknown, via?: Via, checkedBy?: string, email?: string): Entry {
     const answer = this.checkAnswer(id, person, input);
-    if (email !== undefined) this.#checkEmail(email, person, id);
+    email = this.#fromEmail(email, person, id);
     if (via) {
       const channel = this.channels.get(via.channelId);
       if (!channel || channel.name !== via.channel) throw new Refusal("unauthorized", "The channel was removed.", 401);
@@ -277,15 +277,19 @@ export class Engine {
   pressAnswer(id: string, person: string, input: unknown, email?: string): Entry {
     const answer = this.checkAnswer(id, person, input);
     if (!this.pressIsEnough(this.get(id))) throw new Refusal("passkey-needed", "This kind of request needs your passkey.", 422);
-    if (email !== undefined) this.#checkEmail(email, person, id);
+    email = this.#fromEmail(email, person, id);
     this.#write("answer", { requestId: id, ...answer, press: true, ...email && { email } });
     return this.get(id);
   }
 
-  /** An answer says it came from an email only if that email went to this person and held this request. */
-  #checkEmail(email: string, person: string, id: string) {
+  /**
+   * An answer says it came from an email only if that email went to this person and held this request.
+   * The email is only a label, so another one (a forwarded email, one whose sending seemed to fail) still answers, without it.
+   */
+  #fromEmail(email: string | undefined, person: string, id: string) {
+    if (email === undefined) return;
     const mail = this.mails.get(line(64)(email, "email"));
-    if (!mail || mail.person !== person || !mail.requests.includes(id)) throw invalid("This email wasn't sent to you about this request.");
+    return mail && mail.person === person && mail.requests.includes(id) ? email : undefined;
   }
 
   /** An email went out. It changes no request. */

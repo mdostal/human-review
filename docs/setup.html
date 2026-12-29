@@ -132,16 +132,17 @@ WantedBy=default.target
 <li><strong>Which requests:</strong> those whose kind notifies (<strong>Also notify phones and email</strong> in the kind's settings), each version once, also after a restart. Not one that will be decided by itself before anyone could read it.</li>
 <li><strong>In the email:</strong> hidden characters are written out as <code>[U+200B]</code> and the warnings say the same as on the page. Addresses in the text are broken, like <code>example[.]com</code> and <code>https[:]//</code>, so that a request can't put its own links or buttons in the email. The only button is Human Review's own.</li>
 <li><strong>An old email:</strong> when the request was changed or answered since, the page says so and shows the request as it is now.</li>
-<li><strong>If an email can't be sent,</strong> it is tried again twice, the page says so, and nothing is approved. The log notes each email sent or failed, without its text.</li>
+<li><strong>If an email can't be sent,</strong> it is tried again twice, the page says so, and nothing is approved. The log notes each email sent or failed, without its text, and what the mail server said without any address. <strong>Send me a test</strong> works once a minute.</li>
 <li>Requests from Votum and Portunus get an email too, but they always need your passkey, because they check the answer themselves. The email and the page say so.</li>
 </ul>
 <h2 id="one-press">One press</h2>
 <p>For some kinds, a browser that is signed in with your passkey can answer with one press, without touching the passkey again. In a browser that isn't signed in, you sign in with the passkey once. Choose it per kind under <strong>Settings</strong> → <strong>Kinds of approval</strong> → <strong>On the page, an answer takes</strong>: <strong>One press in a signed-in browser</strong> or <strong>A passkey each time</strong>.</p>
 <ul>
 <li><strong>A new install</strong> starts with one press for <code>message.send</code> and <code>pull-request.merge</code>, and a passkey for the rest: money, secrets, deleting, settings, and every kind the settings don't name. <code>default</code> can't be one press. An install from before this version keeps the passkey everywhere until you change it.</li>
+<li><strong>Only on an https address.</strong> On <code>http://localhost</code> every answer needs the passkey, because a browser sends a localhost cookie to every port, so any program listening on another one could use it.</li>
 <li><strong>The sign-in lasts seven days</strong>, or until the service restarts. <strong>Settings</strong> → <strong>This device</strong> → <strong>Sign out on every device</strong> ends it everywhere.</li>
 <li><strong>Another website can't use it.</strong> The cookie is <code>SameSite=Strict</code>, and a one-press answer must come with this page's own <code>Origin</code> and, when the browser sends it, <code>Sec-Fetch-Site: same-origin</code>.</li>
-<li><strong>The history</strong> shows whether an answer was one press or a passkey, and whether it came from an email. The filter <strong>One press, signed in</strong> finds them, and the export holds both.</li>
+<li><strong>The history</strong> shows whether an answer was one press or a passkey, and whether it came from an email. An answer through a forwarded email still counts, but isn't marked as coming from an email. The filter <strong>One press, signed in</strong> finds them, and the export holds both.</li>
 <li><strong>What it doesn't stop:</strong> a program that controls your signed-in browser, such as an agent that clicks in it, can now approve these kinds. Only a passkey touch stops that. Keep one press for kinds where that is acceptable, and approve on a device that no agent uses.</li>
 </ul>
 <h2 id="files">Files</h2>
