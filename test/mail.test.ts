@@ -147,6 +147,25 @@ test("from the email to an answer in one press, and the log says it came from an
   assert.deepEqual([forwarded.status, forwarded.body.answers[0].email], [200, undefined]);
 });
 
+test("from the email to an answer with the passkey, where the kind needs one", async (t) => {
+  const { sent, send } = catcher();
+  const { app, signIn, mailer } = await service(t, { mail: send });
+  const { body: asked } = await app("POST", "/v1/requests", message());
+  await mailer.flush();
+  const mailId = new URL(sent[0].text.match(/Review and approve: (\S+)/)![1]).searchParams.get("email")!;
+  const olive = await signIn();
+  const path = `/api/requests/${asked.requestId}`;
+  // The page sends the email's id to both, as it does for one press.
+  const body = answerOf(asked, { email: mailId });
+  assert.deepEqual(code(await olive.call("POST", `${path}/answer`, body)), [422, "passkey-needed"]);
+  const challenge = await olive.call("POST", `${path}/challenge`, body);
+  assert.equal(challenge.status, 200, "the challenge takes the email's id as the answer does");
+  // The fake passkey signs the hash it was given, and the answer checks it against the answer without the email's id.
+  const proof = { ok: challenge.body.publicKey.payloadHash, person: OWNER };
+  const done = await olive.call("POST", `${path}/answer`, { ...body, proof });
+  assert.deepEqual([done.status, done.body.state, done.body.answers[0].press, done.body.answers[0].email], [200, "approved", undefined, mailId]);
+});
+
 test("a request that changed since the email isn't answered from it", async (t) => {
   const { sent, send } = catcher();
   const { app, signIn, mailer, core } = await service(t, { press: true, mail: send });

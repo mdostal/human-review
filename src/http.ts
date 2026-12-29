@@ -480,7 +480,7 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
     } },
     { method: "GET", path: "/api/stops", who: "person", run: askStops },
     { method: "GET", path: "/api/requests/:", who: "person", run: ({ id, person }) => view(core.get(id), person) },
-    { method: "POST", path: "/api/requests/:/challenge", who: "person", run: ({ id, person, body }) => challengeFor(core.checkAnswer(id, person, body), person) },
+    { method: "POST", path: "/api/requests/:/challenge", who: "person", run: ({ id, person, body }) => challengeFor(core.checkAnswer(id, person, fromEmail(body).rest), person) },
     { method: "POST", path: "/api/requests/:/answer", who: "person", run: async ({ id, person, body, request }) => {
       const { email, rest: answer } = fromEmail(body);
       const { proof, rest } = split(answer);
