@@ -255,20 +255,80 @@ const SHORT_WARNINGS = { unanswered: "No answer yet", offer: "Offer or money", p
 const shortWarnings = (warnings = []) => warnings.map((warning) => SHORT_WARNINGS[warning] ?? "Warning").filter((word, index, all) => all.indexOf(word) === index).join(", ");
 
 const itemsOf = ({ waiting, votum }) => [
-  ...waiting.map((entry) => ({ href: `/r/${entry.request.requestId}`, id: entry.request.requestId, title: titleOf(entry.request), kind: entry.request.content.subject || nameOf(KINDS, entry.request.kind), at: entry.request.createdAt, warned: shortWarnings(entry.request.warnings), entry })),
-  ...votum.requests.map((item) => ({ href: `/votum/${item.requestHash}`, id: item.requestHash, title: votumTitle(item), kind: `Votum · ${item.request.message?.subject || nameOf(KINDS, item.request.subject?.action ?? "Unknown format")}`, at: Date.parse(item.request.createdAt), warned: item.problem ? "Can't be shown" : shortWarnings(item.request.warnings), isPublic: !item.problem && !!item.request.comment, votum: item })),
+  ...waiting.map((entry) => ({ href: `/r/${entry.request.requestId}`, id: entry.request.requestId, title: titleOf(entry.request), kind: entry.request.content.subject || nameOf(KINDS, entry.request.kind), at: entry.request.createdAt, warned: shortWarnings(entry.request.warnings),
+    app: entry.app, kindOf: entry.request.kind, warnings: entry.request.warnings ?? [], entry })),
+  ...votum.requests.map((item) => ({ href: `/votum/${item.requestHash}`, id: item.requestHash, title: votumTitle(item), kind: `Votum · ${item.request.message?.subject || nameOf(KINDS, item.request.subject?.action ?? "Unknown format")}`, at: Date.parse(item.request.createdAt), warned: item.problem ? "Can't be shown" : shortWarnings(item.request.warnings), isPublic: !item.problem && !!item.request.comment,
+    app: "Votum", kindOf: item.request.subject?.action ?? "", warnings: item.problem ? ["cant-show"] : item.request.warnings ?? [], votum: item })),
 ];
+
+/** Which waiting requests the list shows. It holds while the page is open, and the list says how many it leaves out. */
+const only = { app: "", kind: "", warning: "" };
+const ANY_WARNING = "*";
+const NO_WARNING = "-";
+const warningName = (warning) => warning === "cant-show" ? "Can't be shown" : SHORT_WARNINGS[warning] ?? plainText(warning);
+const matches = (item) => (!only.app || item.app === only.app) && (!only.kind || item.kindOf === only.kind)
+  && (!only.warning || (only.warning === ANY_WARNING ? item.warnings.length > 0 : only.warning === NO_WARNING ? !item.warnings.length : item.warnings.includes(only.warning)));
+/** For an option, which can only hold text: hidden characters written out, as on the rest of the page. */
+const plainText = (text) => String(text).replace(HIDDEN, (character) => `U+${character.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`);
+
+/** The requests that came after the one just answered, then those before it. The next one shown is the first of them still waiting. */
+let upNext = null;
+let listed = [];
+const answered = (id) => {
+  const index = listed.indexOf(id);
+  upNext = index < 0 ? null : [...listed.slice(index + 1), ...listed.slice(0, index).reverse()];
+};
+
+function filtersOf(items, shownCount) {
+  const options = (name, values, text) => {
+    const all = [...new Set([...values, only[name]].filter(Boolean))].sort((a, b) => text(a).localeCompare(text(b)));
+    return h("select", { name, onchange: (event) => filterBy(name, event.target.value) },
+      h("option", { value: "", selected: !only[name] }, "All"),
+      name === "warning" && [h("option", { value: ANY_WARNING, selected: only.warning === ANY_WARNING }, "Any warning"), h("option", { value: NO_WARNING, selected: only.warning === NO_WARNING }, "No warning")],
+      all.filter((value) => value !== ANY_WARNING && value !== NO_WARNING).map((value) => h("option", { value, selected: only[name] === value }, text(value))));
+  };
+  const on = Object.values(only).some(Boolean);
+  // Folded while nothing is filtered, so a phone shows the request first.
+  return h("details", { className: "add waiting", open: on },
+    h("summary", {}, on ? `Filter: ${shownCount} of ${items.length} shown` : "Filter"),
+    h("div", { className: "filters", role: "group", "aria-label": "Filter the waiting requests" },
+      h("label", {}, "App", options("app", items.map((item) => item.app), plainText)),
+      h("label", {}, "Kind", options("kind", items.map((item) => item.kindOf), (kind) => kind ? plainText(nameOf(KINDS, kind)) : "Unknown format")),
+      h("label", {}, "Warning", options("warning", items.flatMap((item) => item.warnings), warningName)),
+      on && h("button", { type: "button", onclick: () => filterBy() }, "Show all")));
+}
+
+/** A new filter starts the list from its top, and the focus stays where it was. */
+async function filterBy(name, value) {
+  if (name) only[name] = value; else Object.assign(only, { app: "", kind: "", warning: "" });
+  upNext = null;
+  if (location.pathname !== "/") history.pushState(null, "", "/");
+  await show();
+  document.querySelector(`.waiting [name="${name ?? "app"}"]`)?.focus();
+}
 
 async function queuePage(id) {
   const queue = await stopsFrom(api("GET", "/api/queue"));
   news = JSON.stringify([queue, me]);
-  const items = itemsOf(queue);
-  document.title = items.length ? `(${items.length}) Human Review` : "Human Review";
+  const all = itemsOf(queue);
+  const items = all.filter(matches);
+  document.title = all.length ? `(${all.length}) Human Review` : "Human Review";
   const problem = queue.votum.problem && h("p", { className: "banner wait" }, `Requests from Votum are missing here. ${queue.votum.problem}`);
-  const index = id ? items.findIndex((item) => item.id === id) : 0;
-  const current = items[index];
+  const filters = all.length > 1 && filtersOf(all, items.length);
+  listed = items.map((item) => item.id);
+  const after = !id && upNext?.map((next) => items.find((item) => item.id === next)).find(Boolean);
+  upNext = null;
+  // Its own address, so that news can't put another request under the reader.
+  if (after) { history.replaceState(null, "", after.href); shown = location.pathname; }
+  // One that the filter leaves out is still shown when it is asked for by its address.
+  const current = after || (id ? all.find((item) => item.id === id) : items[0]);
+  const index = items.indexOf(current);
   if (!current) {
     if (id) return location.pathname.startsWith("/votum/") ? votumPage(id) : requestPage(id);
+    if (all.length) return [problem, filters, h("section", { className: "empty" },
+      h("h1", {}, "Nothing waiting matches"),
+      h("p", {}, `${all.length} waiting ${all.length === 1 ? "request doesn't" : "requests don't"} match the filter.`),
+      h("button", { type: "button", onclick: () => filterBy() }, "Show all"))];
     return [problem, h("section", { className: "empty" },
       h("img", { src: "/icon.svg", alt: "", width: 56, height: 56 }),
       h("h1", {}, "Nothing is waiting"),
@@ -277,16 +337,23 @@ async function queuePage(id) {
         me.owner && !me.apps && h("li", {}, h("a", { href: "/settings" }, "Add the app that wants to send"), ", then ", h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/api.md", target: "_blank", rel: "noopener noreferrer" }, "connect it")),
         !me.push && h("li", {}, h("a", { href: "/settings" }, "Turn on notifications on this device")))))];
   }
-  return [problem, h("div", { className: "queue" },
+  const filtered = items.length < all.length;
+  // Outside the filter, "Next" goes to its first request and "Previous" to its last.
+  const next = items[(index + 1) % items.length];
+  const previous = index < 0 ? items.at(-1) : items.at(index - 1);
+  const moves = items.length > 1 || (index < 0 && items.length > 0);
+  return [problem, filters, h("div", { className: "queue" },
     h("nav", { className: "rail", "aria-label": "Waiting requests" },
-      h("h2", {}, `${items.length} waiting`),
+      h("h2", {}, filtered ? `${items.length} of ${all.length} waiting` : `${items.length} waiting`),
       h("ol", {}, items.map((item) => h("li", {}, h("a", { href: item.href, ...(item === current && { "aria-current": "true" }) },
         h("span", { className: "what" }, plain(item.title)), h("span", { className: "meta" }, item.isPublic && publicTag(), plain(item.kind), " · ", time(item.at)),
         item.warned && h("span", { className: "meta flag" }, h("span", { ariaHidden: "true" }, "⚠\uFE0E "), item.warned))))),
-      items.length > 1 && h("p", { className: "keys" }, h("kbd", {}, "j"), " next ", h("kbd", {}, "k"), " previous")),
+      index < 0 && h("p", { className: "meta" }, "The one shown isn't in the filter."),
+      moves && h("p", { className: "keys" }, h("kbd", {}, "j"), " next ", h("kbd", {}, "k"), " previous ", h("kbd", {}, "g"), " first", all.length > 1 && [" ", h("kbd", {}, "/"), " filter"])),
     h("div", {},
-      items.length > 1 && h("nav", { className: "step", "aria-label": "Requests one by one" },
-        h("a", { href: items.at(index - 1).href, rel: "prev" }, "Previous"), h("span", {}, `${index + 1} of ${items.length}`), h("a", { href: items[(index + 1) % items.length].href, rel: "next" }, "Next")),
+      moves && h("nav", { className: "step", "aria-label": "Requests one by one" },
+        h("a", { href: items[0].href, rel: "first", hidden: true }, "First"), h("a", { href: previous.href, rel: "prev" }, "Previous"), h("span", {}, index < 0 ? "Not in the filter" : `${index + 1} of ${items.length}`),
+        h("a", { href: next.href, rel: "next" }, "Next")),
       current.votum ? votumRequest(current.votum) : request(current.entry)))];
 }
 
@@ -497,6 +564,7 @@ function request(entry) {
     const body = { requestHash: entry.requestHash, choice, ...extra };
     const proof = await sign(await post(`${path}/challenge`, body));
     const after = await post(`${path}/answer`, { ...body, proof });
+    answered(r.requestId);
     go("/");
     notice(choice === "reject" ? `Refused. ${entry.app} gets your reason.` : after.state === "approved" ? `Approved. ${entry.app} can use it once, until ${when(after.expiresAt)}.` : `Approved by you. ${after.needed - after.given} more needed.`, choice === "reject" ? "" : "good");
   };
@@ -671,6 +739,7 @@ function votumRequest(item) {
     const body = { choice, ...(reason.value.trim() && { reason: reason.value.trim() }), ...(acknowledged.length && { acknowledged }) };
     const proof = await sign(await post(`/api/votum/${requestHash}/challenge`, body));
     await post(`/api/votum/${requestHash}/answer`, { ...body, proof });
+    answered(requestHash);
     go("/");
     notice("Votum has your answer.");
   };
@@ -1082,14 +1151,15 @@ document.addEventListener("click", (event) => {
 navigator.serviceWorker?.register("/sw.js").catch(() => {});
 navigator.serviceWorker?.addEventListener("message", () => go("/"));
 
-/** One key to the next request and one back. None answers, because a stray key or a spoken word could press it. */
+/** Keys only move: to the next request, back, to the first, and to the filters. None answers, because a stray key or a spoken word could press it. */
 document.addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.target.closest?.("input, textarea, select")) return;
-  const wanted = { j: '.step [rel="next"]', k: '.step [rel="prev"]' }[event.key];
+  const wanted = { j: '.step [rel="next"]', k: '.step [rel="prev"]', g: '.step [rel="first"]', "/": ".waiting select" }[event.key];
   const target = wanted && document.querySelector(wanted);
   if (!target) return;
   event.preventDefault();
-  target.click();
+  if (target.matches("select")) { target.closest("details").open = true; target.focus(); }
+  else target.click();
 });
 
 /** Looks for news, but never while someone is reading a request or typing: what you approve must not change under your finger. */

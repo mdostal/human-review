@@ -184,6 +184,8 @@ kbd { padding: 1px 6px; border: 1px solid var(--hr-border); border-radius: 4px; 
 .filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(10em, 1fr)); gap: var(--hr-space-3); }
 .filters > label { min-width: 0; font-size: var(--hr-text-sm); }
 .filters .add, .filters .switches { grid-column: 1 / -1; }
+.waiting { margin-bottom: var(--hr-space-4); }
+.waiting > .filters { padding: var(--hr-space-2) 0; align-items: end; }
 .filters > .switches { display: flex; flex-wrap: wrap; gap: 4px var(--hr-space-6); }
 .switches legend { width: 100%; font-size: var(--hr-text-sm); }
 .log { display: grid; }
@@ -263,7 +265,8 @@ section.wide > button { justify-self: center; }
 }
 @media (min-width: 960px) {
   .queue { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: var(--hr-space-16); }
-  .queue, .wide { max-width: 1064px; margin-inline: auto; }
+  .queue, .wide, .waiting { max-width: 1064px; margin-inline: auto; }
+  .waiting { width: 100%; }
   .rail { display: block; position: sticky; top: var(--hr-space-4); align-self: start; max-height: 92vh; overflow: auto; }
   .rail h2 { padding-bottom: var(--hr-space-3); font-size: var(--hr-text-base); }
   .rail ol { list-style: none; padding: 0; border-top: 1px solid var(--hr-hairline); }
