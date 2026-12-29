@@ -31,7 +31,8 @@ For a sending app. The token is read from HUMAN_REVIEW_TOKEN, never from an argu
 or from the file that link writes.
   link <https://...> < token
                         On another computer: keep the address and the token that
-                        Settings, Link another computer gave, and check them
+                        Settings, Link another computer gave, and check them. Without a
+                        token on standard input, it keeps the one it has, for a new address
   ask < request.json    File a request
   wait <id> [--timeout <seconds>]
                         Wait for the answer. Exit code 0 only if it is approved
@@ -86,17 +87,22 @@ async function run(): Promise<number> {
         `Passkeys belong to one address, so the ones for ${new URL(before.origin).hostname} don't work at ${host}. Next:`,
         `  1. In ~/.portunus/passkey-config.json, set rp_id to "${host}" and origins to ["${config.origin}"].`,
         "  2. Restart human-review serve.",
-        "  3. Run portunus passkey enroll-code, open the address it gives at the new address, and set up a passkey there.",
-        "  4. Turn notifications on again on each device, at the new address.",
-        "Apps on this computer go on working. Linked computers need: human-review link " + config.origin,
+        `  3. Open ${config.origin} on each device, choose Set up a passkey on this device, and type the code from`,
+        `     portunus passkey enroll-code --person ${config.owner}. Each person needs their own code.`,
+        "  4. Turn notifications on again on each device.",
+        host === "localhost"
+          ? "Apps on this computer go on working. Other devices and linked computers can't reach localhost."
+          : `Apps on this computer go on working. On each linked computer, run human-review link ${config.origin}: it keeps its token.`,
       ].join("\n"));
       return 0;
     }
     case "link": {
       const url = args[0];
       if (!url) throw new Error("link needs the address, such as human-review link https://computer.tailnet.ts.net");
-      if (process.stdin.isTTY) console.error("Paste the token, then press Enter and Ctrl-D.");
-      const token = readFileSync(0, "utf8").trim();
+      // After a move, the token stays the same: only the address changes.
+      const saved = process.stdin.isTTY && existsSync(linkPath()) ? JSON.parse(readFileSync(linkPath(), "utf8")).token : undefined;
+      if (process.stdin.isTTY && !saved) console.error("Paste the token, then press Enter and Ctrl-D.");
+      const token = saved ?? readFileSync(0, "utf8").trim();
       if (!/^hr_\S+$/.test(token)) throw new Error("That isn't a token. It starts with hr_.");
       const origin = new URL(url).origin;
       const me = await new HumanReview({ url: origin, token }).me();
