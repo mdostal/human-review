@@ -746,10 +746,10 @@ test("a request nobody can approve any more says so, and approving by itself wit
 
 test("First steps: the list stays until every step is done, then it goes away", { skip }, async (t) => {
   const { browser, load, core, push, call } = await signedIn(t, { mobile: true });
-  const steps = () => browser.run(`[...document.querySelectorAll(".setup li")].map((step) => [step.querySelector("strong").innerText, step.classList.contains("done")])`);
+  const steps = () => browser.run(`[...document.querySelectorAll(".setup li")].map((step) => [step.firstChild.textContent, step.classList.contains("done")])`);
   for (const id of [...core.apps.keys()]) core.removeApp(OWNER, id, "test");
   await load();
-  await browser.sees("1 of 4 done");
+  await browser.sees("First steps");
   assert.deepEqual(await steps(), [["A passkey on this device", true], ["Notifications on this device", false], ["An app that wants to send", false], ["A first request", false]]);
   await browser.sees("Add it in Settings");
   assert.equal(await browser.run(`!!document.querySelector(".setup button")`), true, "notifications turn on right here");
@@ -757,7 +757,7 @@ test("First steps: the list stays until every step is done, then it goes away", 
   const { token } = core.addApp(OWNER, { name: "Mailer", kinds: ["message.send"] }, "test");
   push.subscribe(OWNER, "https://fcm.googleapis.com/fcm/send/a-phone");
   await load();
-  await browser.sees("3 of 4 done");
+  await browser.until(`document.querySelectorAll(".setup .done").length === 3`);
   assert.equal(await browser.run(`document.body.innerText.includes("When an agent wants to send something")`), false);
 
   await call("POST", "/v1/requests", message(), { Authorization: `Bearer ${token}` });

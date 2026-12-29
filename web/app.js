@@ -277,21 +277,17 @@ async function queuePage(id) {
 
 /** Until everything is set up. Each step that isn't done says how to do it, here if it can. With Votum, Votum files the requests. */
 function firstSteps({ push, apps, asked }) {
-  const guide = h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/api.md", target: "_blank", rel: "noopener noreferrer" }, "how it asks");
   const steps = [
     ["A passkey on this device", true],
     ["Notifications on this device", push, "PushManager" in window
       ? h("button", { className: "small", type: "button", onclick: press(async () => { await turnOnPush(); await show(); }) }, "Turn on")
-      : "This browser can't show them here. On an iPhone, add this page to the Home Screen first and open it from there."],
-    !me.votum && ["An app that wants to send", apps > 0, me.owner ? h("a", { href: "/settings" }, "Add it in Settings") : "The owner adds it."],
-    !me.votum && ["A first request", asked, ["It shows up here. See ", guide, "."]],
+      : h("small", {}, "This browser can't show them here. On an iPhone, add this page to the Home Screen first and open it from there.")],
+    !me.votum && ["An app that wants to send", apps > 0, me.owner ? h("a", { href: "/settings" }, "Add it in Settings") : h("small", {}, "The owner adds it.")],
+    !me.votum && ["A first request", asked, h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/api.md", target: "_blank", rel: "noopener noreferrer" }, "How an app asks")],
   ].filter(Boolean);
-  const done = steps.filter(([, ok]) => ok).length;
-  if (done === steps.length) return null;
-  return h("section", { className: "card", "aria-labelledby": "first-steps" },
-    h("h2", { id: "first-steps" }, "First steps ", h("span", { className: "meta" }, `${done} of ${steps.length} done`)),
-    h("ol", { className: "setup" }, steps.map(([what, ok, how]) => h("li", { className: ok ? "done" : "" },
-      h("span", { className: "mark", ariaHidden: "true" }, ok ? "✓" : ""), h("strong", {}, what), ok ? h("span", { className: "meta" }, "Done") : h("span", {}, how)))));
+  if (steps.every(([, done]) => done)) return null;
+  return h("section", { className: "card", "aria-labelledby": "first-steps" }, h("h2", { id: "first-steps" }, "First steps"),
+    h("ol", { className: "setup" }, steps.map(([what, done, how]) => h("li", { className: done ? "done" : "" }, what, !done && how))));
 }
 
 async function requestPage(id) {

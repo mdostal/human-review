@@ -67,11 +67,11 @@ main { padding: var(--hr-space-4); max-width: 1200px; margin: 0 auto; }
 .empty { display: grid; justify-items: center; gap: var(--hr-space-3); text-align: center; padding: 14vh 0; }
 .empty .card { width: min(100%, 420px); }
 .setup { list-style: none; padding: 0; display: grid; gap: var(--hr-space-4); }
-.setup li { display: grid; grid-template-columns: 28px 1fr; gap: 2px var(--hr-space-3); align-items: center; }
-.setup li > :not(.mark) { grid-column: 2; justify-self: start; }
-.setup .mark { grid-row: span 2; align-self: start; display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid var(--hr-border); border-radius: var(--hr-radius-full); }
-.setup .done .mark { border-color: var(--hr-approved); background: var(--hr-approved-bg); color: var(--hr-approved); font-weight: 700; }
-.setup button.small { margin: 0; }
+.setup li { position: relative; min-height: 28px; padding: 2px 0 0 40px; font-weight: 600; }
+.setup li::before { content: "" / "Not done yet: "; position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; box-sizing: border-box; border: 2px solid var(--hr-border); border-radius: var(--hr-radius-full); }
+.setup li.done::before { content: "✓" / "Done: "; border-color: var(--hr-approved); background: var(--hr-approved-bg); color: var(--hr-approved); font-weight: 700; }
+.setup li > * { display: block; width: fit-content; margin-top: var(--hr-space-1); font-weight: 400; font-size: var(--hr-text-base); }
+.setup button.small { margin: var(--hr-space-1) 0 0; font-weight: 600; }
 
 .rail { display: none; }
 .step { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--hr-space-3); color: var(--hr-muted); font-size: var(--hr-text-sm); font-variant-numeric: tabular-nums; }

@@ -60,4 +60,7 @@ test("the app, signed in for the first time", { skip }, async (t) => {
   await page("an app, no notifications, no request");
   kit.push.subscribe(OWNER, "https://fcm.googleapis.com/fcm/send/a-phone");
   await page("an app and notifications, no request");
+  await browser.click("Settings");
+  await browser.sees("Kinds of approval");
+  t.diagnostic(`Settings: ${await browser.run(measure("main"))}`);
 });
