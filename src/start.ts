@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, openSync, writeFileSync } from "node:fs";
+import { mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -52,7 +52,9 @@ export async function running(port: number): Promise<{ setup: "needed" | "done" 
 /** Starts `human-review serve` on its own, so that it keeps running after this terminal closes. Its output goes to service.log. */
 export async function startService(home: string, port: number): Promise<number> {
   mkdirSync(home, { recursive: true, mode: 0o700 });
-  const out = openSync(join(home, "service.log"), "a", 0o600);
+  const log = join(home, "service.log");
+  const out = openSync(log, "a", 0o600);
+  const from = statSync(log).size;
   const child = spawn(process.execPath, [join(import.meta.dirname, "cli.ts"), "serve", "--port", String(port)], {
     stdio: ["ignore", out, out], detached: true, cwd: home, env: { ...process.env, HUMAN_REVIEW_HOME: home },
   });
@@ -63,5 +65,8 @@ export async function startService(home: string, port: number): Promise<number> 
     if (child.exitCode !== null) break;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  throw new Error(`The service didn't start. See ${join(home, "service.log")}.`);
+  if (readFileSync(log).subarray(from).toString().includes("EADDRINUSE")) {
+    throw new Error(`Port ${port} is in use by another program. Run human-review start --port ${port + 1}.`);
+  }
+  throw new Error(`The service didn't start. See ${log}.`);
 }

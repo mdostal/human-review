@@ -14,6 +14,7 @@ import { Passkeys, makeCode, readPasskeys } from "./passkeys.ts";
 import { Push } from "./push.ts";
 import { setupHandler } from "./setup.ts";
 import { AGENT_ADVICE, agentTerminal, openBrowser, running, startService } from "./start.ts";
+import { loginOff, loginOn } from "./login.ts";
 import { type Verifier, loadProofVerifier, loadVerifier } from "./verifier.ts";
 import { Portunus } from "./portunus.ts";
 import { Votum } from "./votum.ts";
@@ -22,7 +23,8 @@ const HELP = `human-review: hold an action until a person has approved it
 
   start                 Start Human Review and open the setup page in your browser: your name,
                         a passkey, a sample approval. Run it yourself, not through an agent.
-                        --port changes the port (${DEFAULT_PORT})
+                        --port changes the port (${DEFAULT_PORT}). It also starts it when you log in
+  login on|off          Start Human Review when you log in, or stop doing that
   setup-link            Print the setup link instead, to open it in another browser on this
                         computer. It works for 10 minutes, once
   reset                 Set Human Review up again. The old files move to a folder, nothing is deleted
@@ -88,6 +90,11 @@ async function run(): Promise<number> {
         await startService(homeDir(), port);
         console.log(`Started Human Review on ${origin}. It writes what it does to ${join(homeDir(), "service.log")}.`);
       }
+      try {
+        if (loginOn({ home: homeDir() }, port)) console.log("It starts when you log in. To stop that: human-review login off");
+      } catch (error) {
+        console.log(`It doesn't start when you log in: ${(error as Error).message}`);
+      }
       const link = await setupLink(config, origin);
       if (!link) {
         await openBrowser(origin);
@@ -98,6 +105,13 @@ async function run(): Promise<number> {
       if (await openBrowser(link)) console.log("Your browser opened the setup page. Finish there: your name, a passkey, a sample approval.");
       else console.log("No browser opened. Run human-review setup-link and open the link yourself.");
       console.log("The setup page works for 10 minutes, once, on this computer.");
+      return 0;
+    }
+    case "login": {
+      const port = existsSync(configPath) ? readConfig().port : Number(values.port ?? DEFAULT_PORT);
+      if (args[0] === "on") console.log(`Human Review starts when you log in, from ${loginOn({ home: homeDir() }, port, { force: true })}.`);
+      else if (args[0] === "off") console.log(`Human Review doesn't start when you log in any more. Removed ${loginOff({ home: homeDir() })}.`);
+      else throw new Error("Say login on or login off.");
       return 0;
     }
     case "setup-link": {

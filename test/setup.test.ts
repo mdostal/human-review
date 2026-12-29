@@ -7,7 +7,8 @@ import { test, type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { Passkeys, makeCode } from "../src/passkeys.ts";
 import { setupHandler } from "../src/setup.ts";
-import { AGENT_MARKERS, agentTerminal } from "../src/start.ts";
+import { loginEntry, loginFile, loginOff, loginOn } from "../src/login.ts";
+import { AGENT_MARKERS, agentTerminal, startService } from "../src/start.ts";
 import { authenticator } from "./authenticator.ts";
 import { MINUTE, OWNER, tempDir } from "./helpers.ts";
 import { freePort } from "./service.ts";
@@ -122,8 +123,11 @@ test("start: the code goes only to the browser, and finishing setup signs the ow
     if (pid) try { process.kill(pid); } catch {}
   });
 
-  const started = await run(process.execPath, [CLI, "start", "--port", String(port)], { env: personEnv(home, { HUMAN_REVIEW_BROWSER: browser }) });
+  const loginFile = join(tools, "human-review.plist");
+  const started = await run(process.execPath, [CLI, "start", "--port", String(port)], { env: personEnv(home, { HUMAN_REVIEW_BROWSER: browser, HUMAN_REVIEW_LOGIN_FILE: loginFile }) });
   assert.match(started.stdout, /browser opened the setup page/);
+  assert.match(started.stdout, /^It starts when you log in\. To stop that: human-review login off$/m);
+  assert.ok(readFileSync(loginFile, "utf8").includes(`<string>${port}</string>`));
   const link = new URL((await lastOpened(opened)).trim());
   assert.equal(link.origin + link.pathname + link.search, `${origin}/setup`, "the code is only after #");
   const code = new URLSearchParams(link.hash.slice(1)).get("code")!;
@@ -147,11 +151,47 @@ test("start: the code goes only to the browser, and finishing setup signs the ow
   assert.equal(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).owner, OWNER);
 
   // Running start again opens the page and makes no new code.
-  const again = await run(process.execPath, [CLI, "start", "--port", String(port)], { env: personEnv(home, { HUMAN_REVIEW_BROWSER: browser }) });
+  const again = await run(process.execPath, [CLI, "start", "--port", String(port)], { env: personEnv(home, { HUMAN_REVIEW_BROWSER: browser, HUMAN_REVIEW_LOGIN_FILE: loginFile }) });
   assert.match(again.stdout, /is set up/);
   assert.equal((await lastOpened(opened, 2)).trim(), origin);
 
   for (const [where, text] of [["start's output", started.stdout + started.stderr + again.stdout + again.stderr], ...["service.log", "log.jsonl", "enrol-codes.json", "config.json"].map((file) => [file, readFileSync(join(home, file), "utf8")])]) {
     assert.ok(!text.includes(code), `the code is in ${where}`);
   }
+});
+
+test("start at login: an entry for each system that runs serve with these files, and off stays off", (t) => {
+  const home = tempDir(t);
+  const user = "/Users/ann";
+  assert.equal(loginFile({ platform: "darwin", home, user, env: {} }), "/Users/ann/Library/LaunchAgents/io.github.mdostal.human-review.plist");
+  assert.equal(loginFile({ platform: "linux", home, user, env: {} }), "/Users/ann/.config/autostart/human-review.desktop");
+  assert.match(loginFile({ platform: "win32", home, user, env: { APPDATA: "C:\\Users\\ann\\AppData\\Roaming" } }), /Startup.human-review\.cmd$/);
+
+  const mac = loginEntry({ platform: "darwin", home: "/Users/ann/R&D" }, 7806, "/usr/local/bin/node", "/opt/hr/src/cli.ts");
+  assert.match(mac, /<string>\/usr\/local\/bin\/node<\/string>\s*<string>\/opt\/hr\/src\/cli\.ts<\/string>\s*<string>serve<\/string>\s*<string>--port<\/string>\s*<string>7806<\/string>/);
+  assert.match(mac, /<key>HUMAN_REVIEW_HOME<\/key><string>\/Users\/ann\/R&amp;D<\/string>/);
+  const linux = loginEntry({ platform: "linux", home: "/home/ann/a b" }, 7806, "/usr/bin/node", "/opt/h$r/cli.ts");
+  assert.match(linux, /^Exec=env "HUMAN_REVIEW_HOME=\/home\/ann\/a b" "\/usr\/bin\/node" "\/opt\/h\\\$r\/cli\.ts" "serve" "--port" "7806"$/m);
+  const windows = loginEntry({ platform: "win32", home: "C:\\hr" }, 7806, "C:\\node\\node.exe", "C:\\hr\\cli.ts");
+  assert.equal(windows, '@echo off\r\nset "HUMAN_REVIEW_HOME=C:\\hr"\r\nstart "Human Review" /min "C:\\node\\node.exe" "C:\\hr\\cli.ts" "serve" "--port" "7806"\r\n');
+  assert.throws(() => loginEntry({ platform: "win32", home: "C:\\100%" }, 7806, "node.exe", "cli.ts"), /can't start at login/);
+
+  const file = join(tempDir(t), "entry");
+  const login = { home, env: { HUMAN_REVIEW_LOGIN_FILE: file } };
+  assert.equal(loginOn(login, 7806), file);
+  assert.ok(existsSync(file));
+  loginOff(login);
+  assert.ok(!existsSync(file));
+  assert.equal(loginOn(login, 7806), null, "start doesn't turn it on again");
+  assert.ok(!existsSync(file));
+  assert.equal(loginOn(login, 7806, { force: true }), file, "login on does");
+});
+
+test("start: a port in use by another program is named", async (t) => {
+  const home = tempDir(t);
+  const port = await freePort();
+  const other = createServer((_, response) => { response.end("<html>"); });
+  await new Promise<void>((resolve) => { other.listen(port, "127.0.0.1", resolve); });
+  t.after(() => other.close());
+  await assert.rejects(startService(home, port), { message: `Port ${port} is in use by another program. Run human-review start --port ${port + 1}.` });
 });
