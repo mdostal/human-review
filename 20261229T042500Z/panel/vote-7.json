@@ -1,0 +1,14 @@
+{
+ "judge": "High-Volume Batch Processor",
+ "model": "openai/gpt-6.2-sol",
+ "before": "1o3a",
+ "ranking": [
+  "3o1a",
+  "1o3a",
+  "3o2d",
+  "1o7a",
+  "4o7d"
+ ],
+ "answer": "The mail-only objection changes my mind. When I’m moving through 50 mixed approvals, I don’t want the tab to look like an inbox. T is quicker to spot, but N’s fingerprint and text lines say I’m signing off on what I just read, whether it’s an email or a payment.",
+ "must_fix": "Make a simplified 18 px version with fewer, wider cutouts so the fingerprint and text lines don’t blur together."
+}

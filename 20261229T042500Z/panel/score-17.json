@@ -1,0 +1,176 @@
+{
+ "judge": "Split-Screen Laptop User (768px)",
+ "model": "google/gemini-4-hydrogen",
+ "scores": {
+  "3o1a": {
+   "sees": "Fingerprint on a lined document",
+   "idea": 10,
+   "distinct": 9,
+   "small": 9,
+   "craft": 9,
+   "feel": 10,
+   "own": 10
+  },
+  "2o6a": {
+   "sees": "Penguin or dog holding an envelope",
+   "idea": 3,
+   "distinct": 10,
+   "small": 2,
+   "craft": 3,
+   "feel": 1,
+   "own": 2
+  },
+  "5g0a": {
+   "sees": "Dark speech bubble with face profile",
+   "idea": 5,
+   "distinct": 5,
+   "small": 3,
+   "craft": 1,
+   "feel": 2,
+   "own": 2
+  },
+  "4g3a": {
+   "sees": "Two hands cupping a pale eye",
+   "idea": 5,
+   "distinct": 4,
+   "small": 4,
+   "craft": 2,
+   "feel": 3,
+   "own": 3
+  },
+  "1o3a": {
+   "sees": "Open envelope with staring blue eye",
+   "idea": 8,
+   "distinct": 6,
+   "small": 10,
+   "craft": 8,
+   "feel": 5,
+   "own": 6
+  },
+  "5g6c": {
+   "sees": "Outlined speech bubble with calm face",
+   "idea": 7,
+   "distinct": 7,
+   "small": 4,
+   "craft": 7,
+   "feel": 9,
+   "own": 8
+  },
+  "6o7d": {
+   "sees": "Origami bird made of paper plane",
+   "idea": 1,
+   "distinct": 1,
+   "small": 5,
+   "craft": 5,
+   "feel": 4,
+   "own": 4
+  },
+  "6o2a": {
+   "sees": "Paper-plane bird with two tiny feet",
+   "idea": 2,
+   "distinct": 1,
+   "small": 3,
+   "craft": 4,
+   "feel": 4,
+   "own": 3
+  },
+  "4o3a": {
+   "sees": "Two chunky hands forming an eye",
+   "idea": 3,
+   "distinct": 4,
+   "small": 5,
+   "craft": 3,
+   "feel": 2,
+   "own": 1
+  },
+  "6o6a": {
+   "sees": "Geometric origami bird facing left",
+   "idea": 1,
+   "distinct": 3,
+   "small": 6,
+   "craft": 5,
+   "feel": 5,
+   "own": 5
+  },
+  "3o2d": {
+   "sees": "Two-tone fingerprint over text lines",
+   "idea": 9,
+   "distinct": 8,
+   "small": 6,
+   "craft": 10,
+   "feel": 9,
+   "own": 9
+  },
+  "6o0a": {
+   "sees": "Minimal triangular bird sitting quietly",
+   "idea": 1,
+   "distinct": 3,
+   "small": 7,
+   "craft": 6,
+   "feel": 6,
+   "own": 7
+  },
+  "4o7d": {
+   "sees": "Squinting cartoon eye made of hands",
+   "idea": 4,
+   "distinct": 2,
+   "small": 1,
+   "craft": 1,
+   "feel": 1,
+   "own": 1
+  },
+  "1o7a": {
+   "sees": "Blue envelope with staring eye inside",
+   "idea": 8,
+   "distinct": 5,
+   "small": 9,
+   "craft": 8,
+   "feel": 5,
+   "own": 5
+  },
+  "1o0b": {
+   "sees": "Outlined envelope with large blue eye",
+   "idea": 7,
+   "distinct": 7,
+   "small": 7,
+   "craft": 6,
+   "feel": 7,
+   "own": 6
+  },
+  "4g0a": {
+   "sees": "Hands cupping a tiny glowing dot",
+   "idea": 4,
+   "distinct": 2,
+   "small": 1,
+   "craft": 2,
+   "feel": 3,
+   "own": 2
+  },
+  "2g7d": {
+   "sees": "Geometric blue and white terrier face",
+   "idea": 2,
+   "distinct": 8,
+   "small": 2,
+   "craft": 4,
+   "feel": 4,
+   "own": 4
+  },
+  "5o2a": {
+   "sees": "Woman profile inside blue speech circle",
+   "idea": 6,
+   "distinct": 6,
+   "small": 8,
+   "craft": 9,
+   "feel": 8,
+   "own": 7
+  }
+ },
+ "top3": [
+  "3o1a",
+  "3o2d",
+  "5o2a"
+ ],
+ "worst": "4o7d",
+ "for": "A clearly joins text lines with fingerprint approval in a compact, calm badge. It stays legible in an 18px browser tab beside my editor, works cleanly in one color, and avoids surveillance eyes or cutesy mascots.",
+ "against": "Its single medium-blue fill loses punch on pure black dark mode, and it could look slightly like a generic mobile authentication app."
+}

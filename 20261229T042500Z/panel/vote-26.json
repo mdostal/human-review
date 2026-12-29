@@ -1,0 +1,14 @@
+{
+ "judge": "Security & Trust Reviewer",
+ "model": "google/gemini-4-hydrogen",
+ "before": "3o2d",
+ "ranking": [
+  "3o2d",
+  "3o1a",
+  "1o3a",
+  "1o7a",
+  "4o7d"
+ ],
+ "answer": "C's thin strokes at 18px and weak dark-mode contrast are fixable legibility issues, not trust failures. Unlike Q and B's mail-surveillance vibe or T's eye-clinic look, C proves exact line provenance and biometric approval. Adjusting stroke weight and dark-background contrast beats F's cramped badge.",
+ "must_fix": "Thicken the strokes and brighten the lower bars for 18px and dark-mode contrast."
+}

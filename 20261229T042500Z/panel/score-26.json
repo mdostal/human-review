@@ -1,0 +1,176 @@
+{
+ "judge": "Security & Trust Reviewer",
+ "model": "google/gemini-4-hydrogen",
+ "scores": {
+  "6o7d": {
+   "sees": "Origami bird mixed with paper plane",
+   "idea": 2,
+   "distinct": 6,
+   "small": 4,
+   "craft": 5,
+   "feel": 6,
+   "own": 4
+  },
+  "1o7a": {
+   "sees": "Watching eye inside a mail envelope",
+   "idea": 8,
+   "distinct": 5,
+   "small": 10,
+   "craft": 7,
+   "feel": 5,
+   "own": 7
+  },
+  "3o2d": {
+   "sees": "Fingerprint turning into lines of text",
+   "idea": 10,
+   "distinct": 10,
+   "small": 7,
+   "craft": 10,
+   "feel": 10,
+   "own": 10
+  },
+  "2g7d": {
+   "sees": "Low-poly terrier dog face",
+   "idea": 1,
+   "distinct": 7,
+   "small": 4,
+   "craft": 4,
+   "feel": 3,
+   "own": 3
+  },
+  "2o6a": {
+   "sees": "Cartoon dog holding a letter",
+   "idea": 3,
+   "distinct": 6,
+   "small": 1,
+   "craft": 2,
+   "feel": 3,
+   "own": 2
+  },
+  "3o1a": {
+   "sees": "Rounded badge with fingerprint and text",
+   "idea": 9,
+   "distinct": 8,
+   "small": 6,
+   "craft": 6,
+   "feel": 9,
+   "own": 9
+  },
+  "6o6a": {
+   "sees": "Origami bird folded like paper plane",
+   "idea": 3,
+   "distinct": 7,
+   "small": 8,
+   "craft": 8,
+   "feel": 7,
+   "own": 7
+  },
+  "1o0b": {
+   "sees": "Outlined envelope with a staring eye",
+   "idea": 7,
+   "distinct": 5,
+   "small": 8,
+   "craft": 6,
+   "feel": 4,
+   "own": 5
+  },
+  "6o0a": {
+   "sees": "Minimalist folded paper bird",
+   "idea": 2,
+   "distinct": 7,
+   "small": 7,
+   "craft": 8,
+   "feel": 7,
+   "own": 6
+  },
+  "4o3a": {
+   "sees": "Two hands cupping a staring eye",
+   "idea": 5,
+   "distinct": 5,
+   "small": 6,
+   "craft": 5,
+   "feel": 4,
+   "own": 5
+  },
+  "6o2a": {
+   "sees": "Paper plane bird with little feet",
+   "idea": 2,
+   "distinct": 4,
+   "small": 3,
+   "craft": 4,
+   "feel": 6,
+   "own": 4
+  },
+  "5g6c": {
+   "sees": "Speech bubble outlining a human profile",
+   "idea": 7,
+   "distinct": 9,
+   "small": 6,
+   "craft": 7,
+   "feel": 8,
+   "own": 8
+  },
+  "4g3a": {
+   "sees": "Two hands framing a small dot",
+   "idea": 5,
+   "distinct": 3,
+   "small": 3,
+   "craft": 3,
+   "feel": 2,
+   "own": 2
+  },
+  "5g0a": {
+   "sees": "Solid dark speech bubble with profile",
+   "idea": 4,
+   "distinct": 1,
+   "small": 5,
+   "craft": 1,
+   "feel": 2,
+   "own": 2
+  },
+  "1o3a": {
+   "sees": "Rounded envelope with an open eye",
+   "idea": 7,
+   "distinct": 4,
+   "small": 9,
+   "craft": 7,
+   "feel": 5,
+   "own": 6
+  },
+  "4g0a": {
+   "sees": "Squinting eye made of two hands",
+   "idea": 4,
+   "distinct": 2,
+   "small": 2,
+   "craft": 2,
+   "feel": 1,
+   "own": 1
+  },
+  "5o2a": {
+   "sees": "Woman profile inside speech circle",
+   "idea": 6,
+   "distinct": 8,
+   "small": 9,
+   "craft": 9,
+   "feel": 8,
+   "own": 8
+  },
+  "4o7d": {
+   "sees": "Two mismatched hands holding dark circle",
+   "idea": 4,
+   "distinct": 3,
+   "small": 5,
+   "craft": 3,
+   "feel": 3,
+   "own": 3
+  }
+ },
+ "top3": [
+  "3o2d",
+  "5o2a",
+  "3o1a"
+ ],
+ "worst": "4g0a",
+ "for": "C directly pairs biometric sign-off with exact lines of text, capturing verification and provenance without surveillance vibes. It feels calm, plain, and trustworthy for daily approvals, and holds strong brand distinction across light and monochrome views.",
+ "against": "Its fine horizontal lines and fingerprint arcs blur together at 18 px, and the darker blue strokes lose contrast on dark backgrounds."
+}

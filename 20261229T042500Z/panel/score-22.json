@@ -1,0 +1,176 @@
+{
+ "judge": "Motion & Micro-Interaction Designer",
+ "model": "openai/gpt-6.2-sol",
+ "scores": {
+  "6o0a": {
+   "sees": "Angular blue bird",
+   "idea": 3,
+   "distinct": 5,
+   "small": 5,
+   "craft": 7,
+   "feel": 6,
+   "own": 6
+  },
+  "6o6a": {
+   "sees": "Folded-paper bird",
+   "idea": 4,
+   "distinct": 6,
+   "small": 6,
+   "craft": 8,
+   "feel": 7,
+   "own": 7
+  },
+  "5o2a": {
+   "sees": "Woman inside a speech bubble",
+   "idea": 5,
+   "distinct": 8,
+   "small": 4,
+   "craft": 7,
+   "feel": 8,
+   "own": 8
+  },
+  "3o2d": {
+   "sees": "Fingerprint turning into text lines",
+   "idea": 7,
+   "distinct": 8,
+   "small": 7,
+   "craft": 8,
+   "feel": 8,
+   "own": 8
+  },
+  "1o0b": {
+   "sees": "Eye peering out of mail",
+   "idea": 9,
+   "distinct": 4,
+   "small": 5,
+   "craft": 5,
+   "feel": 4,
+   "own": 5
+  },
+  "1o7a": {
+   "sees": "Bright eye in an envelope",
+   "idea": 9,
+   "distinct": 5,
+   "small": 9,
+   "craft": 9,
+   "feel": 9,
+   "own": 9
+  },
+  "4o7d": {
+   "sees": "Two hands cupping an eye",
+   "idea": 5,
+   "distinct": 7,
+   "small": 8,
+   "craft": 8,
+   "feel": 7,
+   "own": 7
+  },
+  "4g0a": {
+   "sees": "Half-lidded eye",
+   "idea": 4,
+   "distinct": 6,
+   "small": 7,
+   "craft": 6,
+   "feel": 5,
+   "own": 6
+  },
+  "1o3a": {
+   "sees": "Open envelope with an eye",
+   "idea": 10,
+   "distinct": 6,
+   "small": 10,
+   "craft": 10,
+   "feel": 10,
+   "own": 10
+  },
+  "4o3a": {
+   "sees": "Eye between fingerprint ridges",
+   "idea": 6,
+   "distinct": 7,
+   "small": 6,
+   "craft": 6,
+   "feel": 5,
+   "own": 5
+  },
+  "4g3a": {
+   "sees": "Two hands around a marble",
+   "idea": 5,
+   "distinct": 7,
+   "small": 5,
+   "craft": 5,
+   "feel": 4,
+   "own": 4
+  },
+  "5g6c": {
+   "sees": "Quiet face in a speech bubble",
+   "idea": 6,
+   "distinct": 9,
+   "small": 2,
+   "craft": 6,
+   "feel": 9,
+   "own": 8
+  },
+  "6o7d": {
+   "sees": "Paper plane with a bird head",
+   "idea": 4,
+   "distinct": 8,
+   "small": 8,
+   "craft": 9,
+   "feel": 7,
+   "own": 7
+  },
+  "3o1a": {
+   "sees": "Fingerprint on a little receipt",
+   "idea": 8,
+   "distinct": 10,
+   "small": 9,
+   "craft": 9,
+   "feel": 9,
+   "own": 9
+  },
+  "6o2a": {
+   "sees": "Origami bird with tiny feet",
+   "idea": 3,
+   "distinct": 5,
+   "small": 3,
+   "craft": 7,
+   "feel": 6,
+   "own": 5
+  },
+  "2g7d": {
+   "sees": "Faceted dog face",
+   "idea": 1,
+   "distinct": 3,
+   "small": 1,
+   "craft": 1,
+   "feel": 1,
+   "own": 1
+  },
+  "2o6a": {
+   "sees": "Puppy holding an envelope",
+   "idea": 2,
+   "distinct": 1,
+   "small": 6,
+   "craft": 4,
+   "feel": 3,
+   "own": 3
+  },
+  "5g0a": {
+   "sees": "Face cut into a chat bubble",
+   "idea": 6,
+   "distinct": 2,
+   "small": 10,
+   "craft": 2,
+   "feel": 2,
+   "own": 2
+  }
+ },
+ "top3": [
+  "1o3a",
+  "1o7a",
+  "3o1a"
+ ],
+ "worst": "2g7d",
+ "for": "It reads as looking before sending, even at tab size. The flap has a natural hinge and the pupil gives the eye a fixed point, so an opening transition could reveal the review state without swapping symbols.",
+ "against": "The eye can still read as mail surveillance, and nothing in the mark says a human gives final approval."
+}

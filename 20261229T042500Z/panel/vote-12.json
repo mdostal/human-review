@@ -1,0 +1,14 @@
+{
+ "judge": "Dark-Mode Night Owl",
+ "model": "anthropic/claude-sonnet-5.6",
+ "before": "1o7a",
+ "ranking": [
+  "1o7a",
+  "1o3a",
+  "4o7d",
+  "3o1a",
+  "3o2d"
+ ],
+ "answer": "I'm keeping S. The surveillance worry is fair, but the lids and catchlight read as my own careful look. The real weakness is the deep blue dimming on near-black. It still holds as one solid shape, with no hairlines, and the light iris survives dark mode.",
+ "must_fix": "Ship a dark-theme variant with a lighter blue envelope body, so its outline stands clear of near-black without glare, keeping the iris and pupil distinct."
+}

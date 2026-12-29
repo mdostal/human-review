@@ -1,0 +1,14 @@
+{
+ "judge": "Slow-Network / Offline-Flaky User",
+ "model": "google/gemini-4-hydrogen",
+ "before": "3o1a",
+ "ranking": [
+  "3o1a",
+  "1o3a",
+  "1o7a",
+  "3o2d",
+  "4o7d"
+ ],
+ "answer": "Thin gaps do smear into a striped blob at 18px or low-res cached loads, and the blue dims on black. Still, P stays one solid badge instead of shattering like S, and avoids D/H's mail-only surveillance vibe. Thicker, fewer cuts fix it.",
+ "must_fix": "Widen the negative-space fingerprint arcs and reduce to three thicker text lines so it stays crisp at 18px and low resolution."
+}

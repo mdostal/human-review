@@ -1,0 +1,14 @@
+{
+ "judge": "Data/Analytics Reviewer",
+ "model": "openai/gpt-6.2-sol",
+ "before": "1o3a",
+ "ranking": [
+  "1o3a",
+  "3o1a",
+  "3o2d",
+  "1o7a",
+  "4o7d"
+ ],
+ "answer": "The mail-only reading is real, and a staring eye can feel like surveillance. I’d still keep L: I can pick it out of a crowded tab bar without pausing. N describes the job better at full size, but at 18 px its fingerprint and text turn into stripes.",
+ "must_fix": ""
+}

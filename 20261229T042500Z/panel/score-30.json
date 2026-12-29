@@ -1,0 +1,176 @@
+{
+ "judge": "Executive Sponsor Scanning a Demo",
+ "model": "anthropic/claude-sonnet-5.6",
+ "scores": {
+  "1o3a": {
+   "sees": "Eye peeking out of an envelope",
+   "idea": 6,
+   "distinct": 5,
+   "small": 7,
+   "craft": 7,
+   "feel": 5,
+   "own": 5
+  },
+  "1o7a": {
+   "sees": "Envelope with a watching eye",
+   "idea": 6,
+   "distinct": 5,
+   "small": 7,
+   "craft": 7,
+   "feel": 5,
+   "own": 6
+  },
+  "5g6c": {
+   "sees": "Therapy or skincare head outline",
+   "idea": 2,
+   "distinct": 4,
+   "small": 4,
+   "craft": 6,
+   "feel": 3,
+   "own": 3
+  },
+  "5g0a": {
+   "sees": "Chat bubble with a face",
+   "idea": 3,
+   "distinct": 4,
+   "small": 7,
+   "craft": 5,
+   "feel": 3,
+   "own": 3
+  },
+  "4g3a": {
+   "sees": "Eye care charity hands",
+   "idea": 3,
+   "distinct": 4,
+   "small": 4,
+   "craft": 6,
+   "feel": 4,
+   "own": 4
+  },
+  "5o2a": {
+   "sees": "Hair salon or women's clinic",
+   "idea": 1,
+   "distinct": 3,
+   "small": 4,
+   "craft": 6,
+   "feel": 2,
+   "own": 2
+  },
+  "4g0a": {
+   "sees": "Hands forming an eye, optician",
+   "idea": 3,
+   "distinct": 4,
+   "small": 4,
+   "craft": 7,
+   "feel": 5,
+   "own": 5
+  },
+  "6o7d": {
+   "sees": "Origami bird, messaging app",
+   "idea": 3,
+   "distinct": 4,
+   "small": 5,
+   "craft": 6,
+   "feel": 5,
+   "own": 5
+  },
+  "2g7d": {
+   "sees": "Dog face, pet shop",
+   "idea": 1,
+   "distinct": 5,
+   "small": 4,
+   "craft": 6,
+   "feel": 2,
+   "own": 3
+  },
+  "4o7d": {
+   "sees": "Hands cradling an eye, healthcare",
+   "idea": 3,
+   "distinct": 3,
+   "small": 6,
+   "craft": 6,
+   "feel": 4,
+   "own": 4
+  },
+  "2o6a": {
+   "sees": "Puppy holding a letter",
+   "idea": 4,
+   "distinct": 6,
+   "small": 6,
+   "craft": 7,
+   "feel": 4,
+   "own": 4
+  },
+  "4o3a": {
+   "sees": "Big eye held by hands",
+   "idea": 3,
+   "distinct": 4,
+   "small": 6,
+   "craft": 5,
+   "feel": 3,
+   "own": 3
+  },
+  "3o1a": {
+   "sees": "Fingerprint turning into text lines",
+   "idea": 9,
+   "distinct": 7,
+   "small": 8,
+   "craft": 9,
+   "feel": 9,
+   "own": 8
+  },
+  "6o0a": {
+   "sees": "Bird logo, some social app",
+   "idea": 2,
+   "distinct": 4,
+   "small": 5,
+   "craft": 6,
+   "feel": 4,
+   "own": 4
+  },
+  "1o0b": {
+   "sees": "Eye inside an open envelope",
+   "idea": 7,
+   "distinct": 5,
+   "small": 5,
+   "craft": 6,
+   "feel": 4,
+   "own": 4
+  },
+  "3o2d": {
+   "sees": "Fingerprint over lines of text",
+   "idea": 8,
+   "distinct": 7,
+   "small": 6,
+   "craft": 7,
+   "feel": 8,
+   "own": 7
+  },
+  "6o6a": {
+   "sees": "Paper-plane bird, send app",
+   "idea": 3,
+   "distinct": 4,
+   "small": 6,
+   "craft": 7,
+   "feel": 5,
+   "own": 6
+  },
+  "6o2a": {
+   "sees": "Little paper bird, Twitter-like",
+   "idea": 2,
+   "distinct": 3,
+   "small": 5,
+   "craft": 7,
+   "feel": 5,
+   "own": 5
+  }
+ },
+ "top3": [
+  "3o1a",
+  "3o2d",
+  "1o7a"
+ ],
+ "worst": "5o2a",
+ "for": "In ten seconds it tells the story: your fingerprint, then the lines you read. Solid shape, survives the browser tab and dark mode, calm and grown-up. I could put it on the demo's first slide.",
+ "against": "At a glance it could pass for a generic biometric login or document app; the lines blur into stripes at tab size."
+}

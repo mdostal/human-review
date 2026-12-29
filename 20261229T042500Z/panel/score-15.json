@@ -1,0 +1,176 @@
+{
+ "judge": "Color-Blind Status Reader (Deuteranopia)",
+ "model": "anthropic/claude-sonnet-5.6",
+ "scores": {
+  "1o7a": {
+   "sees": "Open envelope with an eye peeking",
+   "idea": 9,
+   "distinct": 6,
+   "small": 9,
+   "craft": 8,
+   "feel": 7,
+   "own": 8
+  },
+  "6o6a": {
+   "sees": "Folded paper swallow or duck",
+   "idea": 3,
+   "distinct": 3,
+   "small": 4,
+   "craft": 5,
+   "feel": 5,
+   "own": 5
+  },
+  "6o7d": {
+   "sees": "Jumbled origami bird",
+   "idea": 2,
+   "distinct": 2,
+   "small": 3,
+   "craft": 3,
+   "feel": 3,
+   "own": 2
+  },
+  "3o1a": {
+   "sees": "Fingerprint turning into text lines",
+   "idea": 9,
+   "distinct": 8,
+   "small": 7,
+   "craft": 9,
+   "feel": 9,
+   "own": 9
+  },
+  "5o2a": {
+   "sees": "Salon or women's health logo",
+   "idea": 3,
+   "distinct": 3,
+   "small": 5,
+   "craft": 6,
+   "feel": 4,
+   "own": 3
+  },
+  "4o7d": {
+   "sees": "Two hands cupping an eye",
+   "idea": 6,
+   "distinct": 4,
+   "small": 8,
+   "craft": 7,
+   "feel": 7,
+   "own": 6
+  },
+  "4g3a": {
+   "sees": "Eye made of striped hands",
+   "idea": 5,
+   "distinct": 4,
+   "small": 4,
+   "craft": 4,
+   "feel": 4,
+   "own": 4
+  },
+  "1o0b": {
+   "sees": "Eye inside an opened envelope",
+   "idea": 9,
+   "distinct": 7,
+   "small": 6,
+   "craft": 6,
+   "feel": 8,
+   "own": 7
+  },
+  "4o3a": {
+   "sees": "Eye care charity, hands around eye",
+   "idea": 5,
+   "distinct": 5,
+   "small": 6,
+   "craft": 5,
+   "feel": 5,
+   "own": 4
+  },
+  "1o3a": {
+   "sees": "Envelope with a watching eye",
+   "idea": 8,
+   "distinct": 5,
+   "small": 10,
+   "craft": 8,
+   "feel": 6,
+   "own": 7
+  },
+  "5g6c": {
+   "sees": "Child's head profile, clinic logo",
+   "idea": 3,
+   "distinct": 4,
+   "small": 3,
+   "craft": 4,
+   "feel": 5,
+   "own": 4
+  },
+  "5g0a": {
+   "sees": "Dark talking-head speech bubble",
+   "idea": 4,
+   "distinct": 2,
+   "small": 8,
+   "craft": 3,
+   "feel": 2,
+   "own": 1
+  },
+  "4g0a": {
+   "sees": "Eye formed by two hands",
+   "idea": 6,
+   "distinct": 5,
+   "small": 6,
+   "craft": 7,
+   "feel": 6,
+   "own": 5
+  },
+  "2g7d": {
+   "sees": "Jack Russell pet shop",
+   "idea": 2,
+   "distinct": 6,
+   "small": 3,
+   "craft": 3,
+   "feel": 3,
+   "own": 2
+  },
+  "6o2a": {
+   "sees": "Small paper-plane bird",
+   "idea": 2,
+   "distinct": 7,
+   "small": 2,
+   "craft": 4,
+   "feel": 6,
+   "own": 5
+  },
+  "6o0a": {
+   "sees": "Geometric bird looking back",
+   "idea": 1,
+   "distinct": 3,
+   "small": 4,
+   "craft": 5,
+   "feel": 4,
+   "own": 3
+  },
+  "3o2d": {
+   "sees": "Fingerprint above lines of text",
+   "idea": 8,
+   "distinct": 6,
+   "small": 5,
+   "craft": 6,
+   "feel": 8,
+   "own": 8
+  },
+  "2o6a": {
+   "sees": "Puppy holding an envelope",
+   "idea": 4,
+   "distinct": 8,
+   "small": 7,
+   "craft": 7,
+   "feel": 7,
+   "own": 6
+  }
+ },
+ "top3": [
+  "3o1a",
+  "1o7a",
+  "1o0b"
+ ],
+ "worst": "5g0a",
+ "for": "D shows both jobs at once: read every line, approve with your fingerprint. Shape and spacing carry it, not colour, so it survives one-colour and my deuteranopia. Calm, no alarm.",
+ "against": "On dark the mid-blue dims, and at 18 px the lines blur into a striped padlock or tombstone."
+}

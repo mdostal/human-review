@@ -1,0 +1,176 @@
+{
+ "judge": "Engineering Manager Evaluating Team Rollout",
+ "model": "openai/gpt-6.2-sol",
+ "scores": {
+  "2o6a": {
+   "sees": "Puppy holding an envelope",
+   "idea": 5,
+   "distinct": 8,
+   "small": 6,
+   "craft": 6,
+   "feel": 6,
+   "own": 6
+  },
+  "4g0a": {
+   "sees": "Two hands cupping a dot",
+   "idea": 4,
+   "distinct": 6,
+   "small": 7,
+   "craft": 7,
+   "feel": 7,
+   "own": 7
+  },
+  "1o0b": {
+   "sees": "Eye inside an open envelope",
+   "idea": 9,
+   "distinct": 8,
+   "small": 8,
+   "craft": 8,
+   "feel": 8,
+   "own": 9
+  },
+  "1o7a": {
+   "sees": "Open envelope with an eye",
+   "idea": 9,
+   "distinct": 5,
+   "small": 9,
+   "craft": 9,
+   "feel": 8,
+   "own": 8
+  },
+  "4o3a": {
+   "sees": "An eye framed by fingers",
+   "idea": 3,
+   "distinct": 5,
+   "small": 8,
+   "craft": 8,
+   "feel": 4,
+   "own": 4
+  },
+  "3o2d": {
+   "sees": "Fingerprint turning into text lines",
+   "idea": 7,
+   "distinct": 2,
+   "small": 5,
+   "craft": 6,
+   "feel": 7,
+   "own": 7
+  },
+  "6o6a": {
+   "sees": "Bird folded from blue paper",
+   "idea": 2,
+   "distinct": 7,
+   "small": 4,
+   "craft": 7,
+   "feel": 5,
+   "own": 5
+  },
+  "6o7d": {
+   "sees": "Bird shaped like a paper plane",
+   "idea": 2,
+   "distinct": 6,
+   "small": 3,
+   "craft": 5,
+   "feel": 5,
+   "own": 4
+  },
+  "6o0a": {
+   "sees": "Pointy origami bird",
+   "idea": 2,
+   "distinct": 7,
+   "small": 5,
+   "craft": 5,
+   "feel": 2,
+   "own": 3
+  },
+  "4o7d": {
+   "sees": "Eye cradled by two hands",
+   "idea": 4,
+   "distinct": 4,
+   "small": 9,
+   "craft": 9,
+   "feel": 7,
+   "own": 8
+  },
+  "1o3a": {
+   "sees": "Eye reading an open envelope",
+   "idea": 10,
+   "distinct": 6,
+   "small": 10,
+   "craft": 10,
+   "feel": 10,
+   "own": 10
+  },
+  "3o1a": {
+   "sees": "Fingerprint on a document",
+   "idea": 8,
+   "distinct": 9,
+   "small": 7,
+   "craft": 8,
+   "feel": 9,
+   "own": 9
+  },
+  "5g6c": {
+   "sees": "Face outlined by a speech bubble",
+   "idea": 6,
+   "distinct": 9,
+   "small": 6,
+   "craft": 7,
+   "feel": 8,
+   "own": 8
+  },
+  "2g7d": {
+   "sees": "Angular dog head",
+   "idea": 1,
+   "distinct": 3,
+   "small": 2,
+   "craft": 2,
+   "feel": 1,
+   "own": 1
+  },
+  "6o2a": {
+   "sees": "Little bird with paper wings",
+   "idea": 3,
+   "distinct": 8,
+   "small": 1,
+   "craft": 3,
+   "feel": 6,
+   "own": 3
+  },
+  "5g0a": {
+   "sees": "Talking head in silhouette",
+   "idea": 5,
+   "distinct": 1,
+   "small": 4,
+   "craft": 1,
+   "feel": 3,
+   "own": 2
+  },
+  "5o2a": {
+   "sees": "Woman's profile inside a speech bubble",
+   "idea": 6,
+   "distinct": 10,
+   "small": 3,
+   "craft": 4,
+   "feel": 6,
+   "own": 6
+  },
+  "4g3a": {
+   "sees": "Two hands forming an eye",
+   "idea": 4,
+   "distinct": 5,
+   "small": 5,
+   "craft": 6,
+   "feel": 5,
+   "own": 5
+  }
+ },
+ "top3": [
+  "1o3a",
+  "3o1a",
+  "1o0b"
+ ],
+ "worst": "2g7d",
+ "for": "The eye and open envelope suggest “read before sending” without a walkthrough. The silhouette stays recognizable from the browser tab to a dark-mode screenshot in the rollout guide.",
+ "against": "Without context, it could mean email tracking rather than personal approval, and the envelope makes the product look email-only."
+}

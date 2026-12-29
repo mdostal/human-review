@@ -1,0 +1,176 @@
+{
+ "judge": "Dark-Mode Night Owl",
+ "model": "anthropic/claude-sonnet-5.6",
+ "scores": {
+  "4o3a": {
+   "sees": "Eye held by two hands",
+   "idea": 6,
+   "distinct": 5,
+   "small": 7,
+   "craft": 6,
+   "feel": 7,
+   "own": 6
+  },
+  "2g7d": {
+   "sees": "Dog face, outlines lost on dark",
+   "idea": 1,
+   "distinct": 8,
+   "small": 4,
+   "craft": 3,
+   "feel": 4,
+   "own": 3
+  },
+  "6o2a": {
+   "sees": "Paper bird on little feet",
+   "idea": 2,
+   "distinct": 4,
+   "small": 4,
+   "craft": 4,
+   "feel": 6,
+   "own": 5
+  },
+  "2o6a": {
+   "sees": "Puppy holding an envelope",
+   "idea": 5,
+   "distinct": 3,
+   "small": 7,
+   "craft": 7,
+   "feel": 7,
+   "own": 5
+  },
+  "5g6c": {
+   "sees": "Head outline speech bubble",
+   "idea": 4,
+   "distinct": 4,
+   "small": 6,
+   "craft": 6,
+   "feel": 5,
+   "own": 5
+  },
+  "6o0a": {
+   "sees": "Origami swallow, half vanishing",
+   "idea": 2,
+   "distinct": 3,
+   "small": 5,
+   "craft": 5,
+   "feel": 5,
+   "own": 4
+  },
+  "5g0a": {
+   "sees": "Invisible head-shaped blob on dark",
+   "idea": 5,
+   "distinct": 7,
+   "small": 8,
+   "craft": 2,
+   "feel": 3,
+   "own": 2
+  },
+  "5o2a": {
+   "sees": "Hair salon or spa",
+   "idea": 3,
+   "distinct": 4,
+   "small": 8,
+   "craft": 7,
+   "feel": 4,
+   "own": 3
+  },
+  "3o2d": {
+   "sees": "Fingerprint turning into text lines",
+   "idea": 9,
+   "distinct": 8,
+   "small": 6,
+   "craft": 8,
+   "feel": 9,
+   "own": 8
+  },
+  "6o7d": {
+   "sees": "Folded paper bird",
+   "idea": 3,
+   "distinct": 3,
+   "small": 5,
+   "craft": 5,
+   "feel": 4,
+   "own": 4
+  },
+  "4g3a": {
+   "sees": "Eye of hands, top disappears",
+   "idea": 7,
+   "distinct": 5,
+   "small": 3,
+   "craft": 4,
+   "feel": 6,
+   "own": 4
+  },
+  "4g0a": {
+   "sees": "Two hands cupping a dot",
+   "idea": 6,
+   "distinct": 7,
+   "small": 4,
+   "craft": 4,
+   "feel": 7,
+   "own": 6
+  },
+  "1o3a": {
+   "sees": "Envelope with a watching eye",
+   "idea": 8,
+   "distinct": 5,
+   "small": 9,
+   "craft": 8,
+   "feel": 8,
+   "own": 8
+  },
+  "1o0b": {
+   "sees": "Outline envelope eye, gone on dark",
+   "idea": 7,
+   "distinct": 6,
+   "small": 2,
+   "craft": 2,
+   "feel": 5,
+   "own": 2
+  },
+  "6o6a": {
+   "sees": "Blue paper swan or bird",
+   "idea": 1,
+   "distinct": 2,
+   "small": 5,
+   "craft": 5,
+   "feel": 3,
+   "own": 3
+  },
+  "4o7d": {
+   "sees": "Caring hands around an eye",
+   "idea": 7,
+   "distinct": 6,
+   "small": 8,
+   "craft": 8,
+   "feel": 9,
+   "own": 7
+  },
+  "1o7a": {
+   "sees": "Open envelope with an eye",
+   "idea": 8,
+   "distinct": 6,
+   "small": 9,
+   "craft": 9,
+   "feel": 8,
+   "own": 9
+  },
+  "3o1a": {
+   "sees": "Fingerprint document, or a tombstone",
+   "idea": 8,
+   "distinct": 7,
+   "small": 6,
+   "craft": 7,
+   "feel": 6,
+   "own": 6
+  }
+ },
+ "top3": [
+  "1o7a",
+  "3o2d",
+  "1o3a"
+ ],
+ "worst": "5g0a",
+ "for": "S stays solid on dark, needs no hairline borders, reads at 18 px, and its light-blue eye glows gently without glare. Envelope plus eye says: read it before it goes.",
+ "against": "An eye peering from an envelope can suggest someone is reading your mail: surveillance, not your own careful check."
+}

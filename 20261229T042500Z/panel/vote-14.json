@@ -1,0 +1,14 @@
+{
+ "judge": "Reduced-Motion Sensitive User",
+ "model": "google/gemini-4-hydrogen",
+ "before": "1o7a",
+ "ranking": [
+  "1o7a",
+  "1o3a",
+  "3o1a",
+  "3o2d",
+  "4o7d"
+ ],
+ "answer": "Surveillance is a fair worry, and an envelope hints at mail, yet C stays completely still. Q and E pack thin stripes that shimmer and alias at 18 px when scrolling. C's solid, symmetrical blocks cause zero visual buzz, letting me verify outgoing items calmly in seconds.",
+ "must_fix": "Lift the outer dark blue slightly on dark backgrounds so the silhouette stays crisp without adding glare."
+}

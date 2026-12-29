@@ -1,0 +1,176 @@
+{
+ "judge": "Keyboard-Only Triage Speedrunner",
+ "model": "anthropic/claude-sonnet-5.6",
+ "scores": {
+  "2o6a": {
+   "sees": "Puppy holding an envelope, pet mail",
+   "idea": 2,
+   "distinct": 8,
+   "small": 6,
+   "craft": 6,
+   "feel": 7,
+   "own": 5
+  },
+  "6o6a": {
+   "sees": "Folded paper bird",
+   "idea": 4,
+   "distinct": 5,
+   "small": 5,
+   "craft": 6,
+   "feel": 7,
+   "own": 6
+  },
+  "3o2d": {
+   "sees": "Fingerprint turning into text lines",
+   "idea": 8,
+   "distinct": 7,
+   "small": 7,
+   "craft": 8,
+   "feel": 8,
+   "own": 8
+  },
+  "4g0a": {
+   "sees": "Eye made of two hands",
+   "idea": 5,
+   "distinct": 2,
+   "small": 4,
+   "craft": 4,
+   "feel": 5,
+   "own": 4
+  },
+  "3o1a": {
+   "sees": "Fingerprint on a document",
+   "idea": 9,
+   "distinct": 8,
+   "small": 8,
+   "craft": 9,
+   "feel": 9,
+   "own": 9
+  },
+  "5g0a": {
+   "sees": "Dark blob, face in chat bubble",
+   "idea": 3,
+   "distinct": 2,
+   "small": 8,
+   "craft": 2,
+   "feel": 2,
+   "own": 2
+  },
+  "1o0b": {
+   "sees": "Opened envelope with an eye",
+   "idea": 7,
+   "distinct": 5,
+   "small": 6,
+   "craft": 6,
+   "feel": 6,
+   "own": 5
+  },
+  "5g6c": {
+   "sees": "Baby or alien head bubble",
+   "idea": 4,
+   "distinct": 4,
+   "small": 6,
+   "craft": 5,
+   "feel": 4,
+   "own": 3
+  },
+  "1o7a": {
+   "sees": "Envelope watching me",
+   "idea": 6,
+   "distinct": 4,
+   "small": 8,
+   "craft": 7,
+   "feel": 6,
+   "own": 6
+  },
+  "6o7d": {
+   "sees": "Paper bird looking back",
+   "idea": 3,
+   "distinct": 6,
+   "small": 4,
+   "craft": 5,
+   "feel": 5,
+   "own": 4
+  },
+  "6o2a": {
+   "sees": "Sparrow made of paper planes",
+   "idea": 3,
+   "distinct": 5,
+   "small": 3,
+   "craft": 4,
+   "feel": 6,
+   "own": 4
+  },
+  "5o2a": {
+   "sees": "Hair salon or spa logo",
+   "idea": 2,
+   "distinct": 3,
+   "small": 5,
+   "craft": 4,
+   "feel": 3,
+   "own": 2
+  },
+  "6o0a": {
+   "sees": "Swallow or paper bird",
+   "idea": 2,
+   "distinct": 6,
+   "small": 4,
+   "craft": 7,
+   "feel": 4,
+   "own": 5
+  },
+  "4g3a": {
+   "sees": "Hands cupping an eye, charity",
+   "idea": 5,
+   "distinct": 2,
+   "small": 3,
+   "craft": 3,
+   "feel": 4,
+   "own": 3
+  },
+  "2g7d": {
+   "sees": "Jack Russell, vet clinic",
+   "idea": 1,
+   "distinct": 6,
+   "small": 5,
+   "craft": 3,
+   "feel": 3,
+   "own": 2
+  },
+  "4o3a": {
+   "sees": "Eye wrapped in gripping hands",
+   "idea": 4,
+   "distinct": 3,
+   "small": 7,
+   "craft": 5,
+   "feel": 3,
+   "own": 3
+  },
+  "1o3a": {
+   "sees": "Mail slot with an eye",
+   "idea": 6,
+   "distinct": 3,
+   "small": 9,
+   "craft": 8,
+   "feel": 5,
+   "own": 7
+  },
+  "4o7d": {
+   "sees": "Eye care or optician",
+   "idea": 5,
+   "distinct": 4,
+   "small": 7,
+   "craft": 7,
+   "feel": 7,
+   "own": 6
+  }
+ },
+ "top3": [
+  "3o1a",
+  "3o2d",
+  "1o3a"
+ ],
+ "worst": "2g7d",
+ "for": "Fingerprint plus lines of text says read it, then sign it. One solid shape, findable in a crowded tab bar instantly, and it holds in dark mode and one colour.",
+ "against": "At 18 px the lines mush into stripes, and it could pass for a notes or biometric-lock app."
+}

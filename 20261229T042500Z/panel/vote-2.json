@@ -1,0 +1,14 @@
+{
+ "judge": "Staff Engineer Peer",
+ "model": "google/gemini-4-hydrogen",
+ "before": "3o1a",
+ "ranking": [
+  "3o1a",
+  "3o2d",
+  "1o3a",
+  "1o7a",
+  "4o7d"
+ ],
+ "answer": "S stays first: it accurately models biometric sign-off on exact text lines without misrepresenting payments and comments as email. The 18px blur and dark-mode contrast drop are real asset bugs, not design flaws, and far easier to fix than C or J's surveillance envelope.",
+ "must_fix": "Use fewer, thicker negative-space cuts so the fingerprint and text lines stay legible at 18 pixels."
+}

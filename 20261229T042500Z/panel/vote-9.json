@@ -1,0 +1,14 @@
+{
+ "judge": "CLI + UI Hybrid Developer",
+ "model": "anthropic/claude-sonnet-5.6",
+ "before": "3o1a",
+ "ranking": [
+  "3o1a",
+  "1o3a",
+  "1o7a",
+  "3o2d",
+  "4o7d"
+ ],
+ "answer": "I'm holding J. The 18 px blur is real, but a simpler favicon can fix it. The envelope-eye marks are sharper, yet they suggest mail and watching. J says fingerprint on exact text, which covers payments and comments too.",
+ "must_fix": "Draw a small-size version with two thick fingerprint arcs and two or three widely spaced text lines, legible at 18 px, with a lighter blue fill for dark backgrounds."
+}

@@ -1,0 +1,14 @@
+{
+ "judge": "Small-Height Viewport User (1280x720)",
+ "model": "openai/gpt-6.2-sol",
+ "before": "1o3a",
+ "ranking": [
+  "1o3a",
+  "3o1a",
+  "1o7a",
+  "3o2d",
+  "4o7d"
+ ],
+ "answer": "H can look like mail monitoring, and the envelope undersells payments. I’d still pick it: its wide, simple shape reads in a shallow header without stealing space from the text and Approve button. S tells the fuller story, but its lines crowd together at tab size.",
+ "must_fix": "Use a lighter blue for the envelope in dark mode so its outline stays visible at tab size."
+}

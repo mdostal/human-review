@@ -1,0 +1,14 @@
+{
+ "judge": "Phone Commuter (390px Portrait)",
+ "model": "openai/gpt-6.2-sol",
+ "before": "1o3a",
+ "ranking": [
+  "3o1a",
+  "1o3a",
+  "1o7a",
+  "3o2d",
+  "4o7d"
+ ],
+ "answer": "I’d switch to Q. N is clearer at 18 px, but an eye in an envelope still says ‘someone’s reading my mail.’ In a 390 px sticky header, Q beside ‘Human Review’ says what I’m doing: approving the words, whether it’s an email, comment, or payment.",
+ "must_fix": "Simplify Q’s fingerprint and text lines so the white gaps stay distinct at 18 px."
+}

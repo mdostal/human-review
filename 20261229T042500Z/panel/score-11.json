@@ -1,0 +1,176 @@
+{
+ "judge": "Low-Vision Light-Mode User",
+ "model": "google/gemini-4-hydrogen",
+ "scores": {
+  "1o7a": {
+   "sees": "An envelope staring right at me",
+   "idea": 8,
+   "distinct": 5,
+   "small": 9,
+   "craft": 9,
+   "feel": 7,
+   "own": 8
+  },
+  "6o6a": {
+   "sees": "Blue paper bird about to fly",
+   "idea": 3,
+   "distinct": 4,
+   "small": 4,
+   "craft": 7,
+   "feel": 3,
+   "own": 5
+  },
+  "5g6c": {
+   "sees": "Faint thin outline of a head",
+   "idea": 4,
+   "distinct": 2,
+   "small": 2,
+   "craft": 3,
+   "feel": 4,
+   "own": 3
+  },
+  "6o2a": {
+   "sees": "Washed out blue bird perched awkwardly",
+   "idea": 2,
+   "distinct": 3,
+   "small": 2,
+   "craft": 2,
+   "feel": 2,
+   "own": 2
+  },
+  "4g3a": {
+   "sees": "Two hands around a faint dot",
+   "idea": 7,
+   "distinct": 4,
+   "small": 3,
+   "craft": 6,
+   "feel": 5,
+   "own": 4
+  },
+  "1o0b": {
+   "sees": "Thin envelope with a watching eye",
+   "idea": 7,
+   "distinct": 5,
+   "small": 6,
+   "craft": 3,
+   "feel": 6,
+   "own": 6
+  },
+  "4o3a": {
+   "sees": "Gentle hands framing a clear eye",
+   "idea": 9,
+   "distinct": 9,
+   "small": 9,
+   "craft": 10,
+   "feel": 10,
+   "own": 10
+  },
+  "2g7d": {
+   "sees": "Geometric cartoon terrier dog face",
+   "idea": 1,
+   "distinct": 7,
+   "small": 5,
+   "craft": 4,
+   "feel": 1,
+   "own": 2
+  },
+  "2o6a": {
+   "sees": "Cartoon puppy holding a mail envelope",
+   "idea": 5,
+   "distinct": 8,
+   "small": 5,
+   "craft": 6,
+   "feel": 3,
+   "own": 5
+  },
+  "5o2a": {
+   "sees": "Woman silhouette inside a blue circle",
+   "idea": 4,
+   "distinct": 7,
+   "small": 7,
+   "craft": 7,
+   "feel": 6,
+   "own": 7
+  },
+  "3o1a": {
+   "sees": "Fingerprint over lines on a badge",
+   "idea": 10,
+   "distinct": 10,
+   "small": 6,
+   "craft": 8,
+   "feel": 9,
+   "own": 9
+  },
+  "1o3a": {
+   "sees": "Soft rounded envelope with an eye",
+   "idea": 8,
+   "distinct": 6,
+   "small": 10,
+   "craft": 9,
+   "feel": 8,
+   "own": 8
+  },
+  "3o2d": {
+   "sees": "Fading blue fingerprint over loose lines",
+   "idea": 9,
+   "distinct": 6,
+   "small": 1,
+   "craft": 1,
+   "feel": 4,
+   "own": 1
+  },
+  "5g0a": {
+   "sees": "Heavy dark silhouette of a speaker",
+   "idea": 3,
+   "distinct": 1,
+   "small": 8,
+   "craft": 2,
+   "feel": 2,
+   "own": 4
+  },
+  "4g0a": {
+   "sees": "Hands holding a barely visible dot",
+   "idea": 6,
+   "distinct": 4,
+   "small": 3,
+   "craft": 5,
+   "feel": 5,
+   "own": 3
+  },
+  "6o0a": {
+   "sees": "Sharp origami bird looking back",
+   "idea": 2,
+   "distinct": 5,
+   "small": 4,
+   "craft": 4,
+   "feel": 2,
+   "own": 3
+  },
+  "6o7d": {
+   "sees": "Pale origami bird diving forward",
+   "idea": 1,
+   "distinct": 2,
+   "small": 1,
+   "craft": 1,
+   "feel": 1,
+   "own": 1
+  },
+  "4o7d": {
+   "sees": "Faded upper hand over dark dot",
+   "idea": 6,
+   "distinct": 3,
+   "small": 3,
+   "craft": 5,
+   "feel": 3,
+   "own": 2
+  }
+ },
+ "top3": [
+  "4o3a",
+  "3o1a",
+  "1o3a"
+ ],
+ "worst": "6o7d",
+ "for": "Strong dark-blue and navy contrast passes light-mode checks effortlessly without pale washouts. Two calm hands framing an attentive eye feel like a careful human editor, staying unmistakable at 18 px.",
+ "against": "Thin finger gaps blur slightly at 18 px, and the medium-blue hands lose contrast on dark backgrounds."
+}

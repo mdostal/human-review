@@ -1,0 +1,14 @@
+{
+ "judge": "Keyboard-Only Triage Speedrunner",
+ "model": "anthropic/claude-sonnet-5.6",
+ "before": "3o1a",
+ "ranking": [
+  "1o3a",
+  "3o1a",
+  "1o7a",
+  "3o2d",
+  "4o7d"
+ ],
+ "answer": "Changing my mind. E's thin lines mush into a striped pill at 18 px, and I hunt tabs by shape. S snaps out instantly in colour, dark and black. The surveillance worry is fair, but fixable.",
+ "must_fix": "Lower the upper lid so the eye looks down at the envelope, reading rather than staring at me. Keep the solid shapes and check it still reads at 18 px."
+}

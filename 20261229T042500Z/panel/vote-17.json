@@ -1,0 +1,14 @@
+{
+ "judge": "Split-Screen Laptop User (768px)",
+ "model": "google/gemini-4-hydrogen",
+ "before": "3o1a",
+ "ranking": [
+  "3o1a",
+  "1o3a",
+  "1o7a",
+  "3o2d",
+  "4o7d"
+ ],
+ "answer": "At 18 pixels the thin lines do crowd, yet A's solid badge still reads cleanly beside my editor without looking like email surveillance. E and P feel mail-only and watchful, while L's pale strokes wash out. A nails exact text plus biometric sign-off.",
+ "must_fix": "Use fewer, thicker negative-space lines so the fingerprint and text bars stay crisp at 18 pixels."
+}

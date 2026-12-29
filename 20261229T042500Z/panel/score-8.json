@@ -1,0 +1,176 @@
+{
+ "judge": "Multi-Tab Workflow Juggler",
+ "model": "google/gemini-4-hydrogen",
+ "scores": {
+  "5g0a": {
+   "sees": "Dark speech bubble with face profile",
+   "idea": 5,
+   "distinct": 5,
+   "small": 3,
+   "craft": 2,
+   "feel": 2,
+   "own": 3
+  },
+  "4g3a": {
+   "sees": "Eye made of two cupped hands",
+   "idea": 7,
+   "distinct": 4,
+   "small": 5,
+   "craft": 4,
+   "feel": 5,
+   "own": 5
+  },
+  "6o6a": {
+   "sees": "Origami bird or paper airplane",
+   "idea": 3,
+   "distinct": 3,
+   "small": 7,
+   "craft": 8,
+   "feel": 7,
+   "own": 7
+  },
+  "3o2d": {
+   "sees": "Fingerprint turning into lines of text",
+   "idea": 10,
+   "distinct": 10,
+   "small": 6,
+   "craft": 8,
+   "feel": 10,
+   "own": 9
+  },
+  "1o7a": {
+   "sees": "Envelope with a watching eye inside",
+   "idea": 9,
+   "distinct": 7,
+   "small": 9,
+   "craft": 9,
+   "feel": 8,
+   "own": 8
+  },
+  "2g7d": {
+   "sees": "Patchy blue and white dog face",
+   "idea": 1,
+   "distinct": 8,
+   "small": 2,
+   "craft": 2,
+   "feel": 2,
+   "own": 1
+  },
+  "5g6c": {
+   "sees": "Thin outline of a face bubble",
+   "idea": 4,
+   "distinct": 5,
+   "small": 1,
+   "craft": 3,
+   "feel": 5,
+   "own": 2
+  },
+  "6o2a": {
+   "sees": "Blue origami bird with tiny legs",
+   "idea": 3,
+   "distinct": 2,
+   "small": 4,
+   "craft": 4,
+   "feel": 4,
+   "own": 3
+  },
+  "1o3a": {
+   "sees": "Wide envelope with an open eye",
+   "idea": 9,
+   "distinct": 7,
+   "small": 10,
+   "craft": 10,
+   "feel": 9,
+   "own": 10
+  },
+  "5o2a": {
+   "sees": "Woman profile inside a blue circle",
+   "idea": 5,
+   "distinct": 6,
+   "small": 3,
+   "craft": 5,
+   "feel": 3,
+   "own": 3
+  },
+  "6o7d": {
+   "sees": "Paper plane shaped like a bird",
+   "idea": 2,
+   "distinct": 1,
+   "small": 5,
+   "craft": 5,
+   "feel": 3,
+   "own": 4
+  },
+  "4o7d": {
+   "sees": "Two-tone hands forming an eye",
+   "idea": 7,
+   "distinct": 4,
+   "small": 8,
+   "craft": 7,
+   "feel": 8,
+   "own": 8
+  },
+  "3o1a": {
+   "sees": "Rounded badge with fingerprint and lines",
+   "idea": 8,
+   "distinct": 9,
+   "small": 4,
+   "craft": 6,
+   "feel": 7,
+   "own": 6
+  },
+  "4g0a": {
+   "sees": "Hands forming an eye, dark top",
+   "idea": 6,
+   "distinct": 3,
+   "small": 4,
+   "craft": 4,
+   "feel": 4,
+   "own": 4
+  },
+  "6o0a": {
+   "sees": "Folded paper bird sitting down",
+   "idea": 3,
+   "distinct": 3,
+   "small": 6,
+   "craft": 5,
+   "feel": 6,
+   "own": 5
+  },
+  "2o6a": {
+   "sees": "Cartoon dog holding an envelope",
+   "idea": 4,
+   "distinct": 7,
+   "small": 3,
+   "craft": 1,
+   "feel": 1,
+   "own": 1
+  },
+  "4o3a": {
+   "sees": "Blue hands cupped around dark pupil",
+   "idea": 6,
+   "distinct": 4,
+   "small": 7,
+   "craft": 7,
+   "feel": 6,
+   "own": 6
+  },
+  "1o0b": {
+   "sees": "Outlined envelope with an eye",
+   "idea": 8,
+   "distinct": 6,
+   "small": 2,
+   "craft": 3,
+   "feel": 4,
+   "own": 2
+  }
+ },
+ "top3": [
+  "1o3a",
+  "3o2d",
+  "1o7a"
+ ],
+ "worst": "2g7d",
+ "for": "Stays razor-sharp at 18 pixels in a crowded tab bar and pops cleanly in dark mode. The eye inside an envelope clearly signals human review of outgoing messages without feeling alarming, making it effortless to spot all day.",
+ "against": "Focuses on email more than payments or comments, and an eye in an envelope can look like a generic read-receipt or tracking icon."
+}

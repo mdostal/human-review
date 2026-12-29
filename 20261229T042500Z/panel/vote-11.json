@@ -1,0 +1,14 @@
+{
+ "judge": "Low-Vision Light-Mode User",
+ "model": "google/gemini-4-hydrogen",
+ "before": "4o3a",
+ "ranking": [
+  "1o7a",
+  "1o3a",
+  "3o1a",
+  "3o2d",
+  "4o7d"
+ ],
+ "answer": "You argue A feels like mail surveillance while L and N show text approval. With G gone, I'm choosing A anyway: N's pale arcs fail WCAG contrast on white, and L's thin gaps blur at 18px. In light mode, A's bold silhouette and open eye remain effortlessly legible.",
+ "must_fix": "Darken the light-blue iris for stronger contrast and soften the staring pupil so it reads as calm review, not surveillance."
+}

@@ -1,0 +1,176 @@
+{
+ "judge": "Empty-State & Onboarding Specialist",
+ "model": "openai/gpt-6.2-sol",
+ "scores": {
+  "4g3a": {
+   "sees": "Two hands cupping an eye",
+   "idea": 8,
+   "distinct": 9,
+   "small": 6,
+   "craft": 7,
+   "feel": 7,
+   "own": 7
+  },
+  "6o0a": {
+   "sees": "Angular bird with a long tail",
+   "idea": 4,
+   "distinct": 4,
+   "small": 3,
+   "craft": 3,
+   "feel": 3,
+   "own": 3
+  },
+  "6o7d": {
+   "sees": "Bird folded from a paper plane",
+   "idea": 4,
+   "distinct": 9,
+   "small": 2,
+   "craft": 5,
+   "feel": 4,
+   "own": 5
+  },
+  "4g0a": {
+   "sees": "Hands around a blue dot",
+   "idea": 7,
+   "distinct": 5,
+   "small": 8,
+   "craft": 6,
+   "feel": 6,
+   "own": 6
+  },
+  "3o2d": {
+   "sees": "Fingerprint above three lines",
+   "idea": 6,
+   "distinct": 3,
+   "small": 2,
+   "craft": 4,
+   "feel": 5,
+   "own": 4
+  },
+  "6o2a": {
+   "sees": "Paper airplane with little feet",
+   "idea": 5,
+   "distinct": 6,
+   "small": 3,
+   "craft": 6,
+   "feel": 7,
+   "own": 6
+  },
+  "1o3a": {
+   "sees": "An eye inside an envelope",
+   "idea": 9,
+   "distinct": 2,
+   "small": 10,
+   "craft": 9,
+   "feel": 10,
+   "own": 9
+  },
+  "5o2a": {
+   "sees": "Woman’s profile in a chat bubble",
+   "idea": 3,
+   "distinct": 7,
+   "small": 6,
+   "craft": 5,
+   "feel": 4,
+   "own": 5
+  },
+  "1o0b": {
+   "sees": "A staring eye in an envelope",
+   "idea": 9,
+   "distinct": 3,
+   "small": 4,
+   "craft": 3,
+   "feel": 2,
+   "own": 2
+  },
+  "5g6c": {
+   "sees": "A bowed face in outline",
+   "idea": 2,
+   "distinct": 2,
+   "small": 4,
+   "craft": 2,
+   "feel": 3,
+   "own": 3
+  },
+  "2o6a": {
+   "sees": "A floppy-eared mail mascot",
+   "idea": 3,
+   "distinct": 5,
+   "small": 5,
+   "craft": 4,
+   "feel": 5,
+   "own": 4
+  },
+  "3o1a": {
+   "sees": "A fingerprint on a document",
+   "idea": 6,
+   "distinct": 8,
+   "small": 7,
+   "craft": 8,
+   "feel": 8,
+   "own": 8
+  },
+  "1o7a": {
+   "sees": "An eye peeking from open mail",
+   "idea": 10,
+   "distinct": 4,
+   "small": 9,
+   "craft": 10,
+   "feel": 9,
+   "own": 10
+  },
+  "2g7d": {
+   "sees": "A faceted dog face",
+   "idea": 1,
+   "distinct": 6,
+   "small": 1,
+   "craft": 1,
+   "feel": 1,
+   "own": 1
+  },
+  "5g0a": {
+   "sees": "A talking head in silhouette",
+   "idea": 2,
+   "distinct": 1,
+   "small": 7,
+   "craft": 2,
+   "feel": 2,
+   "own": 2
+  },
+  "4o7d": {
+   "sees": "A blue hand cradling an eye",
+   "idea": 8,
+   "distinct": 7,
+   "small": 9,
+   "craft": 9,
+   "feel": 9,
+   "own": 9
+  },
+  "6o6a": {
+   "sees": "A tidy origami bird",
+   "idea": 5,
+   "distinct": 8,
+   "small": 5,
+   "craft": 7,
+   "feel": 8,
+   "own": 8
+  },
+  "4o3a": {
+   "sees": "Two hands framing one eye",
+   "idea": 7,
+   "distinct": 10,
+   "small": 8,
+   "craft": 8,
+   "feel": 6,
+   "own": 7
+  }
+ },
+ "top3": [
+  "1o7a",
+  "1o3a",
+  "4o7d"
+ ],
+ "worst": "2g7d",
+ "for": "N gives a first-time user a useful cue: this is a message to look at, not a send button. The open envelope reads at tab size, and the rounded shapes feel calm on an empty screen.",
+ "against": "The eye can still read as surveillance, and the envelope makes a product that also reviews payments look like it only handles email."
+}

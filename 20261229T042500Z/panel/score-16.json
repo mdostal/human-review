@@ -1,0 +1,176 @@
+{
+ "judge": "Phone Commuter (390px Portrait)",
+ "model": "openai/gpt-6.2-sol",
+ "scores": {
+  "4o3a": {
+   "sees": "Two hands around an eye",
+   "idea": 7,
+   "distinct": 6,
+   "small": 7,
+   "craft": 7,
+   "feel": 6,
+   "own": 6
+  },
+  "3o2d": {
+   "sees": "Fingerprint over lines of text",
+   "idea": 6,
+   "distinct": 8,
+   "small": 6,
+   "craft": 7,
+   "feel": 7,
+   "own": 7
+  },
+  "4g3a": {
+   "sees": "An eye cupped by hands",
+   "idea": 7,
+   "distinct": 7,
+   "small": 5,
+   "craft": 6,
+   "feel": 5,
+   "own": 5
+  },
+  "5g6c": {
+   "sees": "A face inside a speech bubble",
+   "idea": 4,
+   "distinct": 6,
+   "small": 7,
+   "craft": 8,
+   "feel": 8,
+   "own": 7
+  },
+  "6o0a": {
+   "sees": "An origami bird sitting upright",
+   "idea": 2,
+   "distinct": 5,
+   "small": 5,
+   "craft": 6,
+   "feel": 5,
+   "own": 4
+  },
+  "4o7d": {
+   "sees": "A friendly eye between hands",
+   "idea": 8,
+   "distinct": 7,
+   "small": 8,
+   "craft": 9,
+   "feel": 9,
+   "own": 9
+  },
+  "6o2a": {
+   "sees": "A paper bird with feet",
+   "idea": 3,
+   "distinct": 5,
+   "small": 4,
+   "craft": 5,
+   "feel": 6,
+   "own": 5
+  },
+  "2g7d": {
+   "sees": "An angular dog face",
+   "idea": 1,
+   "distinct": 6,
+   "small": 3,
+   "craft": 4,
+   "feel": 3,
+   "own": 3
+  },
+  "4g0a": {
+   "sees": "An eye with wavy lids",
+   "idea": 6,
+   "distinct": 4,
+   "small": 6,
+   "craft": 5,
+   "feel": 4,
+   "own": 4
+  },
+  "1o7a": {
+   "sees": "An eye in an envelope",
+   "idea": 9,
+   "distinct": 8,
+   "small": 9,
+   "craft": 9,
+   "feel": 8,
+   "own": 9
+  },
+  "6o6a": {
+   "sees": "A bird folded from paper",
+   "idea": 3,
+   "distinct": 4,
+   "small": 6,
+   "craft": 7,
+   "feel": 6,
+   "own": 6
+  },
+  "6o7d": {
+   "sees": "A bird meets a paper plane",
+   "idea": 4,
+   "distinct": 7,
+   "small": 4,
+   "craft": 4,
+   "feel": 4,
+   "own": 4
+  },
+  "1o3a": {
+   "sees": "An eye inside open mail",
+   "idea": 10,
+   "distinct": 9,
+   "small": 10,
+   "craft": 10,
+   "feel": 10,
+   "own": 10
+  },
+  "2o6a": {
+   "sees": "A puppy holding an envelope",
+   "idea": 5,
+   "distinct": 10,
+   "small": 7,
+   "craft": 6,
+   "feel": 7,
+   "own": 6
+  },
+  "3o1a": {
+   "sees": "A fingerprint on a document",
+   "idea": 8,
+   "distinct": 9,
+   "small": 8,
+   "craft": 8,
+   "feel": 9,
+   "own": 8
+  },
+  "5o2a": {
+   "sees": "A woman in a chat bubble",
+   "idea": 5,
+   "distinct": 8,
+   "small": 1,
+   "craft": 3,
+   "feel": 7,
+   "own": 5
+  },
+  "1o0b": {
+   "sees": "An outlined envelope with an eye",
+   "idea": 9,
+   "distinct": 9,
+   "small": 5,
+   "craft": 8,
+   "feel": 8,
+   "own": 8
+  },
+  "5g0a": {
+   "sees": "A head-shaped chat bubble",
+   "idea": 2,
+   "distinct": 1,
+   "small": 2,
+   "craft": 1,
+   "feel": 1,
+   "own": 1
+  }
+ },
+ "top3": [
+  "1o3a",
+  "1o7a",
+  "3o1a"
+ ],
+ "worst": "5g0a",
+ "for": "I get “look before you send” in one glance. The open envelope and centered eye stay clear in a narrow phone header and a tiny tab, without needing a label or looking like a warning.",
+ "against": "The envelope makes it feel email-only, and the eye could mean someone is watching my mail rather than asking me to approve it."
+}

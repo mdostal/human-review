@@ -1,0 +1,176 @@
+{
+ "judge": "Touch-First Tablet Reviewer",
+ "model": "anthropic/claude-sonnet-5.6",
+ "scores": {
+  "5o2a": {
+   "sees": "Woman's profile, hair salon",
+   "idea": 2,
+   "distinct": 4,
+   "small": 5,
+   "craft": 6,
+   "feel": 3,
+   "own": 3
+  },
+  "3o1a": {
+   "sees": "Fingerprint over lines of text",
+   "idea": 9,
+   "distinct": 7,
+   "small": 7,
+   "craft": 8,
+   "feel": 8,
+   "own": 8
+  },
+  "1o3a": {
+   "sees": "Open envelope with an eye",
+   "idea": 7,
+   "distinct": 5,
+   "small": 9,
+   "craft": 8,
+   "feel": 6,
+   "own": 7
+  },
+  "5g6c": {
+   "sees": "Head outline as speech bubble",
+   "idea": 3,
+   "distinct": 5,
+   "small": 4,
+   "craft": 5,
+   "feel": 4,
+   "own": 3
+  },
+  "6o0a": {
+   "sees": "Folded paper bird",
+   "idea": 3,
+   "distinct": 4,
+   "small": 5,
+   "craft": 6,
+   "feel": 6,
+   "own": 5
+  },
+  "4o7d": {
+   "sees": "Two hands forming an eye",
+   "idea": 5,
+   "distinct": 5,
+   "small": 8,
+   "craft": 7,
+   "feel": 6,
+   "own": 6
+  },
+  "6o7d": {
+   "sees": "Origami bird, paper plane",
+   "idea": 4,
+   "distinct": 4,
+   "small": 5,
+   "craft": 6,
+   "feel": 7,
+   "own": 6
+  },
+  "2g7d": {
+   "sees": "Puppy face, pet app",
+   "idea": 1,
+   "distinct": 5,
+   "small": 3,
+   "craft": 5,
+   "feel": 3,
+   "own": 3
+  },
+  "2o6a": {
+   "sees": "Cartoon dog holding an envelope",
+   "idea": 4,
+   "distinct": 6,
+   "small": 6,
+   "craft": 6,
+   "feel": 4,
+   "own": 4
+  },
+  "1o7a": {
+   "sees": "Envelope with a watching eye",
+   "idea": 7,
+   "distinct": 5,
+   "small": 8,
+   "craft": 7,
+   "feel": 5,
+   "own": 6
+  },
+  "6o6a": {
+   "sees": "Paper bird, travel or social",
+   "idea": 3,
+   "distinct": 3,
+   "small": 5,
+   "craft": 7,
+   "feel": 6,
+   "own": 5
+  },
+  "6o2a": {
+   "sees": "Little bird made of paper",
+   "idea": 4,
+   "distinct": 4,
+   "small": 4,
+   "craft": 6,
+   "feel": 7,
+   "own": 6
+  },
+  "3o2d": {
+   "sees": "Fingerprint turning into text",
+   "idea": 10,
+   "distinct": 8,
+   "small": 6,
+   "craft": 8,
+   "feel": 9,
+   "own": 9
+  },
+  "5g0a": {
+   "sees": "Head-shaped chat bubble",
+   "idea": 2,
+   "distinct": 3,
+   "small": 7,
+   "craft": 4,
+   "feel": 3,
+   "own": 2
+  },
+  "1o0b": {
+   "sees": "Envelope with eye, mail spying",
+   "idea": 6,
+   "distinct": 5,
+   "small": 3,
+   "craft": 5,
+   "feel": 4,
+   "own": 4
+  },
+  "4g0a": {
+   "sees": "Hands around a dot, eye",
+   "idea": 4,
+   "distinct": 5,
+   "small": 5,
+   "craft": 6,
+   "feel": 5,
+   "own": 5
+  },
+  "4o3a": {
+   "sees": "Hands wrapped around an eye",
+   "idea": 5,
+   "distinct": 4,
+   "small": 7,
+   "craft": 6,
+   "feel": 5,
+   "own": 4
+  },
+  "4g3a": {
+   "sees": "Eye made of hands, charity",
+   "idea": 4,
+   "distinct": 4,
+   "small": 4,
+   "craft": 7,
+   "feel": 5,
+   "own": 5
+  }
+ },
+ "top3": [
+  "3o2d",
+  "3o1a",
+  "1o3a"
+ ],
+ "worst": "2g7d",
+ "for": "N shows both halves of the product: a fingerprint approving text, read line by line. It is calm, distinctive, friendly and not watchful, and stays clear in black.",
+ "against": "Its pale arcs and thin lines wash out and blur at 18 px; the browser tab needs a heavier, darker version."
+}

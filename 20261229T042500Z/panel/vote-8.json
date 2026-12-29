@@ -1,0 +1,14 @@
+{
+ "judge": "Multi-Tab Workflow Juggler",
+ "model": "google/gemini-4-hydrogen",
+ "before": "1o3a",
+ "ranking": [
+  "1o3a",
+  "1o7a",
+  "3o1a",
+  "3o2d",
+  "4o7d"
+ ],
+ "answer": "At 18px across thirty open tabs, N blurs into a striped block and D washes out. Yes, J leans mail-heavy and slightly watchful, but its solid silhouette stays razor-sharp in light or dark mode. Speed and clarity in a crowded tab bar win.",
+ "must_fix": "Brighten the outer blue slightly for dark tab bars and soften the staring pupil."
+}

@@ -1,0 +1,14 @@
+{
+ "judge": "Product Designer Auditing Consistency",
+ "model": "google/gemini-4-hydrogen",
+ "before": "3o1a",
+ "ranking": [
+  "3o1a",
+  "1o3a",
+  "1o7a",
+  "3o2d",
+  "4o7d"
+ ],
+ "answer": "R's tight cutouts crowd at 18 px and its blue dims on dark backgrounds. Still, R holds: it enforces uniform spacing and single-weight discipline. J and C read as mail surveillance, A has drifting bar lengths and washed-out arcs, and B pairs mismatched hand styles.",
+ "must_fix": "Widen the negative-space cutouts so the fingerprint and text lines stay distinct at 18 pixels."
+}

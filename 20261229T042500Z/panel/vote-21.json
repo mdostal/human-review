@@ -1,0 +1,14 @@
+{
+ "judge": "Linear/Raycast Minimalist",
+ "model": "anthropic/claude-sonnet-5.6",
+ "before": "3o1a",
+ "ranking": [
+  "3o1a",
+  "1o3a",
+  "3o2d",
+  "1o7a",
+  "4o7d"
+ ],
+ "answer": "Holding Q. The blur is real: its small-size hierarchy collapses into stripes. But that is stroke rhythm, which can be fixed. D and H are crisper, yet their staring eye says surveillance or mail. Q says read, then sign.",
+ "must_fix": "Cut to two fingerprint arcs and two text lines, with thicker strokes and equal gaps on a pixel grid, so it stays crisp at 18 px."
+}

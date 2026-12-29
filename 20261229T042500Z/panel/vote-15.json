@@ -1,0 +1,14 @@
+{
+ "judge": "Color-Blind Status Reader (Deuteranopia)",
+ "model": "anthropic/claude-sonnet-5.6",
+ "before": "3o1a",
+ "ranking": [
+  "3o1a",
+  "1o3a",
+  "1o7a",
+  "3o2d",
+  "4o7d"
+ ],
+ "answer": "I hold with D. At 18 px its fingerprint does blur, but the solid rounded shape stays findable, and it works in black, so nothing depends on hue. The dim dark-mode contrast is real and fixable. K's eye still feels like being watched.",
+ "must_fix": "Draw a small-size version with fewer, thicker lines (two arcs, two text bars), and use a lighter blue on dark backgrounds so the badge stands out by brightness."
+}

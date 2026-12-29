@@ -1,0 +1,176 @@
+{
+ "judge": "High-Volume Batch Processor",
+ "model": "openai/gpt-6.2-sol",
+ "scores": {
+  "4o7d": {
+   "sees": "An eye cupped by hands",
+   "idea": 6,
+   "distinct": 5,
+   "small": 8,
+   "craft": 8,
+   "feel": 8,
+   "own": 8
+  },
+  "2g7d": {
+   "sees": "A blue dog mascot",
+   "idea": 1,
+   "distinct": 7,
+   "small": 4,
+   "craft": 5,
+   "feel": 3,
+   "own": 2
+  },
+  "4g0a": {
+   "sees": "An eye with a floating pupil",
+   "idea": 5,
+   "distinct": 4,
+   "small": 7,
+   "craft": 7,
+   "feel": 7,
+   "own": 6
+  },
+  "6o7d": {
+   "sees": "A paper airplane with eyes",
+   "idea": 4,
+   "distinct": 6,
+   "small": 5,
+   "craft": 6,
+   "feel": 5,
+   "own": 5
+  },
+  "5g6c": {
+   "sees": "A face inside a speech bubble",
+   "idea": 3,
+   "distinct": 5,
+   "small": 6,
+   "craft": 7,
+   "feel": 6,
+   "own": 4
+  },
+  "2o6a": {
+   "sees": "A penguin holding an envelope",
+   "idea": 4,
+   "distinct": 8,
+   "small": 7,
+   "craft": 6,
+   "feel": 4,
+   "own": 4
+  },
+  "6o0a": {
+   "sees": "A folded paper bird",
+   "idea": 2,
+   "distinct": 4,
+   "small": 4,
+   "craft": 4,
+   "feel": 4,
+   "own": 3
+  },
+  "6o6a": {
+   "sees": "A bird shaped like Send",
+   "idea": 3,
+   "distinct": 3,
+   "small": 6,
+   "craft": 8,
+   "feel": 6,
+   "own": 5
+  },
+  "3o2d": {
+   "sees": "A fingerprint over lines of text",
+   "idea": 7,
+   "distinct": 6,
+   "small": 8,
+   "craft": 9,
+   "feel": 8,
+   "own": 8
+  },
+  "5g0a": {
+   "sees": "A head with no features",
+   "idea": 2,
+   "distinct": 2,
+   "small": 10,
+   "craft": 5,
+   "feel": 1,
+   "own": 1
+  },
+  "1o0b": {
+   "sees": "An eye in an open envelope",
+   "idea": 9,
+   "distinct": 8,
+   "small": 5,
+   "craft": 4,
+   "feel": 9,
+   "own": 9
+  },
+  "5o2a": {
+   "sees": "A salon logo",
+   "idea": 3,
+   "distinct": 7,
+   "small": 3,
+   "craft": 3,
+   "feel": 3,
+   "own": 3
+  },
+  "3o1a": {
+   "sees": "A fingerprint on a document",
+   "idea": 8,
+   "distinct": 9,
+   "small": 9,
+   "craft": 8,
+   "feel": 7,
+   "own": 7
+  },
+  "4g3a": {
+   "sees": "An eye made of fingerprints",
+   "idea": 5,
+   "distinct": 3,
+   "small": 2,
+   "craft": 2,
+   "feel": 5,
+   "own": 6
+  },
+  "4o3a": {
+   "sees": "An eye framed by fingers",
+   "idea": 6,
+   "distinct": 10,
+   "small": 6,
+   "craft": 6,
+   "feel": 7,
+   "own": 7
+  },
+  "6o2a": {
+   "sees": "A paper airplane with feet",
+   "idea": 4,
+   "distinct": 1,
+   "small": 1,
+   "craft": 1,
+   "feel": 2,
+   "own": 2
+  },
+  "1o7a": {
+   "sees": "A bright eye peeking from mail",
+   "idea": 10,
+   "distinct": 7,
+   "small": 9,
+   "craft": 9,
+   "feel": 9,
+   "own": 9
+  },
+  "1o3a": {
+   "sees": "An envelope with an eye",
+   "idea": 10,
+   "distinct": 8,
+   "small": 10,
+   "craft": 10,
+   "feel": 10,
+   "own": 10
+  }
+ },
+ "top3": [
+  "1o3a",
+  "1o7a",
+  "1o0b"
+ ],
+ "worst": "6o2a",
+ "for": "I can spot it in a crowded tab bar without slowing down. The eye in the envelope says ‘read before sending,’ and it still looks calm on the fiftieth review.",
+ "against": "It could mean read receipts, and the envelope makes payments and comments feel like afterthoughts."
+}

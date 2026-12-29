@@ -1,0 +1,14 @@
+{
+ "judge": "Non-Technical Operator / COO",
+ "model": "anthropic/claude-sonnet-5.6",
+ "before": "3o1a",
+ "ranking": [
+  "3o1a",
+  "3o2d",
+  "1o3a",
+  "1o7a",
+  "4o7d"
+ ],
+ "answer": "I'm holding with M. The blur at tab size is real, but fixable. Fingerprint plus text tells me to read, then approve. The eye envelopes look like someone reading my mail, and suggest email only, not payments or comments.",
+ "must_fix": "Redraw the small-size version with two thick fingerprint arcs and two thick text lines, wider gaps, so it doesn't blur into a striped jar or tombstone at 18 px."
+}

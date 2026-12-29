@@ -1,0 +1,14 @@
+{
+ "judge": "Screen-Reader Navigator",
+ "model": "openai/gpt-6.2-sol",
+ "before": "1o0b",
+ "ranking": [
+  "3o1a",
+  "3o2d",
+  "1o3a",
+  "1o7a",
+  "4o7d"
+ ],
+ "answer": "I’d switch from D to K. D makes review look like someone watching my inbox. K suggests my approval of specific lines, whether it’s an email, comment, or payment. The fingerprint is a cue, not a requirement; the accessible name should be “Human Review,” not “Fingerprint.”",
+ "must_fix": "Use fewer, wider cutouts in the 18 px favicon so the fingerprint and text lines stay distinct."
+}

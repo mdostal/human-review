@@ -1,0 +1,14 @@
+{
+ "judge": "Motion & Micro-Interaction Designer",
+ "model": "openai/gpt-6.2-sol",
+ "before": "1o3a",
+ "ranking": [
+  "3o1a",
+  "1o3a",
+  "3o2d",
+  "1o7a",
+  "4o7d"
+ ],
+ "answer": "I switch to P. J’s silhouette is clearer at tab size, but its watching eye makes the app feel like the observer, and the envelope limits it to mail. P keeps the same outline from review to approval; the text bars can settle in place without a bounce or badge swap.",
+ "must_fix": "Make an 18 px variant with fewer, wider-spaced cutouts so the fingerprint and text stay distinct."
+}

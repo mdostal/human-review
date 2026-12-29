@@ -1,0 +1,14 @@
+{
+ "judge": "Returning User After 30 Days",
+ "model": "google/gemini-4-hydrogen",
+ "before": "1o3a",
+ "ranking": [
+  "1o3a",
+  "1o7a",
+  "3o1a",
+  "3o2d",
+  "4o7d"
+ ],
+ "answer": "After 30 days away, I forget what tabs do. An eye in an envelope isn't creepy—it immediately tells me 'check this before it sends,' even if it skews toward mail. L and H blur at tab size and look like generic login locks, and Q looks like an optician.",
+ "must_fix": "Soften the staring pupil or add a small check cue so it clearly reads as personal review rather than surveillance or email-only."
+}

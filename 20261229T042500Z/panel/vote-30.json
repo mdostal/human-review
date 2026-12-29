@@ -1,0 +1,14 @@
+{
+ "judge": "Executive Sponsor Scanning a Demo",
+ "model": "anthropic/claude-sonnet-5.6",
+ "before": "3o1a",
+ "ranking": [
+  "3o1a",
+  "1o3a",
+  "1o7a",
+  "3o2d",
+  "4o7d"
+ ],
+ "answer": "I hold with N. The tab-size blur is real, but on a hero it says \"my fingerprint signs these exact words\" within ten seconds. A and B read faster, but as mail or someone watching, which is the wrong story for payments and comments.",
+ "must_fix": "Make a small-size version with two or three thicker text lines, wider gaps and a bolder fingerprint, so it reads at 18 px instead of as a striped jar."
+}

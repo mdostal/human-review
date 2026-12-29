@@ -1,0 +1,176 @@
+{
+ "judge": "Non-Technical Operator / COO",
+ "model": "anthropic/claude-sonnet-5.6",
+ "scores": {
+  "6o2a": {
+   "sees": "A little blue paper bird",
+   "idea": 2,
+   "distinct": 5,
+   "small": 4,
+   "craft": 5,
+   "feel": 7,
+   "own": 6
+  },
+  "6o7d": {
+   "sees": "Origami bird, maybe a messaging app",
+   "idea": 2,
+   "distinct": 5,
+   "small": 6,
+   "craft": 5,
+   "feel": 6,
+   "own": 5
+  },
+  "5g0a": {
+   "sees": "Chat bubble with a face",
+   "idea": 4,
+   "distinct": 3,
+   "small": 10,
+   "craft": 4,
+   "feel": 2,
+   "own": 2
+  },
+  "2g7d": {
+   "sees": "A dog; pet shop or vet",
+   "idea": 1,
+   "distinct": 6,
+   "small": 3,
+   "craft": 3,
+   "feel": 3,
+   "own": 2
+  },
+  "4o7d": {
+   "sees": "Eye care or charity hands",
+   "idea": 5,
+   "distinct": 3,
+   "small": 5,
+   "craft": 7,
+   "feel": 8,
+   "own": 7
+  },
+  "4g0a": {
+   "sees": "Eye clinic with two hands",
+   "idea": 4,
+   "distinct": 2,
+   "small": 5,
+   "craft": 7,
+   "feel": 5,
+   "own": 5
+  },
+  "6o0a": {
+   "sees": "A bird, looking up",
+   "idea": 2,
+   "distinct": 5,
+   "small": 7,
+   "craft": 7,
+   "feel": 7,
+   "own": 6
+  },
+  "5g6c": {
+   "sees": "Head outline, therapy or skincare",
+   "idea": 3,
+   "distinct": 4,
+   "small": 4,
+   "craft": 4,
+   "feel": 3,
+   "own": 3
+  },
+  "2o6a": {
+   "sees": "Puppy holding an envelope",
+   "idea": 5,
+   "distinct": 7,
+   "small": 8,
+   "craft": 8,
+   "feel": 6,
+   "own": 7
+  },
+  "1o0b": {
+   "sees": "Eye peeking inside an envelope",
+   "idea": 7,
+   "distinct": 7,
+   "small": 3,
+   "craft": 4,
+   "feel": 5,
+   "own": 4
+  },
+  "6o6a": {
+   "sees": "A duck or swallow",
+   "idea": 1,
+   "distinct": 4,
+   "small": 5,
+   "craft": 6,
+   "feel": 4,
+   "own": 5
+  },
+  "3o1a": {
+   "sees": "Fingerprint on a written page",
+   "idea": 9,
+   "distinct": 8,
+   "small": 6,
+   "craft": 8,
+   "feel": 9,
+   "own": 9
+  },
+  "3o2d": {
+   "sees": "Fingerprint turning into text lines",
+   "idea": 8,
+   "distinct": 9,
+   "small": 6,
+   "craft": 8,
+   "feel": 9,
+   "own": 8
+  },
+  "4o3a": {
+   "sees": "Eye held by hands, optician",
+   "idea": 5,
+   "distinct": 3,
+   "small": 4,
+   "craft": 6,
+   "feel": 5,
+   "own": 4
+  },
+  "1o7a": {
+   "sees": "Envelope with an eye: read mail",
+   "idea": 7,
+   "distinct": 6,
+   "small": 9,
+   "craft": 9,
+   "feel": 7,
+   "own": 8
+  },
+  "4g3a": {
+   "sees": "Two hands making an eye",
+   "idea": 4,
+   "distinct": 2,
+   "small": 3,
+   "craft": 6,
+   "feel": 4,
+   "own": 3
+  },
+  "1o3a": {
+   "sees": "Mail app watching me",
+   "idea": 6,
+   "distinct": 4,
+   "small": 9,
+   "craft": 9,
+   "feel": 6,
+   "own": 7
+  },
+  "5o2a": {
+   "sees": "Hair salon or spa",
+   "idea": 3,
+   "distinct": 6,
+   "small": 7,
+   "craft": 5,
+   "feel": 4,
+   "own": 4
+  }
+ },
+ "top3": [
+  "3o1a",
+  "3o2d",
+  "1o7a"
+ ],
+ "worst": "2g7d",
+ "for": "It says it plainly: my fingerprint on the exact words, line by line. It is calm, solid and one colour, and I'd know what the app does before reading anything.",
+ "against": "At tab size the lines blur into a striped jar or clipboard, and the fingerprint is easy to miss."
+}

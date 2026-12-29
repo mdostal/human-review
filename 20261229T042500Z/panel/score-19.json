@@ -1,0 +1,176 @@
+{
+ "judge": "Small-Height Viewport User (1280x720)",
+ "model": "openai/gpt-6.2-sol",
+ "scores": {
+  "5o2a": {
+   "sees": "Woman in a speech bubble",
+   "idea": 4,
+   "distinct": 8,
+   "small": 6,
+   "craft": 8,
+   "feel": 7,
+   "own": 7
+  },
+  "4o7d": {
+   "sees": "Eye cupped in two hands",
+   "idea": 5,
+   "distinct": 4,
+   "small": 8,
+   "craft": 8,
+   "feel": 6,
+   "own": 6
+  },
+  "4g0a": {
+   "sees": "An eye under a brow",
+   "idea": 5,
+   "distinct": 5,
+   "small": 8,
+   "craft": 7,
+   "feel": 6,
+   "own": 6
+  },
+  "1o0b": {
+   "sees": "An eye inside an envelope",
+   "idea": 9,
+   "distinct": 6,
+   "small": 5,
+   "craft": 5,
+   "feel": 5,
+   "own": 5
+  },
+  "6o7d": {
+   "sees": "Paper plane with a beak",
+   "idea": 6,
+   "distinct": 5,
+   "small": 4,
+   "craft": 6,
+   "feel": 6,
+   "own": 5
+  },
+  "3o2d": {
+   "sees": "Fingerprint turning into text lines",
+   "idea": 7,
+   "distinct": 7,
+   "small": 6,
+   "craft": 7,
+   "feel": 8,
+   "own": 8
+  },
+  "2g7d": {
+   "sees": "A dog in angular glasses",
+   "idea": 1,
+   "distinct": 6,
+   "small": 1,
+   "craft": 4,
+   "feel": 3,
+   "own": 2
+  },
+  "1o3a": {
+   "sees": "An eye reading an envelope",
+   "idea": 10,
+   "distinct": 8,
+   "small": 10,
+   "craft": 10,
+   "feel": 9,
+   "own": 10
+  },
+  "6o6a": {
+   "sees": "A folded paper bird",
+   "idea": 6,
+   "distinct": 7,
+   "small": 7,
+   "craft": 8,
+   "feel": 8,
+   "own": 8
+  },
+  "4o3a": {
+   "sees": "A staring eye with lashes",
+   "idea": 5,
+   "distinct": 2,
+   "small": 8,
+   "craft": 6,
+   "feel": 4,
+   "own": 4
+  },
+  "6o0a": {
+   "sees": "A bird with a cape",
+   "idea": 3,
+   "distinct": 5,
+   "small": 7,
+   "craft": 7,
+   "feel": 7,
+   "own": 7
+  },
+  "6o2a": {
+   "sees": "A paper plane with feet",
+   "idea": 6,
+   "distinct": 6,
+   "small": 5,
+   "craft": 6,
+   "feel": 7,
+   "own": 7
+  },
+  "2o6a": {
+   "sees": "A puppy holding an envelope",
+   "idea": 7,
+   "distinct": 9,
+   "small": 7,
+   "craft": 9,
+   "feel": 8,
+   "own": 8
+  },
+  "5g6c": {
+   "sees": "A face outlined like chat",
+   "idea": 4,
+   "distinct": 7,
+   "small": 3,
+   "craft": 3,
+   "feel": 5,
+   "own": 4
+  },
+  "5g0a": {
+   "sees": "A head-shaped black speech bubble",
+   "idea": 2,
+   "distinct": 1,
+   "small": 9,
+   "craft": 1,
+   "feel": 1,
+   "own": 1
+  },
+  "4g3a": {
+   "sees": "An eye made of fingerprints",
+   "idea": 4,
+   "distinct": 3,
+   "small": 2,
+   "craft": 2,
+   "feel": 2,
+   "own": 3
+  },
+  "3o1a": {
+   "sees": "Fingerprint above lines of text",
+   "idea": 8,
+   "distinct": 10,
+   "small": 9,
+   "craft": 9,
+   "feel": 10,
+   "own": 9
+  },
+  "1o7a": {
+   "sees": "An envelope with a watchful eye",
+   "idea": 9,
+   "distinct": 8,
+   "small": 10,
+   "craft": 9,
+   "feel": 9,
+   "own": 9
+  }
+ },
+ "top3": [
+  "1o3a",
+  "3o1a",
+  "1o7a"
+ ],
+ "worst": "5g0a",
+ "for": "I can still read “look at the message” at 18 px. H fits in a short header without pushing the text or Approve button down, and its plain pupil feels calmer than T’s shiny one.",
+ "against": "It could mean someone else is reading my email, and the envelope doesn’t suggest payments."
+}

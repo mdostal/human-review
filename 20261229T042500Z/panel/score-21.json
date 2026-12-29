@@ -1,0 +1,176 @@
+{
+ "judge": "Linear/Raycast Minimalist",
+ "model": "anthropic/claude-sonnet-5.6",
+ "scores": {
+  "4o7d": {
+   "sees": "Eye care charity, cupped hands",
+   "idea": 5,
+   "distinct": 3,
+   "small": 7,
+   "craft": 5,
+   "feel": 5,
+   "own": 3
+  },
+  "6o6a": {
+   "sees": "Origami penguin-swan",
+   "idea": 3,
+   "distinct": 5,
+   "small": 4,
+   "craft": 5,
+   "feel": 6,
+   "own": 6
+  },
+  "4g0a": {
+   "sees": "Eye clinic with hands",
+   "idea": 4,
+   "distinct": 2,
+   "small": 5,
+   "craft": 4,
+   "feel": 4,
+   "own": 2
+  },
+  "1o3a": {
+   "sees": "Envelope with an eye",
+   "idea": 6,
+   "distinct": 4,
+   "small": 9,
+   "craft": 8,
+   "feel": 5,
+   "own": 6
+  },
+  "6o0a": {
+   "sees": "Folded-paper bird",
+   "idea": 2,
+   "distinct": 6,
+   "small": 4,
+   "craft": 6,
+   "feel": 6,
+   "own": 5
+  },
+  "5o2a": {
+   "sees": "Hair salon or spa",
+   "idea": 2,
+   "distinct": 4,
+   "small": 6,
+   "craft": 3,
+   "feel": 3,
+   "own": 2
+  },
+  "1o0b": {
+   "sees": "Envelope that watches you",
+   "idea": 7,
+   "distinct": 6,
+   "small": 3,
+   "craft": 4,
+   "feel": 5,
+   "own": 4
+  },
+  "1o7a": {
+   "sees": "Spying on your mail",
+   "idea": 6,
+   "distinct": 2,
+   "small": 9,
+   "craft": 7,
+   "feel": 3,
+   "own": 4
+  },
+  "5g6c": {
+   "sees": "Head-shaped speech bubble, therapy app",
+   "idea": 3,
+   "distinct": 3,
+   "small": 5,
+   "craft": 5,
+   "feel": 4,
+   "own": 3
+  },
+  "6o2a": {
+   "sees": "Paper sparrow",
+   "idea": 2,
+   "distinct": 5,
+   "small": 3,
+   "craft": 4,
+   "feel": 7,
+   "own": 4
+  },
+  "2g7d": {
+   "sees": "Pet shop dog",
+   "idea": 1,
+   "distinct": 5,
+   "small": 2,
+   "craft": 2,
+   "feel": 3,
+   "own": 1
+  },
+  "4o3a": {
+   "sees": "Hands around an eye, NGO",
+   "idea": 5,
+   "distinct": 4,
+   "small": 7,
+   "craft": 6,
+   "feel": 4,
+   "own": 3
+  },
+  "5g0a": {
+   "sees": "Dark talking head silhouette",
+   "idea": 3,
+   "distinct": 3,
+   "small": 8,
+   "craft": 3,
+   "feel": 2,
+   "own": 2
+  },
+  "3o2d": {
+   "sees": "Fingerprint becoming lines of text",
+   "idea": 8,
+   "distinct": 8,
+   "small": 6,
+   "craft": 8,
+   "feel": 9,
+   "own": 8
+  },
+  "3o1a": {
+   "sees": "Fingerprint on a document",
+   "idea": 9,
+   "distinct": 7,
+   "small": 8,
+   "craft": 9,
+   "feel": 8,
+   "own": 9
+  },
+  "2o6a": {
+   "sees": "Cute puppy holding mail",
+   "idea": 4,
+   "distinct": 7,
+   "small": 7,
+   "craft": 7,
+   "feel": 7,
+   "own": 6
+  },
+  "6o7d": {
+   "sees": "Bird merged with paper plane",
+   "idea": 4,
+   "distinct": 6,
+   "small": 4,
+   "craft": 6,
+   "feel": 7,
+   "own": 5
+  },
+  "4g3a": {
+   "sees": "Two hands forming an eye",
+   "idea": 5,
+   "distinct": 2,
+   "small": 5,
+   "craft": 7,
+   "feel": 6,
+   "own": 5
+  }
+ },
+ "top3": [
+  "3o1a",
+  "3o2d",
+  "1o3a"
+ ],
+ "worst": "2g7d",
+ "for": "Fingerprint plus lines of text says read, then sign. One contained shape, consistent stroke rhythm, calm blue, and it holds on dark and in one colour.",
+ "against": "At 18 px the lines blur into a clipboard or padlock, and the fingerprint disappears."
+}

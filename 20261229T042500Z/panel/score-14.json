@@ -1,0 +1,176 @@
+{
+ "judge": "Reduced-Motion Sensitive User",
+ "model": "google/gemini-4-hydrogen",
+ "scores": {
+  "5g0a": {
+   "sees": "Speech bubble with human face edge",
+   "idea": 6,
+   "distinct": 7,
+   "small": 9,
+   "craft": 2,
+   "feel": 8,
+   "own": 7
+  },
+  "2g7d": {
+   "sees": "Spotted terrier dog face",
+   "idea": 4,
+   "distinct": 10,
+   "small": 8,
+   "craft": 10,
+   "feel": 7,
+   "own": 7
+  },
+  "1o7a": {
+   "sees": "Envelope with a single eye inside",
+   "idea": 10,
+   "distinct": 6,
+   "small": 10,
+   "craft": 9,
+   "feel": 10,
+   "own": 10
+  },
+  "5o2a": {
+   "sees": "Woman looking down inside blue circle",
+   "idea": 5,
+   "distinct": 9,
+   "small": 7,
+   "craft": 8,
+   "feel": 9,
+   "own": 9
+  },
+  "3o2d": {
+   "sees": "Blue fingerprint melting into text lines",
+   "idea": 8,
+   "distinct": 6,
+   "small": 1,
+   "craft": 5,
+   "feel": 1,
+   "own": 5
+  },
+  "2o6a": {
+   "sees": "Puppy holding an envelope in mouth",
+   "idea": 7,
+   "distinct": 9,
+   "small": 3,
+   "craft": 6,
+   "feel": 7,
+   "own": 6
+  },
+  "4o3a": {
+   "sees": "Two hands cupping a dark eye",
+   "idea": 5,
+   "distinct": 3,
+   "small": 6,
+   "craft": 5,
+   "feel": 4,
+   "own": 4
+  },
+  "5g6c": {
+   "sees": "Outlined speech bubble shaped like face",
+   "idea": 6,
+   "distinct": 7,
+   "small": 6,
+   "craft": 3,
+   "feel": 8,
+   "own": 8
+  },
+  "6o0a": {
+   "sees": "Origami bird perched looking upward",
+   "idea": 2,
+   "distinct": 8,
+   "small": 5,
+   "craft": 7,
+   "feel": 6,
+   "own": 6
+  },
+  "4o7d": {
+   "sees": "Yin-yang hands around a dark pupil",
+   "idea": 4,
+   "distinct": 2,
+   "small": 3,
+   "craft": 4,
+   "feel": 3,
+   "own": 3
+  },
+  "1o3a": {
+   "sees": "Wide envelope with an eye inside",
+   "idea": 9,
+   "distinct": 5,
+   "small": 9,
+   "craft": 9,
+   "feel": 9,
+   "own": 9
+  },
+  "6o2a": {
+   "sees": "Paper-plane bird standing on two legs",
+   "idea": 2,
+   "distinct": 8,
+   "small": 5,
+   "craft": 8,
+   "feel": 6,
+   "own": 7
+  },
+  "6o6a": {
+   "sees": "Paper-plane bird swooping to the left",
+   "idea": 1,
+   "distinct": 4,
+   "small": 4,
+   "craft": 7,
+   "feel": 3,
+   "own": 4
+  },
+  "1o0b": {
+   "sees": "Outlined envelope with a big eye",
+   "idea": 9,
+   "distinct": 5,
+   "small": 8,
+   "craft": 2,
+   "feel": 5,
+   "own": 5
+  },
+  "3o1a": {
+   "sees": "Tombstone badge of fingerprint and stripes",
+   "idea": 7,
+   "distinct": 4,
+   "small": 1,
+   "craft": 3,
+   "feel": 1,
+   "own": 1
+  },
+  "6o7d": {
+   "sees": "Paper-plane bird flying fast left",
+   "idea": 1,
+   "distinct": 3,
+   "small": 4,
+   "craft": 6,
+   "feel": 2,
+   "own": 2
+  },
+  "4g3a": {
+   "sees": "Two hands holding a glowing dot",
+   "idea": 3,
+   "distinct": 2,
+   "small": 2,
+   "craft": 4,
+   "feel": 4,
+   "own": 3
+  },
+  "4g0a": {
+   "sees": "Hands around a tiny floating dot",
+   "idea": 3,
+   "distinct": 1,
+   "small": 2,
+   "craft": 1,
+   "feel": 2,
+   "own": 1
+  }
+ },
+ "top3": [
+  "1o7a",
+  "1o3a",
+  "5o2a"
+ ],
+ "worst": "4g0a",
+ "for": "C immediately communicates reading your message before sending, with calm symmetry and zero visual buzz. Its solid shapes stay crisp at 18 px, in one colour, and on dark backgrounds, giving a steady, unhurried anchor for daily checks.",
+ "against": "An eye inside an envelope can feel like surveillance rather than personal review, and the dark blue outer shape dims slightly on black backgrounds."
+}

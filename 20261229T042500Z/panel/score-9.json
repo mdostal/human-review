@@ -1,0 +1,176 @@
+{
+ "judge": "CLI + UI Hybrid Developer",
+ "model": "anthropic/claude-sonnet-5.6",
+ "scores": {
+  "1o3a": {
+   "sees": "open envelope with an eye",
+   "idea": 8,
+   "distinct": 5,
+   "small": 9,
+   "craft": 8,
+   "feel": 8,
+   "own": 8
+  },
+  "5g0a": {
+   "sees": "head-shaped chat bubble blob",
+   "idea": 2,
+   "distinct": 2,
+   "small": 9,
+   "craft": 2,
+   "feel": 2,
+   "own": 2
+  },
+  "6o2a": {
+   "sees": "paper bird with little feet",
+   "idea": 6,
+   "distinct": 7,
+   "small": 4,
+   "craft": 5,
+   "feel": 7,
+   "own": 6
+  },
+  "4g3a": {
+   "sees": "two hands making an eye",
+   "idea": 5,
+   "distinct": 5,
+   "small": 5,
+   "craft": 5,
+   "feel": 5,
+   "own": 4
+  },
+  "3o2d": {
+   "sees": "fingerprint turning into text lines",
+   "idea": 9,
+   "distinct": 7,
+   "small": 7,
+   "craft": 8,
+   "feel": 9,
+   "own": 8
+  },
+  "4o7d": {
+   "sees": "hands around an eye",
+   "idea": 4,
+   "distinct": 3,
+   "small": 7,
+   "craft": 7,
+   "feel": 6,
+   "own": 6
+  },
+  "2o6a": {
+   "sees": "cartoon dog carrying a letter",
+   "idea": 6,
+   "distinct": 8,
+   "small": 8,
+   "craft": 7,
+   "feel": 7,
+   "own": 7
+  },
+  "6o0a": {
+   "sees": "origami bird, sharp angles",
+   "idea": 4,
+   "distinct": 6,
+   "small": 6,
+   "craft": 6,
+   "feel": 6,
+   "own": 5
+  },
+  "3o1a": {
+   "sees": "fingerprint on a text page",
+   "idea": 9,
+   "distinct": 8,
+   "small": 9,
+   "craft": 9,
+   "feel": 8,
+   "own": 9
+  },
+  "1o7a": {
+   "sees": "envelope with a watching eye",
+   "idea": 8,
+   "distinct": 6,
+   "small": 8,
+   "craft": 9,
+   "feel": 9,
+   "own": 8
+  },
+  "5g6c": {
+   "sees": "head outline, wellness or therapy app",
+   "idea": 3,
+   "distinct": 3,
+   "small": 3,
+   "craft": 4,
+   "feel": 4,
+   "own": 3
+  },
+  "6o7d": {
+   "sees": "paper-plane bird",
+   "idea": 6,
+   "distinct": 8,
+   "small": 5,
+   "craft": 7,
+   "feel": 7,
+   "own": 6
+  },
+  "4g0a": {
+   "sees": "hands cupping a dot, eye",
+   "idea": 5,
+   "distinct": 4,
+   "small": 4,
+   "craft": 6,
+   "feel": 5,
+   "own": 5
+  },
+  "4o3a": {
+   "sees": "eye held by hands, surveillance-ish",
+   "idea": 4,
+   "distinct": 3,
+   "small": 6,
+   "craft": 6,
+   "feel": 4,
+   "own": 4
+  },
+  "5o2a": {
+   "sees": "hair salon or beauty app",
+   "idea": 2,
+   "distinct": 4,
+   "small": 7,
+   "craft": 4,
+   "feel": 3,
+   "own": 2
+  },
+  "1o0b": {
+   "sees": "outlined envelope with an eye",
+   "idea": 8,
+   "distinct": 5,
+   "small": 5,
+   "craft": 5,
+   "feel": 6,
+   "own": 5
+  },
+  "6o6a": {
+   "sees": "folded paper bird, messenger",
+   "idea": 5,
+   "distinct": 7,
+   "small": 6,
+   "craft": 8,
+   "feel": 8,
+   "own": 7
+  },
+  "2g7d": {
+   "sees": "dog face, looks muzzled",
+   "idea": 3,
+   "distinct": 6,
+   "small": 4,
+   "craft": 3,
+   "feel": 4,
+   "own": 3
+  }
+ },
+ "top3": [
+  "3o1a",
+  "1o7a",
+  "3o2d"
+ ],
+ "worst": "5g0a",
+ "for": "Fingerprint over lines of text says read it all, then approve with your finger. A solid silhouette stays recognisable in a tab, on dark and in one colour.",
+ "against": "The rounded-top slab can read as a tombstone, and at 18 px the lines blur into a generic document."
+}

@@ -1,0 +1,176 @@
+{
+ "judge": "Typography & Editorial Critic",
+ "model": "google/gemini-4-hydrogen",
+ "scores": {
+  "4g3a": {
+   "sees": "Hands cupping a glowing eye",
+   "idea": 4,
+   "distinct": 4,
+   "small": 4,
+   "craft": 5,
+   "feel": 4,
+   "own": 4
+  },
+  "5o2a": {
+   "sees": "Hair salon logo or quiet reader",
+   "idea": 5,
+   "distinct": 6,
+   "small": 6,
+   "craft": 6,
+   "feel": 8,
+   "own": 6
+  },
+  "5g0a": {
+   "sees": "Dark speech bubble with face profile",
+   "idea": 6,
+   "distinct": 7,
+   "small": 10,
+   "craft": 5,
+   "feel": 7,
+   "own": 7
+  },
+  "2g7d": {
+   "sees": "Low-poly guard dog staring straight",
+   "idea": 3,
+   "distinct": 8,
+   "small": 3,
+   "craft": 4,
+   "feel": 2,
+   "own": 3
+  },
+  "5g6c": {
+   "sees": "Monoline face inside a speech bubble",
+   "idea": 6,
+   "distinct": 6,
+   "small": 8,
+   "craft": 10,
+   "feel": 9,
+   "own": 9
+  },
+  "4o7d": {
+   "sees": "Two hands framing a dark pupil",
+   "idea": 4,
+   "distinct": 3,
+   "small": 5,
+   "craft": 7,
+   "feel": 4,
+   "own": 5
+  },
+  "6o0a": {
+   "sees": "Paper-folded bird looking back",
+   "idea": 2,
+   "distinct": 2,
+   "small": 3,
+   "craft": 3,
+   "feel": 3,
+   "own": 3
+  },
+  "3o1a": {
+   "sees": "Fingerprint stacked atop horizontal text lines",
+   "idea": 9,
+   "distinct": 9,
+   "small": 7,
+   "craft": 8,
+   "feel": 8,
+   "own": 8
+  },
+  "1o3a": {
+   "sees": "Watching eye inside a sealed envelope",
+   "idea": 8,
+   "distinct": 5,
+   "small": 8,
+   "craft": 6,
+   "feel": 5,
+   "own": 5
+  },
+  "4g0a": {
+   "sees": "Cupped hands around a pale dot",
+   "idea": 3,
+   "distinct": 3,
+   "small": 4,
+   "craft": 4,
+   "feel": 4,
+   "own": 4
+  },
+  "6o2a": {
+   "sees": "Origami paper-plane bird with tiny feet",
+   "idea": 2,
+   "distinct": 2,
+   "small": 2,
+   "craft": 2,
+   "feel": 3,
+   "own": 2
+  },
+  "3o2d": {
+   "sees": "Fingerprint dissolving into clean text lines",
+   "idea": 10,
+   "distinct": 10,
+   "small": 7,
+   "craft": 9,
+   "feel": 10,
+   "own": 10
+  },
+  "1o0b": {
+   "sees": "Thin-outlined envelope with staring eye",
+   "idea": 7,
+   "distinct": 4,
+   "small": 4,
+   "craft": 3,
+   "feel": 5,
+   "own": 4
+  },
+  "6o6a": {
+   "sees": "Blue origami bird facing left",
+   "idea": 2,
+   "distinct": 2,
+   "small": 2,
+   "craft": 2,
+   "feel": 3,
+   "own": 2
+  },
+  "2o6a": {
+   "sees": "Cartoon puppy clutching an envelope",
+   "idea": 5,
+   "distinct": 7,
+   "small": 6,
+   "craft": 4,
+   "feel": 1,
+   "own": 1
+  },
+  "4o3a": {
+   "sees": "Finger-textured hands forming an eye",
+   "idea": 4,
+   "distinct": 3,
+   "small": 5,
+   "craft": 7,
+   "feel": 5,
+   "own": 6
+  },
+  "6o7d": {
+   "sees": "Jagged paper-plane bird in flight",
+   "idea": 1,
+   "distinct": 1,
+   "small": 1,
+   "craft": 1,
+   "feel": 2,
+   "own": 2
+  },
+  "1o7a": {
+   "sees": "Bold envelope hiding a staring eye",
+   "idea": 8,
+   "distinct": 5,
+   "small": 9,
+   "craft": 8,
+   "feel": 6,
+   "own": 7
+  }
+ },
+ "top3": [
+  "3o2d",
+  "3o1a",
+  "5g6c"
+ ],
+ "worst": "6o7d",
+ "for": "M pairs a fingerprint with clean horizontal bars like typeset lines, expressing both careful reading and deliberate approval. Its airy line rhythm feels calm, plain, and editorial, never alarming, and sits comfortably beside crisp interface typography every day.",
+ "against": "At 18 pixels the thin horizontal strokes alias slightly, and on dark backgrounds the deep blue lower bars lose contrast against black."
+}

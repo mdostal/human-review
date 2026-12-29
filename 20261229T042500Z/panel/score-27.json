@@ -1,0 +1,176 @@
+{
+ "judge": "Enterprise Architect",
+ "model": "anthropic/claude-sonnet-5.6",
+ "scores": {
+  "3o1a": {
+   "sees": "Fingerprint over a text document",
+   "idea": 9,
+   "distinct": 8,
+   "small": 7,
+   "craft": 8,
+   "feel": 9,
+   "own": 9
+  },
+  "4g0a": {
+   "sees": "Eye made of two hands",
+   "idea": 6,
+   "distinct": 3,
+   "small": 4,
+   "craft": 4,
+   "feel": 4,
+   "own": 4
+  },
+  "3o2d": {
+   "sees": "Fingerprint turning into text lines",
+   "idea": 8,
+   "distinct": 7,
+   "small": 7,
+   "craft": 8,
+   "feel": 8,
+   "own": 8
+  },
+  "6o2a": {
+   "sees": "Folded paper bird, perched",
+   "idea": 3,
+   "distinct": 6,
+   "small": 5,
+   "craft": 5,
+   "feel": 8,
+   "own": 7
+  },
+  "4o3a": {
+   "sees": "Eye wrapped in hands",
+   "idea": 5,
+   "distinct": 4,
+   "small": 8,
+   "craft": 7,
+   "feel": 4,
+   "own": 5
+  },
+  "6o6a": {
+   "sees": "Origami swallow",
+   "idea": 3,
+   "distinct": 5,
+   "small": 6,
+   "craft": 6,
+   "feel": 7,
+   "own": 6
+  },
+  "6o7d": {
+   "sees": "Paper-plane bird",
+   "idea": 4,
+   "distinct": 6,
+   "small": 5,
+   "craft": 5,
+   "feel": 7,
+   "own": 6
+  },
+  "5g6c": {
+   "sees": "Alien or fetus head outline",
+   "idea": 2,
+   "distinct": 2,
+   "small": 6,
+   "craft": 3,
+   "feel": 2,
+   "own": 2
+  },
+  "4o7d": {
+   "sees": "Hands cradling an eye",
+   "idea": 6,
+   "distinct": 3,
+   "small": 8,
+   "craft": 6,
+   "feel": 7,
+   "own": 7
+  },
+  "2o6a": {
+   "sees": "Puppy holding a letter",
+   "idea": 6,
+   "distinct": 7,
+   "small": 7,
+   "craft": 7,
+   "feel": 4,
+   "own": 3
+  },
+  "1o7a": {
+   "sees": "Envelope with an eye peeking",
+   "idea": 7,
+   "distinct": 4,
+   "small": 9,
+   "craft": 7,
+   "feel": 6,
+   "own": 6
+  },
+  "5o2a": {
+   "sees": "Hair salon woman profile",
+   "idea": 2,
+   "distinct": 2,
+   "small": 5,
+   "craft": 3,
+   "feel": 3,
+   "own": 3
+  },
+  "2g7d": {
+   "sees": "Jack Russell pet shop",
+   "idea": 1,
+   "distinct": 5,
+   "small": 6,
+   "craft": 4,
+   "feel": 3,
+   "own": 4
+  },
+  "5g0a": {
+   "sees": "Dark head-shaped speech bubble",
+   "idea": 4,
+   "distinct": 1,
+   "small": 9,
+   "craft": 3,
+   "feel": 1,
+   "own": 1
+  },
+  "1o0b": {
+   "sees": "Open envelope watching me",
+   "idea": 8,
+   "distinct": 6,
+   "small": 3,
+   "craft": 4,
+   "feel": 5,
+   "own": 4
+  },
+  "6o0a": {
+   "sees": "Swallow looking back",
+   "idea": 3,
+   "distinct": 5,
+   "small": 4,
+   "craft": 6,
+   "feel": 6,
+   "own": 5
+  },
+  "1o3a": {
+   "sees": "Envelope with an eye",
+   "idea": 7,
+   "distinct": 3,
+   "small": 9,
+   "craft": 9,
+   "feel": 6,
+   "own": 7
+  },
+  "4g3a": {
+   "sees": "Two hands forming an eye",
+   "idea": 5,
+   "distinct": 4,
+   "small": 4,
+   "craft": 5,
+   "feel": 5,
+   "own": 5
+  }
+ },
+ "top3": [
+  "3o1a",
+  "3o2d",
+  "1o3a"
+ ],
+ "worst": "5g0a",
+ "for": "A shows the whole flow in one mark: exact text, line by line, sealed by your fingerprint. It reads as a calm document and holds up in one colour and on light backgrounds.",
+ "against": "At 18 px the lines blur into a striped tombstone or generic document, and its dark-background contrast is weak."
+}

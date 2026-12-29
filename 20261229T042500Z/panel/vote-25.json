@@ -1,0 +1,14 @@
+{
+ "judge": "Empty-State & Onboarding Specialist",
+ "model": "openai/gpt-6.2-sol",
+ "before": "1o7a",
+ "ranking": [
+  "3o1a",
+  "3o2d",
+  "1o7a",
+  "1o3a",
+  "4o7d"
+ ],
+ "answer": "I’d switch from N to M. On a first-run screen with nothing to review, a watching envelope can make people wonder who’s reading their mail. M gives the walkthrough a better starting point: these are the lines you’ll approve, whether it’s an email, a comment, or a payment.",
+ "must_fix": "Make an 18 px variant with fewer, wider cutouts so the fingerprint and text lines stay distinct."
+}

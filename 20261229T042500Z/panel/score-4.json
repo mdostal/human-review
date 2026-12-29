@@ -1,0 +1,176 @@
+{
+ "judge": "Skeptical Open-Source Visitor",
+ "model": "openai/gpt-6.2-sol",
+ "scores": {
+  "6o6a": {
+   "sees": "Origami mail bird",
+   "idea": 3,
+   "distinct": 6,
+   "small": 7,
+   "craft": 7,
+   "feel": 6,
+   "own": 6
+  },
+  "5g0a": {
+   "sees": "Head inside a chat bubble",
+   "idea": 5,
+   "distinct": 7,
+   "small": 9,
+   "craft": 5,
+   "feel": 4,
+   "own": 4
+  },
+  "5g6c": {
+   "sees": "Someone thinking in a speech bubble",
+   "idea": 6,
+   "distinct": 8,
+   "small": 5,
+   "craft": 6,
+   "feel": 7,
+   "own": 7
+  },
+  "4g3a": {
+   "sees": "Two hands shielding an eye",
+   "idea": 6,
+   "distinct": 8,
+   "small": 6,
+   "craft": 8,
+   "feel": 6,
+   "own": 6
+  },
+  "6o7d": {
+   "sees": "Paper plane with a beak",
+   "idea": 2,
+   "distinct": 1,
+   "small": 4,
+   "craft": 4,
+   "feel": 5,
+   "own": 5
+  },
+  "2o6a": {
+   "sees": "Penguin delivering my mail",
+   "idea": 4,
+   "distinct": 9,
+   "small": 6,
+   "craft": 6,
+   "feel": 3,
+   "own": 3
+  },
+  "1o0b": {
+   "sees": "An eye inspecting an envelope",
+   "idea": 10,
+   "distinct": 7,
+   "small": 6,
+   "craft": 7,
+   "feel": 8,
+   "own": 9
+  },
+  "4g0a": {
+   "sees": "Privacy extension with an eye",
+   "idea": 5,
+   "distinct": 6,
+   "small": 8,
+   "craft": 8,
+   "feel": 5,
+   "own": 5
+  },
+  "4o7d": {
+   "sees": "Eye clinic logo",
+   "idea": 4,
+   "distinct": 5,
+   "small": 8,
+   "craft": 9,
+   "feel": 4,
+   "own": 4
+  },
+  "5o2a": {
+   "sees": "Meditation chatbot",
+   "idea": 3,
+   "distinct": 6,
+   "small": 5,
+   "craft": 5,
+   "feel": 3,
+   "own": 3
+  },
+  "4o3a": {
+   "sees": "An eye cupped by hands",
+   "idea": 6,
+   "distinct": 9,
+   "small": 7,
+   "craft": 8,
+   "feel": 7,
+   "own": 7
+  },
+  "1o3a": {
+   "sees": "An eye in open mail",
+   "idea": 9,
+   "distinct": 4,
+   "small": 9,
+   "craft": 9,
+   "feel": 9,
+   "own": 8
+  },
+  "3o2d": {
+   "sees": "Fingerprint turning into text",
+   "idea": 8,
+   "distinct": 8,
+   "small": 4,
+   "craft": 6,
+   "feel": 8,
+   "own": 7
+  },
+  "6o2a": {
+   "sees": "Little origami courier",
+   "idea": 4,
+   "distinct": 7,
+   "small": 5,
+   "craft": 7,
+   "feel": 7,
+   "own": 6
+  },
+  "1o7a": {
+   "sees": "An inbox that watches me",
+   "idea": 10,
+   "distinct": 4,
+   "small": 10,
+   "craft": 10,
+   "feel": 9,
+   "own": 9
+  },
+  "2g7d": {
+   "sees": "Polygon dog mascot",
+   "idea": 1,
+   "distinct": 3,
+   "small": 1,
+   "craft": 1,
+   "feel": 1,
+   "own": 1
+  },
+  "3o1a": {
+   "sees": "Fingerprint on a receipt",
+   "idea": 9,
+   "distinct": 10,
+   "small": 7,
+   "craft": 9,
+   "feel": 10,
+   "own": 10
+  },
+  "6o0a": {
+   "sees": "Angular pigeon mascot",
+   "idea": 2,
+   "distinct": 5,
+   "small": 8,
+   "craft": 5,
+   "feel": 5,
+   "own": 5
+  }
+ },
+ "top3": [
+  "3o1a",
+  "1o7a",
+  "1o3a"
+ ],
+ "worst": "2g7d",
+ "for": "The fingerprint and lines of text make this feel like signing off on something specific, not just unlocking an app. On a GitHub Pages landing page, it looks like a straightforward tool rather than a security brand.",
+ "against": "At tab size the lines blur, and without the name I might take it for a fingerprint-only login tool."
+}

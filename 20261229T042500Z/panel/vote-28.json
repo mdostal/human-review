@@ -1,0 +1,14 @@
+{
+ "judge": "Engineering Manager Evaluating Team Rollout",
+ "model": "openai/gpt-6.2-sol",
+ "before": "1o3a",
+ "ranking": [
+  "3o1a",
+  "1o3a",
+  "3o2d",
+  "1o7a",
+  "4o7d"
+ ],
+ "answer": "I’d switch from L to M. L wins in the tab bar, but if teammates assume it only handles email, they may never open the docs for payment approvals. M suggests signing off on what’s written without implying that someone else is watching.",
+ "must_fix": "Make a simplified 18-pixel favicon with fewer, wider cutouts so the fingerprint and text lines stay distinct."
+}

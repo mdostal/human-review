@@ -1,0 +1,14 @@
+{
+ "judge": "Enterprise Architect",
+ "model": "anthropic/claude-sonnet-5.6",
+ "before": "3o1a",
+ "ranking": [
+  "3o1a",
+  "3o2d",
+  "1o3a",
+  "1o7a",
+  "4o7d"
+ ],
+ "answer": "I hold with A. The small-size blur is real but fixable: its solid silhouette survives dark and one-colour use. Login confusion is weaker, since the text lines show what is being signed. S and L imply email only, misstating the integration scope.",
+ "must_fix": "Redraw for small sizes: two arcs and two or three text lines, with thicker strokes and wider gaps, so the fingerprint still reads at 18 px."
+}

@@ -1,0 +1,14 @@
+{
+ "judge": "Busy Startup Founder",
+ "model": "openai/gpt-6.2-sol",
+ "before": "1o3a",
+ "ranking": [
+  "3o1a",
+  "1o3a",
+  "3o2d",
+  "1o7a",
+  "4o7d"
+ ],
+ "answer": "I’d switch to D. S wins the tab-bar glance, but if my first thought is ‘who’s reading my email?’, it’s lost me. D gets me closer to ‘I sign off on these exact words’ without making payments and comments feel bolted on.",
+ "must_fix": "Use fewer, wider-spaced strokes in the favicon so the fingerprint and text stay distinct at 18 px."
+}

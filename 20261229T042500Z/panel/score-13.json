@@ -1,0 +1,176 @@
+{
+ "judge": "Screen-Reader Navigator",
+ "model": "openai/gpt-6.2-sol",
+ "scores": {
+  "2o6a": {
+   "sees": "Puppy holding an envelope",
+   "idea": 4,
+   "distinct": 6,
+   "small": 5,
+   "craft": 5,
+   "feel": 5,
+   "own": 3
+  },
+  "6o7d": {
+   "sees": "Bird folded from a paper plane",
+   "idea": 5,
+   "distinct": 5,
+   "small": 6,
+   "craft": 6,
+   "feel": 7,
+   "own": 6
+  },
+  "6o0a": {
+   "sees": "Angular blue bird",
+   "idea": 3,
+   "distinct": 4,
+   "small": 7,
+   "craft": 7,
+   "feel": 6,
+   "own": 7
+  },
+  "1o0b": {
+   "sees": "Eye inside an open envelope",
+   "idea": 10,
+   "distinct": 8,
+   "small": 8,
+   "craft": 8,
+   "feel": 10,
+   "own": 10
+  },
+  "5o2a": {
+   "sees": "Woman with a bun, looking down",
+   "idea": 2,
+   "distinct": 5,
+   "small": 2,
+   "craft": 2,
+   "feel": 2,
+   "own": 2
+  },
+  "5g0a": {
+   "sees": "Speech bubble with a face",
+   "idea": 7,
+   "distinct": 10,
+   "small": 6,
+   "craft": 7,
+   "feel": 8,
+   "own": 8
+  },
+  "4g0a": {
+   "sees": "Two hands around an eye",
+   "idea": 5,
+   "distinct": 3,
+   "small": 7,
+   "craft": 6,
+   "feel": 6,
+   "own": 5
+  },
+  "4o7d": {
+   "sees": "Eye held between two hands",
+   "idea": 6,
+   "distinct": 1,
+   "small": 9,
+   "craft": 9,
+   "feel": 7,
+   "own": 8
+  },
+  "4g3a": {
+   "sees": "Eye made of fingerprint ridges",
+   "idea": 4,
+   "distinct": 6,
+   "small": 5,
+   "craft": 4,
+   "feel": 3,
+   "own": 4
+  },
+  "3o1a": {
+   "sees": "Fingerprint on a keycard",
+   "idea": 6,
+   "distinct": 8,
+   "small": 8,
+   "craft": 8,
+   "feel": 5,
+   "own": 6
+  },
+  "2g7d": {
+   "sees": "Faceted dog face",
+   "idea": 1,
+   "distinct": 7,
+   "small": 1,
+   "craft": 1,
+   "feel": 1,
+   "own": 1
+  },
+  "6o2a": {
+   "sees": "Paper bird with tiny feet",
+   "idea": 5,
+   "distinct": 5,
+   "small": 6,
+   "craft": 8,
+   "feel": 8,
+   "own": 7
+  },
+  "5g6c": {
+   "sees": "Face outlined as a speech bubble",
+   "idea": 7,
+   "distinct": 7,
+   "small": 3,
+   "craft": 3,
+   "feel": 8,
+   "own": 7
+  },
+  "6o6a": {
+   "sees": "Origami bird poised to fly",
+   "idea": 4,
+   "distinct": 4,
+   "small": 7,
+   "craft": 7,
+   "feel": 7,
+   "own": 6
+  },
+  "1o3a": {
+   "sees": "Eye under a roof",
+   "idea": 8,
+   "distinct": 2,
+   "small": 10,
+   "craft": 9,
+   "feel": 6,
+   "own": 8
+  },
+  "1o7a": {
+   "sees": "Open envelope with an eye",
+   "idea": 9,
+   "distinct": 6,
+   "small": 10,
+   "craft": 10,
+   "feel": 9,
+   "own": 9
+  },
+  "3o2d": {
+   "sees": "Fingerprint turning into lines of text",
+   "idea": 6,
+   "distinct": 9,
+   "small": 4,
+   "craft": 5,
+   "feel": 5,
+   "own": 5
+  },
+  "4o3a": {
+   "sees": "Eye framed by cupped hands",
+   "idea": 3,
+   "distinct": 7,
+   "small": 9,
+   "craft": 9,
+   "feel": 4,
+   "own": 5
+  }
+ },
+ "top3": [
+  "1o0b",
+  "1o7a",
+  "5g0a"
+ ],
+ "worst": "2g7d",
+ "for": "D reads as “look at the message” before it reads as “send.” Both shapes are easy to name, and both survive at tab size. I’d still want the accessible name to be simply “Human Review.”",
+ "against": "The envelope outline nearly disappears on dark backgrounds, leaving a lone eye that can read as surveillance."
+}

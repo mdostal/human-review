@@ -1,0 +1,176 @@
+{
+ "judge": "Product Designer Auditing Consistency",
+ "model": "google/gemini-4-hydrogen",
+ "scores": {
+  "3o2d": {
+   "sees": "Fingerprint turning into text lines",
+   "idea": 10,
+   "distinct": 9,
+   "small": 5,
+   "craft": 5,
+   "feel": 9,
+   "own": 6
+  },
+  "4o7d": {
+   "sees": "Two smooth hands forming an eye",
+   "idea": 7,
+   "distinct": 7,
+   "small": 8,
+   "craft": 7,
+   "feel": 8,
+   "own": 8
+  },
+  "1o7a": {
+   "sees": "An envelope with an eye inside",
+   "idea": 8,
+   "distinct": 5,
+   "small": 9,
+   "craft": 7,
+   "feel": 5,
+   "own": 7
+  },
+  "5g0a": {
+   "sees": "Speech bubble with face profile",
+   "idea": 5,
+   "distinct": 6,
+   "small": 6,
+   "craft": 5,
+   "feel": 6,
+   "own": 5
+  },
+  "4g3a": {
+   "sees": "Hands cupping a glowing eye",
+   "idea": 5,
+   "distinct": 4,
+   "small": 3,
+   "craft": 3,
+   "feel": 4,
+   "own": 2
+  },
+  "4o3a": {
+   "sees": "Hands prying open an eyeball",
+   "idea": 6,
+   "distinct": 4,
+   "small": 4,
+   "craft": 4,
+   "feel": 2,
+   "own": 3
+  },
+  "4g0a": {
+   "sees": "Hands holding a tiny pale orb",
+   "idea": 2,
+   "distinct": 3,
+   "small": 2,
+   "craft": 1,
+   "feel": 1,
+   "own": 1
+  },
+  "5g6c": {
+   "sees": "Line-art speech bubble with woman",
+   "idea": 6,
+   "distinct": 5,
+   "small": 3,
+   "craft": 4,
+   "feel": 7,
+   "own": 4
+  },
+  "1o3a": {
+   "sees": "Smooth envelope with eye inside",
+   "idea": 8,
+   "distinct": 7,
+   "small": 10,
+   "craft": 9,
+   "feel": 7,
+   "own": 9
+  },
+  "6o0a": {
+   "sees": "Origami bird perched facing left",
+   "idea": 3,
+   "distinct": 5,
+   "small": 5,
+   "craft": 6,
+   "feel": 6,
+   "own": 6
+  },
+  "6o6a": {
+   "sees": "Paper plane morphing into bird",
+   "idea": 3,
+   "distinct": 6,
+   "small": 4,
+   "craft": 4,
+   "feel": 4,
+   "own": 4
+  },
+  "5o2a": {
+   "sees": "Woman profile in speech circle",
+   "idea": 5,
+   "distinct": 4,
+   "small": 2,
+   "craft": 3,
+   "feel": 6,
+   "own": 4
+  },
+  "2o6a": {
+   "sees": "Puppy with an envelope mouth",
+   "idea": 4,
+   "distinct": 10,
+   "small": 6,
+   "craft": 8,
+   "feel": 4,
+   "own": 5
+  },
+  "6o2a": {
+   "sees": "Origami bird with tiny legs",
+   "idea": 2,
+   "distinct": 3,
+   "small": 2,
+   "craft": 3,
+   "feel": 5,
+   "own": 3
+  },
+  "6o7d": {
+   "sees": "Origami paper-plane bird flying",
+   "idea": 2,
+   "distinct": 1,
+   "small": 1,
+   "craft": 2,
+   "feel": 3,
+   "own": 2
+  },
+  "3o1a": {
+   "sees": "Fingerprint and lines badge",
+   "idea": 9,
+   "distinct": 8,
+   "small": 7,
+   "craft": 10,
+   "feel": 10,
+   "own": 10
+  },
+  "1o0b": {
+   "sees": "Outlined envelope with an eye",
+   "idea": 7,
+   "distinct": 2,
+   "small": 4,
+   "craft": 2,
+   "feel": 3,
+   "own": 3
+  },
+  "2g7d": {
+   "sees": "Blue and white dog face",
+   "idea": 1,
+   "distinct": 8,
+   "small": 3,
+   "craft": 2,
+   "feel": 3,
+   "own": 1
+  }
+ },
+ "top3": [
+  "3o1a",
+  "1o3a",
+  "4o7d"
+ ],
+ "worst": "4g0a",
+ "for": "R pairs text lines with a fingerprint inside one disciplined capsule. Consistent gap widths, unified rounded terminals, and monochrome clarity make it feel calm, exact, and production-ready without visual clutter or alarming surveillance cues.",
+ "against": "At 18 pixels the stacked horizontal bars and tight fingerprint arcs blur into dense stripes, and medium blue dims noticeably on dark backgrounds."
+}
