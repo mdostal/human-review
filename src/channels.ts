@@ -24,8 +24,12 @@ const oneLine = (value: string) => value.split(BREAK).join(" / ");
 const quoted = (value: string) => value.split(BREAK).map((line) => (line ? `> ${line}` : ">"));
 
 /** What stands at the end of a line of a diff and can't be seen, such as spaces or a carriage return, is written out. */
-const lineOfDiff = (line: string) => line.slice(0, 1) + line.slice(1).replace(/[\p{Zs}\t\r]+$/u, (end) =>
-  end.replace(/(.|\r)\1*/gu, (run, character: string) => `<U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}${run.length > 1 ? ` ×${run.length}` : ""}>`));
+const lineOfDiff = (line: string) => {
+  // From the back: a pattern with "$" takes seconds on a long run of spaces in the middle of a line.
+  let end = line.length;
+  while (end > 1 && /[\p{Zs}\t\r]/u.test(line[end - 1])) end -= 1;
+  return line.slice(0, end) + line.slice(end).replace(/(.|\r)\1*/gu, (run, character: string) => `<U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}${run.length > 1 ? ` ×${run.length}` : ""}>`);
+};
 
 /**
  * The whole request as plain text, as a channel must show or read it. The same request always gives the same text,

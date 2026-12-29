@@ -473,8 +473,10 @@ const DIFF_LINES = { "@": "hunk", "+": "added", "-": "removed", "\\": "note" };
 const LINE_ENDS = { " ": ["SP", "A space"], "\t": ["TAB", "A tab"], "\r": ["CR", "A carriage return"] };
 /** One line of a diff. What stands at its end and can't be seen is written out, so that a change of it shows. */
 const diffLine = (text) => {
-  const end = text.slice(1).match(/[\p{Zs}\t\r]*$/u)[0];
-  return h("div", { className: DIFF_LINES[text[0]] ?? "same" }, plain(end ? text.slice(0, -end.length) : text), [...end.matchAll(/(.|\r)\1*/gu)].map(([run, character]) => {
+  // From the back: a pattern with "$" can take seconds on a long run of spaces in the middle of a line.
+  let end = text.length;
+  while (end > 1 && /[\p{Zs}\t\r]/u.test(text[end - 1])) end -= 1;
+  return h("div", { className: DIFF_LINES[text[0]] ?? "same" }, plain(text.slice(0, end)), [...text.slice(end).matchAll(/(.|\r)\1*/gu)].map(([run, character]) => {
     const [short, title] = LINE_ENDS[character] ?? [`U+${character.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`, "A kind of space"];
     return h("mark", { title: `${title} at the end of the line` }, run.length > 1 ? `${short} ×${run.length}` : short);
   }));

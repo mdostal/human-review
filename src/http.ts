@@ -427,7 +427,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
         (error) => ({ requests: [], problem: error.message }),
       ) : { requests: [] }]);
       // For the first steps on the empty page. Votum holds its own requests, so they don't count here.
-      const setup = { push: push.has(person), apps: core.apps.size > 0, asked: person === core.settings.owner ? core.entries.size > 0 : [...core.entries.values()].some(({ request }) => request.person === person) };
+      const setup = { push: push.has(person), apps: core.apps.size > 0, asked: person === core.settings.owner ? core.entries.size > 0 : [...core.entries.values()].some(({ request }) => approversOf(request, core.settings).includes(person)) };
       return { ...state, waiting, votum: fromVotum, setup };
     } },
     { method: "GET", path: "/api/stops", who: "person", run: askStops },

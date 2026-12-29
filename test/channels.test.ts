@@ -299,6 +299,14 @@ test("a merge's changed lines are in the text, each quoted, with the file and th
   assert.ok(lines.includes("Warning: This holds hidden characters. They are written out as <U+…>."));
 });
 
+test("a long run of spaces in the middle of a changed line doesn't hold up the service", async (t) => {
+  const { chat, ask } = await setup(t);
+  await ask(merge({ content: { changes: [{ file: "menu.md", patch: `@@ -1 +1 @@\n-Soup\n+${" ".repeat(99_900)}x` }] } }));
+  const from = performance.now();
+  await chat.call("GET", "/v1/channel/requests");
+  assert.ok(performance.now() - from < 3000, `it took ${performance.now() - from} ms`);
+});
+
 test("every field of an app's own kind is in the text: the payee, the amount and the IBAN, not only the title (#18 point 9)", async (t) => {
   const { chat, ask } = await setup(t);
   const sent = invoice();
