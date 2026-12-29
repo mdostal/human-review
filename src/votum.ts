@@ -33,14 +33,15 @@ const parseThread = object({
 });
 const words = text(Infinity, 0);
 const number = integer(0, Number.MAX_SAFE_INTEGER);
+const orNull = (value: unknown, name: string) => value === null ? null : words(value, name);
 /** Older requests have no why, what, askedBy and links. */
 const FIELDS = {
-  format: words, requestId: words, asks: oneOf("vote", "overrule"), ballotId: words, seat: (value: unknown, name: string) => value === null ? null : words(value, name), person: words,
+  format: words, requestId: words, asks: oneOf("vote", "overrule"), ballotId: words, seat: orNull, person: words,
   subject: object({ action: words, id: words, revision: words, title: optional(words), attributes: optional((value) => value) }), subjectHash: sha256Hex, contentHash: sha256Hex,
   title: words, why: optional(words), what: optional(words), ifRefused: optional(words), askedBy: optional(object({ name: words, verified: boolean })),
   links: optional(list(object({ label: words, url: webLink }), 100)), body: words,
   findings: list(object({ seat: words, voter: words, title: words, score: number, detail: optional(words), location: optional(words) }), Infinity),
-  rules: object({ policy: object({ id: words, version: number, hash: sha256Hex }), mode: oneOf("live", "shadow"), round: number, deadlineAt: optional(words) }), createdAt: words, expiresAt: words,
+  rules: object({ policy: object({ id: words, version: number, hash: sha256Hex }), mode: oneOf("live", "shadow"), round: number, deadlineAt: optional(orNull) }), createdAt: words, expiresAt: words,
 };
 const parseFirst = object(FIELDS);
 const parseSecond = object({

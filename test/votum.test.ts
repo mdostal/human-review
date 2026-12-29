@@ -9,6 +9,18 @@ import { fakeVotum, votumMessage, votumRequest } from "./fake-votum.ts";
 import { OWNER, SAM, message } from "./helpers.ts";
 import { service } from "./service.ts";
 
+test("Votum: every optional field may be missing, and null stands only where Votum's own types have it", async (t) => {
+  const fake = await fakeVotum(t);
+  const { rules } = votumRequest();
+  for (const make of [votumRequest, votumMessage]) for (const deadlineAt of [null, undefined, "2026-02-01T00:00:00.000Z"]) {
+    fake.add(make({ rules: { ...rules, ...(deadlineAt !== undefined && { deadlineAt }) }, askedBy: undefined, links: undefined, why: undefined, what: undefined }));
+  }
+  assert.deepEqual((await fake.votum.list()).map(({ problem }) => problem), Array(6).fill(undefined));
+  fake.items.length = 0;
+  fake.add(votumRequest({ rules: { ...rules, round: null } }));
+  assert.match((await fake.votum.list())[0].problem!, /round/);
+});
+
 const code = ({ status, body }: any) => [status, body.error?.code];
 
 test("Votum: a warning must be accepted, and the accepted ones are signed and passed on", async (t) => {

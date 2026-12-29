@@ -150,7 +150,8 @@ const field = (label, ...value) => h("div", { className: "field" }, h("dt", {}, 
 
 // ---- frame
 
-function frame(route) {
+function frame() {
+  const route = shown.split("/")[1];
   if (!me?.person) return $("top").replaceChildren(h("a", { className: "brand", href: "/" }, h("img", { src: "/icon.svg", alt: "", width: 28, height: 28 }), "Human Review"));
   const link = (href, text) => h("a", { href, ...(route === href.slice(1) && { "aria-current": "page" }) }, text);
   $("top").replaceChildren(
@@ -324,13 +325,13 @@ function whileShown(node, work) {
       work();
     } else if (shown) {
       sizes.disconnect();
-      for (const type of ["scroll", "resize"]) window.removeEventListener(type, run);
+      for (const target of [window, window.visualViewport]) for (const type of ["scroll", "resize"]) target.removeEventListener(type, run);
     }
   };
   const sizes = new ResizeObserver(run);
   sizes.observe(node);
   sizes.observe(document.body);
-  for (const type of ["scroll", "resize"]) window.addEventListener(type, run, { passive: true });
+  for (const target of [window, window.visualViewport]) for (const type of ["scroll", "resize"]) target.addEventListener(type, run, { passive: true });
 }
 
 /** The answers. They stay on the screen, unless that would leave less than half of it for the text. */
@@ -347,7 +348,10 @@ function approveButton(parts, bar, approve, label = "Approve") {
   let done = false;
   const look = () => {
     if (done || !parts.every((part) => part.isConnected)) return;
-    const { offsetTop, height } = window.visualViewport;
+    const { offsetTop, height, scale } = window.visualViewport;
+    // Lines can stick out at the sides then.
+    button.textContent = scale > 1.01 ? "Zoom out to approve" : "Read on";
+    if (scale > 1.01) return;
     const top = Math.max(offsetTop, $("notice").getBoundingClientRect().bottom);
     const bottom = Math.min(offsetTop + height, bar.getBoundingClientRect().top);
     for (const part of parts) {
@@ -365,7 +369,7 @@ function approveButton(parts, bar, approve, label = "Approve") {
   const button = h("button", { className: "primary", type: "button", onclick: press((event) => {
     if (done) return approve(event);
     look();
-    if (done) return;
+    if (done || window.visualViewport.scale > 1.01) return;
     const part = parts.find((part) => unread.get(part).gaps.length);
     const line = part.getBoundingClientRect().top + unread.get(part).gaps[0][0];
     window.scrollBy(0, line - $("notice").offsetHeight - 40);
@@ -501,7 +505,8 @@ function votumArticle(item, about, ...more) {
       r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, r.askedBy.verified ? " (checked by Votum)" : " (not checked)")),
       r.contactType && field("Contact", plain(r.contactType.replace("-", " "))),
       r.newConversation && field("Conversation", "The app says there is none yet"),
-      r.ifRefused && field("If you refuse", plain(r.ifRefused)), field("Answer until", when(r.expiresAt)))),
+      r.ifRefused && field("If you refuse", plain(r.ifRefused)), field("Answer until", when(r.expiresAt)),
+      r.rules.deadlineAt !== undefined && field("The vote ends", r.rules.deadlineAt === null ? "No deadline" : when(r.rules.deadlineAt)))),
     h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links)),
     r.message && h("section", {}, h("h2", {}, "What Votum records"), h("dl", {}, record)),
     more);
@@ -727,10 +732,9 @@ async function load({ quiet = false } = {}) {
   shown = location.pathname;
   const route = shown.slice(1);
   const [page, id] = route.split("/");
-  const top = () => frame(page === "r" || page === "votum" ? "" : page);
   const put = (...content) => $("main").replaceChildren(...content.flat(Infinity).filter(Boolean));
   // Votum can take long. "Stop all" and what came of it don't wait for it.
-  if (!quiet) top();
+  if (!quiet) frame();
   const slow = !quiet && me?.person && page !== "enrol" && setTimeout(() => {
     if (turn === render && me?.person) put(stoppedBanner(), h("p", { className: "meta", role: "status" }, "Loading…"));
   }, 300);
@@ -752,7 +756,7 @@ async function load({ quiet = false } = {}) {
   }
   if (turn !== render) return;
   const update = () => {
-    top();
+    frame();
     put(content);
   };
   if (quiet || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) update();
@@ -790,8 +794,31 @@ document.addEventListener("keydown", (event) => {
 
 /** Looks for news, but never while someone is reading a request or typing: what you approve must not change under your finger. */
 async function refresh() {
-  if (loading || document.hidden || !me?.person || location.pathname !== "/" || document.querySelector(".actions, dialog, form")) return;
+  if (loading || document.hidden || !me?.person || shown === "/enrol") return;
+  if (location.pathname !== "/" || document.querySelector(".actions, dialog, form")) return refreshStops();
   await show({ quiet: true });
+}
+
+let asking = false;
+/** Changes nothing but the banner and the button at the top. */
+async function refreshStops() {
+  if (asking) return;
+  asking = true;
+  const state = () => JSON.stringify([me?.stopped, me?.votumStop]);
+  const before = state();
+  const turn = render;
+  try {
+    await stopsFrom(api("GET", "/api/stops"));
+  } catch {
+    return;
+  } finally {
+    asking = false;
+  }
+  const old = document.querySelector("main > [aria-label=Stopped]");
+  if (turn !== render || state() === before || old?.querySelector("[aria-busy]")) return;
+  old?.remove();
+  $("main").prepend(stoppedBanner() || "");
+  frame();
 }
 setInterval(refresh, 5000);
 document.addEventListener("visibilitychange", refresh);

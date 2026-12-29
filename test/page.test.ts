@@ -410,3 +410,61 @@ test("Votum's recipients stand one by one, and an attachment's whole hash is the
   await browser.sees(sha256);
   assert.deepEqual(await browser.run(`[...document.querySelectorAll(".card .one")].map((one) => one.innerText)`), ["priya@example.com, ben@example.com", "sam@example.com"]);
 });
+
+test("Votum resumed while a request is open: only the banner changes", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { votum: fake.votum });
+  fake.add(votumMessage());
+  await load();
+  await browser.sees("the menu is attached");
+  await browser.click("Stop all");
+  await browser.sees("Votum is stopped too.");
+  await browser.sees("the menu is attached");
+  await browser.type(".actions textarea", "Not today");
+  await browser.run(`window.card = document.querySelector(".card")`);
+  fake.stopped = null;
+  await browser.sees("Votum is NOT stopped.");
+  assert.doesNotMatch(await browser.run("document.body.innerText"), /Votum is stopped too/);
+  assert.deepEqual(await browser.run(`[card.isConnected, document.querySelector(".actions textarea").value]`), [true, "Not today"]);
+  await browser.click("Stop Votum again");
+  await browser.sees("Votum is stopped too.");
+  assert.ok(fake.stopped);
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Votum's request without a deadline can be answered and says so", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { votum: fake.votum });
+  const { rules } = votumRequest();
+  const item = fake.add(votumRequest({ asks: "overrule", seat: null, rules: { ...rules, deadlineAt: null } }));
+  await load();
+  await browser.sees("No deadline");
+  await browser.type(".actions textarea", "It is urgent");
+  await browser.until(`((next) => { if (next.innerText === "Read on") next.click(); return next.innerText === "Overrule"; })(document.querySelector(".actions .primary"))`);
+  await browser.click("Overrule");
+  await browser.sees("Votum has your answer.");
+  assert.equal(item.state, "overruled");
+});
+
+test("Read on: nothing counts as read while the page is zoomed in with two fingers", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { mobile: true, votum: fake.votum });
+  fake.add(votumMessage({ message: { body: long(40, "Line") } }));
+  await load();
+  await browser.sees("Line 39 of");
+  const label = () => browser.run(`document.querySelector(".actions .primary").innerText`);
+  await browser.call("Emulation.setPageScaleFactor", { pageScaleFactor: 3 });
+  await browser.until("visualViewport.scale > 2");
+  await browser.until(`document.querySelector(".actions .primary").innerText === "Zoom out to approve"`);
+  for (let y = 0; y < 4000; y += 100) {
+    await browser.run(`window.scrollTo(0, ${y})`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(await label(), "Zoom out to approve");
+  await browser.click("Zoom out to approve");
+  await browser.call("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+  await browser.until(`document.querySelector(".actions .primary").innerText === "Read on"`);
+  await browser.approve();
+  await browser.sees("Votum has your answer.");
+  assert.deepEqual(browser.errors, []);
+});
