@@ -482,12 +482,14 @@ test("Read on: a jump to the end leaves the middle unread, and a short message n
   assert.equal(await label(), "Read on to approve", "the conversation is still below");
 });
 
-test("Read on: Why and everything else on a request has to be read too, for Human Review's and Votum's requests", { skip }, async (t) => {
+test("Read on: Why and everything else on a request has to be read too, for Human Review's, Votum's and Portunus's requests", { skip }, async (t) => {
   const fake = await fakeVotum(t);
-  const { browser, ask, state, origin } = await signedIn(t, { votum: fake.votum });
+  const portunus = fakePortunus(t);
+  const { browser, ask, state, origin } = await signedIn(t, { votum: fake.votum, portunus: portunus.portunus });
   await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: watcher });
   const facts = Array.from({ length: 40 }, (_, i) => `Left out: mail ${i} from Priya, on day ${i}.`);
   const why = ["She asked for the menu on Tuesday.", "", ...facts, "", "INCOMPLETE, not ready."].join("\n");
+  const oneLine = [...facts, "INCOMPLETE, not ready."].join(" ");
   const label = `document.querySelector(".actions .primary").innerText`;
   // The lines of the reason that were whole above the answers in any frame, and how many there are.
   const watchWhy = `(() => {
@@ -505,10 +507,10 @@ test("Read on: Why and everything else on a request has to be read too, for Huma
     look();
     return text.innerText;
   })()`;
-  const read = async (what: string, last: string, approve = "Approve", more = "Read on to approve") => {
+  const read = async (what: string, last: string, approve = "Approve", more = "Read on to approve", reason = why, least = facts.length + 2) => {
     await browser.sees("INCOMPLETE, not ready.");
     await browser.until(still);
-    assert.equal(await browser.run(watchWhy), why, `${what}: its line breaks are kept`);
+    assert.equal(await browser.run(watchWhy), reason, `${what}: its line breaks are kept`);
     assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, `${what}: nothing sticks out sideways`);
     await browser.sees(last);
     assert.equal(await browser.run(label), more, `${what}: the reason is still below`);
@@ -516,7 +518,7 @@ test("Read on: Why and everything else on a request has to be read too, for Huma
     const { missing, all } = await browser.run("window.drawn");
     assert.equal(missing, 0, `${what}: ${missing} of ${all} lines of the request never seen`);
     const [seen, lines] = await browser.run("[window.seen.size, window.all]");
-    assert.ok(lines >= facts.length + 2, `${what}: each fact has its own line, ${lines} lines`);
+    assert.ok(lines >= least, `${what}: each fact has its own line, ${lines} lines`);
     assert.equal(seen, lines, `${what}: all lines of the reason were on the screen`);
   };
   for (const [width, height, mobile] of [[390, 844, true], [320, 256], [1280, 900]] as [number, number, boolean?][]) {
@@ -532,6 +534,11 @@ test("Read on: Why and everything else on a request has to be read too, for Huma
       await read(`Votum ${request.title}, ${width}x${height}`, "Exact version", ...(request.asks === "overrule" ? ["Let it through", "Read on"] : []));
       assert.equal(item.state, "pending", "reading answers nothing");
     }
+    // Portunus's reason is one line, so it is only long.
+    const asking = portunus.add(portunusRequest({ requestId: `req-${width}`, reason: oneLine, terminal: `portunus requests show req-${width}` }));
+    await browser.open(`${origin}/portunus/${asking.requestHash}`);
+    await read(`Portunus, ${width}x${height}`, `portunus requests show req-${width}`, "Approve", "Read on to approve", oneLine, 5);
+    assert.equal(portunus.items().find((one) => one.requestHash === asking.requestHash).done, undefined, "reading answers nothing");
   }
   assert.deepEqual(browser.errors, []);
 });
