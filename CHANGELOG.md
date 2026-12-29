@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Channels** (a proposal, see [guide/channels.md](guide/channels.md)): another tool, such as a chat, can show a request and pass on the answer with a proof of who gave it. The proof holds for one version of the request, one choice, one person and a few minutes. The owner connects and removes a channel with the passkey, and the settings of each kind say which channels and proofs are enough; out of the box none are. A text too long for a channel is answered on the page, a request counts the first valid answer only, and after 5 failed proofs the channel is blocked for that person until the owner unblocks it. **Stop all** stops channels too. The log keeps the channel, the kind of proof and who checked it, never a code. A made-up chat channel and code check are in `examples/`.
 - **Votum's messages** are shown whole, with the conversation, the warnings and the same steps as Human Review's own.
 - **Votum's public comments** (`votum.human-request/3`) are shown with **Public: everyone can read this** above their text and the post they go under: its author, its address and its text. They are marked Public in the list and the history. A comment whose post changed says so. A comment in any other format, or one that breaks a limit, can't be answered.
 - **What Votum says**, such as that an earlier round may have been sent already, stands above the message.

@@ -494,7 +494,8 @@ function request(entry) {
 function decisions(entry) {
   const { answers, automatic } = entry;
   const lines = [
-    ...answers.map((answer) => h("li", {}, `${answer.choice === "approve" ? "Approved" : "Refused"} by ${answer.person}, `, time(answer.at), answer.acknowledged?.length && ` (accepted: ${answer.acknowledged.join(", ")})`, answer.reason && [": ", plain(answer.reason)])),
+    ...answers.map((answer) => h("li", {}, `${answer.choice === "approve" ? "Approved" : "Refused"} by ${answer.person}, `, time(answer.at),
+      answer.via && ` through ${answer.via.channel}, ${answer.via.method} proof checked by ${answer.via.checkedBy}`, answer.acknowledged?.length && ` (accepted: ${answer.acknowledged.join(", ")})`, answer.reason && [": ", plain(answer.reason)])),
     automatic && h("li", {}, `${automatic === "approve" ? "Approved" : "Refused"} automatically by your settings, not by a person, `, time(entry.decidedAt)),
     entry.state === "approved" && h("li", {}, `The app can use it until ${when(entry.expiresAt)}`),
     entry.usedAt && h("li", {}, "Used by the app, ", time(entry.usedAt)),
@@ -606,7 +607,10 @@ async function votumPage(hash) {
 
 // ---- history
 
-const EVENTS = { settings: "Settings changed", "app-added": "App added", "app-removed": "App removed", stopped: "Stopped", resumed: "Resumed" };
+const EVENTS = {
+  settings: "Settings changed", "app-added": "App added", "app-removed": "App removed", stopped: "Stopped", resumed: "Resumed",
+  "channel-added": "Channel added", "channel-removed": "Channel removed", "channel-blocked": "Channel blocked after failed proofs", "channel-unblocked": "Channel unblocked",
+};
 
 async function historyPage() {
   const search = h("input", { type: "search", placeholder: "Name, text or kind", oninput: () => { clearTimeout(typing); typing = setTimeout(refill, 250); } });
@@ -640,13 +644,13 @@ async function historyPage() {
   return h("section", { className: "wide" }, h("h1", {}, "History"),
     h("div", { className: "filters" }, h("label", {}, "Search", search), h("label", {}, "State", state)),
     votumStoppedAt && !me.stopped && h("p", { className: "banner bad" }, h("span", {}, "Votum has been stopped since ", moment(votumStoppedAt), ". No message or comment approved through it can be sent until you run ", h("code", {}, "votum resume"), " on its computer.")), missing, rows, more,
-    events.length > 0 && [h("h2", {}, "Settings, apps and stops"), h("ul", { className: "events" }, events.map((event) => h("li", {}, h("span", { className: "what" }, `${EVENTS[event.type]}${event.app ? `: ${event.app}` : ""}`), h("span", { className: "meta" }, `${event.by} · `, time(event.at)))))]);
+    events.length > 0 && [h("h2", {}, "Settings, apps, channels and stops"), h("ul", { className: "events" }, events.map((event) => h("li", {}, h("span", { className: "what" }, `${EVENTS[event.type]}${event.app || event.channel ? `: ${event.app ?? event.channel}` : ""}${event.person ? ` for ${event.person}` : ""}`), h("span", { className: "meta" }, event.by && `${event.by} · `, time(event.at)))))]);
 }
 
 // ---- settings
 
 async function settingsPage() {
-  const [{ settings, hash, apps }] = await Promise.all([api("GET", "/api/settings"), stopsFrom(api("GET", "/api/stops"))]);
+  const [{ settings, hash, apps, channels, proofCheck }] = await Promise.all([api("GET", "/api/settings"), stopsFrom(api("GET", "/api/stops"))]);
   const save = async (change) => {
     const next = structuredClone(settings);
     change(next);
@@ -660,7 +664,7 @@ async function settingsPage() {
     readOnly && h("p", { className: "banner wait" }, "Only the owner can change these."),
     h("section", {}, h("h2", {}, "This device"), deviceSettings()),
     h("section", {}, h("h2", {}, "Kinds of approval"), h("p", {}, "A kind is what an app asks for, such as sending a message. Each one has its own rules. A kind that isn't listed uses the default. Changes need your passkey and don't touch requests that already wait."),
-      Object.entries(settings.kinds).map(([kind, rule]) => kindSettings(kind, rule, settings, save, readOnly)),
+      Object.entries(settings.kinds).map(([kind, rule]) => kindSettings(kind, rule, settings, save, readOnly, channels)),
       !readOnly && fold("Add a kind", h("form", { className: "inline", onsubmit: press((event) => {
         const kind = new FormData(event.target).get("kind").trim();
         if (settings.kinds[kind]) throw new Error("This kind is already listed.");
@@ -678,7 +682,42 @@ async function settingsPage() {
       h("ul", { className: "plain" }, apps.map((app) => h("li", {}, h("strong", {}, app.name), " ", h("span", { className: "meta" }, app.kinds.join(", ")),
         !readOnly && h("button", { className: "small", type: "button", onclick: press(async () => { await post(`/api/apps/${app.id}/remove`, { proof: await sign(await post(`/api/apps/${app.id}/remove/challenge`)) }); notice(`${app.name} is removed.`); await show(); }) }, "Remove")))),
       !readOnly && fold("Add an app", addApp(settings))),
+    channelSettings(channels, proofCheck, readOnly),
     h("p", {}, h("a", { href: "https://github.com/mdostal/human-review/tree/main/guide", target: "_blank", rel: "noopener noreferrer" }, "Help: setup, apps and the agent guard")));
+}
+
+/** Channels carry a request to a person elsewhere. Which kinds they may carry is set per kind. */
+function channelSettings(channels, proofCheck, readOnly) {
+  const signed = (path, body, done) => press(async () => {
+    await post(path, { ...body, proof: await sign(await post(`${path}/challenge`, body)) });
+    notice(done);
+    await show();
+  });
+  return h("section", {}, h("h2", {}, "Channels"),
+    h("p", {}, "A channel, such as a chat, shows a request elsewhere and passes on the answer with a proof of who gave it. It may carry only the kinds whose settings name it. ",
+      h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/channels.md", target: "_blank", rel: "noopener noreferrer" }, "How channels work")),
+    !proofCheck && h("p", { className: "banner wait" }, "No proof check is set up, so no channel can answer yet. See proofs in the guide."),
+    !channels.length && h("p", { className: "meta" }, "No channel is connected."),
+    h("ul", { className: "plain" }, channels.map((channel) => h("li", {}, h("strong", {}, channel.name), " ", h("span", { className: "meta" }, `up to ${channel.maxCharacters} characters`),
+      !readOnly && h("button", { className: "small", type: "button", onclick: signed(`/api/channels/${channel.id}/remove`, {}, `${channel.name} is removed.`) }, "Remove"),
+      channel.blocked.length > 0 && h("ul", {}, channel.blocked.map((person) => h("li", {}, h("span", { className: "pill bad" }, "Blocked"), ` for ${person} after too many failed proofs `,
+        !readOnly && h("button", { className: "small", type: "button", onclick: signed(`/api/channels/${channel.id}/unblock`, { person }, `${channel.name} works again for ${person}.`) }, "Unblock"))))))),
+    !readOnly && fold("Add a channel", addChannel()));
+}
+
+function addChannel() {
+  const form = h("form", { onsubmit: press(async (event) => {
+    const data = new FormData(event.target);
+    const channel = { name: data.get("name").trim(), maxCharacters: Number(data.get("max")) };
+    const { nonce, ...challenge } = await post("/api/channels/challenge", { channel });
+    const { token } = await post("/api/channels", { channel, nonce, proof: await sign(challenge) });
+    form.replaceWith(h("div", { className: "banner good" }, h("p", {}, h("strong", {}, `Token for ${channel.name}. `), "It is shown only now. Keep it where only the channel can read it."), h("code", { className: "token" }, token),
+      h("button", { type: "button", onclick: press(async () => { await navigator.clipboard.writeText(token); notice("Copied."); }) }, "Copy")));
+  }) },
+    h("label", {}, "Name", h("input", { name: "name", required: true, maxLength: 60, placeholder: "Chat" })),
+    h("label", {}, "Longest text it can show, in characters", h("input", { type: "number", name: "max", min: 100, max: 1000000, required: true, value: 4000 })),
+    h("button", {}, "Add channel"));
+  return form;
 }
 
 const fold = (title, content) => h("details", { className: "add" }, h("summary", {}, title), content);
@@ -704,11 +743,13 @@ const KINDS = {
   "portunus.password": "Read a password", "portunus.password.dev": "Read a test password",
 };
 
-function kindSettings(kind, rule, settings, save, readOnly) {
-  const summary = `${rule.approvals === 1 ? "1 approval" : `${rule.approvals} approvals`}; no answer: ${rule.noAnswer === "wait" ? "keeps waiting" : `${rule.noAnswer === "deny" ? "refuse" : "approve"} ${rule.afterSeconds === 0 ? "at once" : `after ${duration(rule.afterSeconds)}`}`}`;
+function kindSettings(kind, rule, settings, save, readOnly, channels) {
+  const summary = `${rule.approvals === 1 ? "1 approval" : `${rule.approvals} approvals`}; no answer: ${rule.noAnswer === "wait" ? "keeps waiting" : `${rule.noAnswer === "deny" ? "refuse" : "approve"} ${rule.afterSeconds === 0 ? "at once" : `after ${duration(rule.afterSeconds)}`}`}${rule.channels ? `; also through ${rule.channels.allow.join(", ")}` : ""}`;
   const choice = (value, text) => h("option", { value, selected: rule.noAnswer === value }, text);
   const after = h("input", { type: "number", name: "after", min: 0, max: 525600, value: (rule.afterSeconds ?? 1800) / 60, step: "any" });
   const afterLabel = h("label", { hidden: rule.noAnswer === "wait" }, "After how many minutes", after);
+  // A channel that was removed stays listed while a kind still names it, so that saving doesn't drop it unseen.
+  const channelNames = [...new Set([...channels.map(({ name }) => name), ...(rule.channels?.allow ?? [])])];
   return h("details", { className: "kind" }, h("summary", {}, h("strong", {}, KINDS[kind] ?? kind), " ", KINDS[kind] && h("code", {}, kind), h("span", { className: "meta" }, summary),
     rule.noAnswer === "approve" && h("span", { className: "pill wait" }, "! Needs no person")),
     h("form", { onsubmit: press((event) => save((next) => {
@@ -719,6 +760,10 @@ function kindSettings(kind, rule, settings, save, readOnly) {
         ...(noAnswer !== "wait" && { afterSeconds: Math.round(Number(data.get("after")) * 60) }),
         approvalLastsSeconds: Math.round(Number(data.get("lasts")) * 3600), ask: data.get("push") ? ["push", "queue"] : ["queue"],
       };
+      const allow = data.getAll("channels");
+      const proofs = [...new Set(data.get("proofs").split(",").map((proof) => proof.trim()).filter(Boolean))];
+      if (allow.length && !proofs.length) throw new Error("Say which kinds of proof are enough in these channels, or allow none.");
+      if (allow.length) next.kinds[kind].channels = { allow, proofs };
     })) },
       h("fieldset", { disabled: readOnly }, h("legend", { className: "hide" }, `Settings for ${kind}`),
         h("label", {}, "Approvals needed", h("input", { type: "number", name: "approvals", min: 1, max: 20, required: true, value: rule.approvals })),
@@ -728,6 +773,9 @@ function kindSettings(kind, rule, settings, save, readOnly) {
         afterLabel,
         h("label", {}, "An approval lasts this many hours", h("input", { type: "number", name: "lasts", min: 0.02, max: 720, step: "any", required: true, value: rule.approvalLastsSeconds / 3600 })),
         h("label", { className: "check" }, h("input", { type: "checkbox", name: "push", checked: rule.ask.includes("push") }), "Also notify phones"),
+        channelNames.length > 0 && h("fieldset", {}, h("legend", {}, "Channels that may carry it (none: only the page)"),
+          channelNames.map((name) => h("label", { className: "check" }, h("input", { type: "checkbox", name: "channels", value: name, checked: !!rule.channels?.allow.includes(name) }), name))),
+        h("label", { hidden: !channelNames.length }, "Proofs that are enough there, such as code", h("input", { name: "proofs", value: rule.channels?.proofs.join(", ") ?? "", autocapitalize: "none", spellcheck: false })),
         !readOnly && h("div", { className: "buttons" }, h("button", { className: "primary" }, "Save with passkey"),
           kind !== "default" && h("button", { type: "button", onclick: press(() => save((next) => { delete next.kinds[kind]; })) }, "Use the default")))));
 }

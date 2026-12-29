@@ -4,7 +4,7 @@ import { type Ask, type Content, type Warning, parseContent, parseRequest, refus
 import { Refusal, invalid } from "./errors.ts";
 import type { Log, LogEvent } from "./log.ts";
 import { type Rule, type Settings, firstSettings, kindName, parseSettings, ruleFor } from "./settings.ts";
-import { line, list, object, oneOf, optional, text } from "./validate.ts";
+import { integer, line, list, object, oneOf, optional, text } from "./validate.ts";
 
 /** What the person signs. It never changes after it is made. */
 export type Request = Ask & {
@@ -17,7 +17,9 @@ export type Request = Ask & {
   editedBy?: string;
   createdAt: number;
 };
-export type Answer = { person: string; choice: "approve" | "reject"; reason?: string; acknowledged?: Warning[]; at: number };
+/** How an answer came in. Missing: with a passkey on the page. */
+export type Via = { channel: string; channelId: string; method: string; checkedBy: string; proofHash: string };
+export type Answer = { person: string; choice: "approve" | "reject"; reason?: string; acknowledged?: Warning[]; via?: Via; at: number };
 export type State = "pending" | "approved" | "denied" | "expired" | "cancelled" | "replaced" | "used";
 export type Entry = {
   request: Request;
@@ -33,6 +35,8 @@ export type Entry = {
   result?: { outcome: "sent" | "failed" | "unknown"; note?: string; at: number };
 };
 export type App = { id: string; name: string; kinds: string[]; tokenHash: string };
+/** Carries requests to a person and their answers back. It can never approve by itself. */
+export type Channel = { id: string; name: string; maxCharacters: number; tokenHash: string };
 
 /** Payloads a person signs. Each purpose has its own shape, so a signature for one is worthless for another. */
 export const payloads = {
@@ -46,6 +50,13 @@ export const payloads = {
   app: (person: string, name: string, kinds: string[], nonce: string) => ({ purpose: "human-review.app/1", person, name, kinds, nonce }),
   removeApp: (person: string, appId: string) => ({ purpose: "human-review.remove-app/1", person, appId }),
   resume: (person: string, stoppedAt: number) => ({ purpose: "human-review.resume/1", person, stoppedAt }),
+  channel: (person: string, name: string, maxCharacters: number, nonce: string) => ({ purpose: "human-review.channel/1", person, name, maxCharacters, nonce }),
+  removeChannel: (person: string, channelId: string) => ({ purpose: "human-review.remove-channel/1", person, channelId }),
+  unblock: (person: string, channelId: string, blocked: string) => ({ purpose: "human-review.unblock/1", person, channelId, blocked }),
+  /** What the verifier proves for an answer through a channel. Votum's answer, plus where and until when. */
+  channelAnswer: (p: { requestHash: string; choice: string; reason?: string; person: string; acknowledged?: string[]; channel: string; nonce: string; expiresAt: number }) => ({
+    purpose: "human-review.channel-answer/1", ...payloads.answer(p), channel: p.channel, nonce: p.nonce, expiresAt: p.expiresAt,
+  }),
 };
 
 /** The warnings a person has to accept separately before they can approve. */
@@ -60,6 +71,7 @@ const parseAppInput = object<{ name: string; kinds: string[] }>({
   name: line(60),
   kinds: list((value, name) => kindName(value, name), 50, 1),
 });
+const parseChannelInput = object<{ name: string; maxCharacters: number }>({ name: line(60), maxCharacters: integer(100, 1_000_000) });
 const parseResult = object({ outcome: oneOf("sent", "failed", "unknown"), note: optional(text(1000)) });
 
 const MAX_PENDING_PER_APP = 200;
@@ -68,6 +80,9 @@ const MAX_ASKS_PER_HOUR = 300;
 /** The service looks every second. A longer gap means the machine slept. */
 const LONGEST_GAP = 30_000;
 const NO_CONVERSATION = "none";
+/** Failed proofs in a row before a channel is blocked for a person. */
+export const MAX_FAILED_PROOFS = 5;
+const pair = (channelId: string, person: string) => `${channelId}\n${person}`;
 
 /** Every rule about requests. It holds the state in memory; the log is the only thing it writes. */
 export class Engine {
@@ -75,6 +90,12 @@ export class Engine {
   stopped: { at: number; by: string } | null = null;
   readonly entries = new Map<string, Entry>();
   readonly apps = new Map<string, App>();
+  readonly channels = new Map<string, Channel>();
+  /** Failed proofs in a row, per channel and person. */
+  readonly failedProofs = new Map<string, number>();
+  readonly blocked = new Set<string>();
+  /** When everything was last stopped. A challenge from before that is worth nothing. */
+  lastStoppedAt = 0;
   onChange: (entry: Entry | null) => void = () => {};
   #log: Log;
   #now: () => number;
@@ -191,8 +212,17 @@ export class Engine {
     return payloads.answer({ ...answer, person });
   }
 
-  answer(id: string, person: string, input: unknown, proof: unknown): Entry {
-    this.#write("answer", { requestId: id, ...this.checkAnswer(id, person, input), proof });
+  /** Through a channel, only a hash of the proof is kept. */
+  answer(id: string, person: string, input: unknown, proof: unknown, via?: Via): Entry {
+    const answer = this.checkAnswer(id, person, input);
+    if (via) {
+      const channel = this.channels.get(via.channelId);
+      if (!channel || channel.name !== via.channel) throw new Refusal("unauthorized", "The channel was removed.", 401);
+      if (this.isBlocked(via.channelId, person)) throw new Refusal("blocked", "This channel is blocked for this person.", 403);
+      this.#write("answer", { requestId: id, ...answer, via });
+    } else {
+      this.#write("answer", { requestId: id, ...answer, proof });
+    }
     return this.get(id);
   }
 
@@ -254,6 +284,65 @@ export class Engine {
   removeApp(by: string, id: string, proof: unknown) {
     this.checkRemoveApp(by, id);
     this.#write("app-removed", { by, appId: id, proof });
+  }
+
+  // ---- channels
+
+  channelByToken(token: string): Channel | undefined {
+    const hash = sha256(token);
+    return [...this.channels.values()].find((channel) => channel.tokenHash === hash);
+  }
+
+  checkChannel(by: string, value: unknown): { name: string; maxCharacters: number } {
+    this.#owner(by);
+    const channel = parseChannelInput(value, "channel");
+    if ([...this.channels.values()].some((other) => other.name === channel.name)) throw new Refusal("name-taken", "A channel has this name.");
+    return channel;
+  }
+
+  /** Returns the channel's token. Only its hash is kept. */
+  addChannel(by: string, value: unknown, proof: unknown): { id: string; token: string } {
+    const channel = this.checkChannel(by, value);
+    const token = `hrc_${randomBytes(32).toString("base64url")}`;
+    const id = randomUUID();
+    this.#write("channel-added", { by, channel: { id, ...channel, tokenHash: sha256(token) }, proof });
+    return { id, token };
+  }
+
+  checkRemoveChannel(by: string, id: string) {
+    this.#owner(by);
+    if (!this.channels.has(id)) throw new Refusal("not-found", "There is no such channel.", 404);
+    return payloads.removeChannel(by, id);
+  }
+
+  removeChannel(by: string, id: string, proof: unknown) {
+    this.checkRemoveChannel(by, id);
+    this.#write("channel-removed", { by, channelId: id, proof });
+  }
+
+  isBlocked(channelId: string, person: string): boolean {
+    return this.blocked.has(pair(channelId, person));
+  }
+
+  /** Counts a failed proof. Returns true when this one blocked the channel for the person. */
+  proofRefused(channelId: string, person: string, requestId: string, reason: string): boolean {
+    if (!this.channels.has(channelId) || this.isBlocked(channelId, person)) return false;
+    // Not `requestId`: a failed proof doesn't change the request, and mustn't wake anyone about it.
+    this.#write("channel-proof-refused", { channelId, person, forRequest: requestId, reason });
+    if ((this.failedProofs.get(pair(channelId, person)) ?? 0) < MAX_FAILED_PROOFS) return false;
+    this.#write("channel-blocked", { channelId, person });
+    return true;
+  }
+
+  checkUnblock(by: string, channelId: string, person: string) {
+    this.#owner(by);
+    if (!this.isBlocked(channelId, person)) throw new Refusal("not-blocked", "This channel isn't blocked for this person.");
+    return payloads.unblock(by, channelId, person);
+  }
+
+  unblock(by: string, channelId: string, person: string, proof: unknown) {
+    this.checkUnblock(by, channelId, person);
+    this.#write("channel-unblocked", { by, channelId, person, proof });
   }
 
   #owner(person: string) {
@@ -336,7 +425,27 @@ export class Engine {
       case "settings": this.settings = event.settings; this.#countsFrom = event.at; break;
       case "app-added": this.apps.set(event.app.id, event.app); break;
       case "app-removed": this.apps.delete(event.appId); break;
-      case "stopped": this.stopped = { at: event.at, by: event.by }; break;
+      case "channel-added": this.channels.set(event.channel.id, event.channel); break;
+      case "channel-removed": {
+        this.channels.delete(event.channelId);
+        for (const key of [...this.blocked, ...this.failedProofs.keys()]) {
+          if (key.startsWith(`${event.channelId}\n`)) { this.blocked.delete(key); this.failedProofs.delete(key); }
+        }
+        break;
+      }
+      case "channel-proof-refused": {
+        const key = pair(event.channelId, event.person);
+        this.failedProofs.set(key, (this.failedProofs.get(key) ?? 0) + 1);
+        break;
+      }
+      case "channel-blocked": this.blocked.add(pair(event.channelId, event.person)); break;
+      case "channel-unblocked": {
+        const key = pair(event.channelId, event.person);
+        this.blocked.delete(key);
+        this.failedProofs.delete(key);
+        break;
+      }
+      case "stopped": this.stopped = { at: event.at, by: event.by }; this.lastStoppedAt = event.at; break;
       case "resumed": this.stopped = null; this.#countsFrom = event.at; break;
       case "request": {
         const { request } = event;
@@ -346,8 +455,9 @@ export class Engine {
         break;
       }
       case "answer": {
-        const { person, choice, reason, acknowledged, at } = event;
-        entry!.answers.push({ person, choice, reason, acknowledged, at });
+        const { person, choice, reason, acknowledged, via, at } = event;
+        entry!.answers.push({ person, choice, reason, acknowledged, via, at });
+        if (via) this.failedProofs.delete(pair(via.channelId, person));
         if (choice === "reject") decide("denied");
         else if (approvalsOf(entry!, this.settings) >= neededFor(entry!.request)) approve();
         break;

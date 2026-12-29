@@ -3,15 +3,17 @@ import { readFileSync } from "node:fs";
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from "node:http";
 import { join } from "node:path";
 import { hashOf, sha256 } from "./canonical.ts";
-import { type App, type Engine, type Entry, approvalsOf, approversOf, mustAccept, neededFor, payloads } from "./engine.ts";
+import { Challenges, channelRule, textOf } from "./channels.ts";
+import { type App, type Channel, type Engine, type Entry, approvalsOf, approversOf, mustAccept, neededFor, payloads } from "./engine.ts";
 import { Refusal, invalid } from "./errors.ts";
 import { type Wanted, findPast, historyPage } from "./history.ts";
 import type { Push } from "./push.ts";
-import { line, list, object, oneOf, optional, text } from "./validate.ts";
-import type { Verifier } from "./verifier.ts";
+import { ruleFor } from "./settings.ts";
+import { boolean, line, list, object, oneOf, optional, text } from "./validate.ts";
+import type { ProofVerifier, Verifier } from "./verifier.ts";
 import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "./votum.ts";
 
-export type Parts = { core: Engine; verifier: Verifier; push: Push; votum?: Votum; origin: string; now?: () => number };
+export type Parts = { core: Engine; verifier: Verifier; push: Push; votum?: Votum; proofs?: ProofVerifier; origin: string; now?: () => number };
 
 const DAY = 24 * 60 * 60 * 1000;
 const SESSION_LASTS = 30 * DAY;
@@ -47,10 +49,10 @@ const HEADERS = {
   "X-Frame-Options": "DENY",
 };
 
-type Call = { id: string; body: any; query: URLSearchParams; person: string; app: App; response: ServerResponse; request: IncomingMessage };
-type Route = { method: string; path: string; who: "anyone" | "person" | "app"; run: (call: Call) => unknown };
+type Call = { id: string; body: any; query: URLSearchParams; person: string; app: App; channel: Channel; response: ServerResponse; request: IncomingMessage };
+type Route = { method: string; path: string; who: "anyone" | "person" | "app" | "channel"; run: (call: Call) => unknown };
 
-export function createService({ core, verifier, push, votum, origin, now = Date.now }: Parts): Server {
+export function createService({ core, verifier, push, votum, proofs, origin, now = Date.now }: Parts): Server {
   const host = new URL(origin).host;
   const secure = origin.startsWith("https:");
   const cookieName = secure ? "__Host-human-review" : "human-review";
@@ -59,6 +61,7 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
   const appNonces: typeof nonces = new Map();
   const waiters = new Set<() => void>();
   const waitsOf = new Map<string, number>();
+  const challenges = new Challenges(now);
 
   const newNonce = (person: string, nonces: Map<string, { person: string; until: number }>) => {
     for (const [nonce, { until }] of nonces) if (until < now()) nonces.delete(nonce);
@@ -135,6 +138,7 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
   const stopAll = async (by: string) => {
     stopFailed = undefined;
     let votumStop: { stopped: boolean; problem?: string } | undefined;
+    challenges.clear();
     try {
       core.stop(by);
     } finally {
@@ -164,6 +168,67 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
     return payloads.answer({ ...answer, requestHash, person });
   };
   const split = ({ proof, ...rest }: any = {}) => ({ proof, rest });
+  /** Waits until something changes, the time is up or the caller hangs up. */
+  const waitWhile = async (waiter: string, until: number, response: ServerResponse, waiting: () => boolean) => {
+    waitsOf.set(waiter, (waitsOf.get(waiter) ?? 0) + 1);
+    response.once("close", () => waitsOf.set(waiter, waitsOf.get(waiter)! - 1));
+    while (waiting() && now() < until && !response.destroyed) {
+      await new Promise<void>((resolve) => {
+        const wake = () => { clearTimeout(timer); waiters.delete(wake); response.off("close", wake); resolve(); };
+        const timer = setTimeout(wake, Math.max(1, Math.min(until - now(), 1000)));
+        waiters.add(wake);
+        response.on("close", wake);
+      });
+    }
+  };
+
+  // ---- channels. See guide/channels.md.
+
+  const appName = (id: string) => core.apps.get(id)?.name ?? "removed app";
+  const pageUrl = (entry: Entry) => `${origin}/r/${entry.request.requestId}`;
+  const notStopped = () => {
+    if (core.stopped) throw new Refusal("stopped", "Everything is stopped. Only the owner can resume, on the page.");
+  };
+  const ruleOf = (entry: Entry, channel: Channel) => channelRule(entry.request.rule, ruleFor(core.settings, entry.request.kind), channel.name);
+  /** Those who may still answer, approve or reject, and aren't blocked on this channel. */
+  const peopleFor = (entry: Entry, channel: Channel) => [...new Set([...approversOf(entry.request, core.settings), ...entry.request.rule.approvers, core.settings.owner])]
+    .filter((person) => core.settings.people.includes(person) && !entry.answers.some((given) => given.person === person) && !core.isBlocked(channel.id, person));
+  const carried = (channel: Channel) => core.stopped ? [] : all().filter((entry) => entry.state === "pending" && ruleOf(entry, channel).allowed);
+  const forChannel = (entry: Entry, channel: Channel) => {
+    const text = textOf(entry.request, appName(entry.request.app));
+    return {
+      requestId: entry.request.requestId, requestHash: entry.requestHash, kind: entry.request.kind, people: peopleFor(entry, channel),
+      text, textHash: sha256(text), characters: text.length, fits: text.length <= channel.maxCharacters,
+      mustAccept: mustAccept(entry.request), proofs: ruleOf(entry, channel).proofs, pageUrl: pageUrl(entry), automaticAt: core.automaticAt(entry),
+    };
+  };
+  const pageOnly = (code: string, message: string, entry: Entry, status = 409) => new Refusal(code, message, status, { pageUrl: pageUrl(entry) });
+  /** What has to hold for an answer through this channel, before and again after the proof. */
+  const channelMay = (entry: Entry, channel: Channel, person: string) => {
+    notStopped();
+    const { allowed, proofs: enough } = ruleOf(entry, channel);
+    if (!allowed) throw pageOnly("channel-not-allowed", `The settings don't allow ${channel.name} for ${entry.request.kind}. Answer on the page.`, entry, 403);
+    if (!proofs) throw pageOnly("no-proof-check", "No check for proofs from channels is set up. Answer on the page.", entry);
+    if (!enough.length) throw pageOnly("proof-not-enough", "No kind of proof is enough for this. Answer on the page.", entry, 403);
+    if (core.isBlocked(channel.id, person)) throw pageOnly("blocked", "This channel is blocked for this person. Answer on the page.", entry, 403);
+    return enough;
+  };
+  /** The first valid answer counts. Any later one is told so. */
+  const firstWins = <T>(work: () => T): T => {
+    try {
+      return work();
+    } catch (error) {
+      if (error instanceof Refusal && ["not-pending", "already-answered"].includes(error.code)) {
+        throw new Refusal("answered-elsewhere", `Someone answered first. This answer didn't count: ${error.message}`);
+      }
+      throw error;
+    }
+  };
+  const channelAnswer = object({ requestHash: line(64), person: line(200), choice: oneOf("approve", "reject"), reason: optional(text(2000)), acknowledged: optional(list(line(60), 5)) });
+  const failedProof = (channel: Channel, person: string, requestId: string, reason: string) => {
+    // The owner learns of a block at once. The push itself says nothing; the page says what happened.
+    if (core.proofRefused(channel.id, person, requestId, reason)) void push.notify([core.settings.owner]);
+  };
 
   const routes: Route[] = [
     // The service is up only if it can still write its log.
@@ -179,22 +244,77 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
       if (until > now() && core.get(id, app).state === "pending" && waits >= MAX_WAITS_PER_APP) {
         throw new Refusal("too-many-waits", `An app can wait for ${MAX_WAITS_PER_APP} answers at once. Ask without wait instead.`, 429);
       }
-      waitsOf.set(app.id, waits + 1);
-      response.once("close", () => waitsOf.set(app.id, waitsOf.get(app.id)! - 1));
-      while (core.get(id, app).state === "pending" && now() < until && !response.destroyed) {
-        await new Promise<void>((resolve) => {
-          const wake = () => { clearTimeout(timer); waiters.delete(wake); response.off("close", wake); resolve(); };
-          const timer = setTimeout(wake, Math.max(1, Math.min(until - now(), 1000)));
-          waiters.add(wake);
-          response.on("close", wake);
-        });
-      }
+      await waitWhile(app.id, until, response, () => core.get(id, app).state === "pending");
       return forApp(core.get(id, app));
     } },
     { method: "POST", path: "/v1/requests/:/use", who: "app", run: ({ app, id, body }) => core.use(app, id, body) },
     { method: "POST", path: "/v1/requests/:/result", who: "app", run: ({ app, id, body }) => forApp(core.result(app, id, body)) },
     { method: "POST", path: "/v1/stop", who: "app", run: async ({ app }) => {
       const { votumStop } = await stopAll(`app ${app.name}`);
+      return { stopped: true, votum: votumStop };
+    } },
+
+    { method: "GET", path: "/v1/channel/requests", who: "channel", run: async ({ channel, query, response }) => {
+      const until = now() + Math.min(Number(query.get("wait")) || 0, MAX_WAIT_SECONDS) * 1000;
+      const waiter = `channel ${channel.id}`;
+      if (until > now() && !carried(channel).length && (waitsOf.get(waiter) ?? 0) >= MAX_WAITS_PER_APP) {
+        throw new Refusal("too-many-waits", `A channel can wait ${MAX_WAITS_PER_APP} times at once.`, 429);
+      }
+      await waitWhile(waiter, until, response, () => !core.stopped && !carried(channel).length);
+      return { stopped: !!core.stopped, requests: carried(channel).map((entry) => forChannel(entry, channel)) };
+    } },
+    { method: "GET", path: "/v1/channel/requests/:", who: "channel", run: ({ id, channel }) => {
+      const entry = core.get(id);
+      if (!ruleOf(entry, channel).allowed) throw new Refusal("not-found", "There is no such request.", 404);
+      return { ...forApp(entry), stopped: !!core.stopped };
+    } },
+    { method: "POST", path: "/v1/channel/requests/:/challenge", who: "channel", run: ({ id, channel, body }) => {
+      const { shown, ...rest } = body ?? {};
+      const input = channelAnswer(rest, "challenge");
+      const entry = core.get(id);
+      const enough = channelMay(entry, channel, input.person);
+      const { text, textHash } = forChannel(entry, channel);
+      if (text.length > channel.maxCharacters) throw pageOnly("too-long", `The text is too long for ${channel.name}. Answer on the page.`, entry, 422);
+      const report = optional(object({ textHash: line(64), full: boolean }))(shown, "shown");
+      if (report?.full !== true || report.textHash !== textHash) throw new Refusal("not-shown", "Show the person the full, current text first.", 422);
+      const { person, ...given } = input;
+      const answer = firstWins(() => core.checkAnswer(id, person, given));
+      const { payload } = challenges.make({ requestId: id, channelId: channel.id, person: input.person, payload: { ...answer, channel: channel.name } });
+      const signed = payloads.channelAnswer(payload);
+      return { nonce: payload.nonce, expiresAt: payload.expiresAt, payload: signed, payloadHash: hashOf(signed), proofs: enough };
+    } },
+    { method: "POST", path: "/v1/channel/requests/:/answer", who: "channel", run: async ({ id, channel, body }) => {
+      const { proof, rest } = split(body);
+      const input = object({ nonce: line(64), requestHash: line(64), choice: oneOf("approve", "reject") })(rest, "answer");
+      notStopped();
+      const made = challenges.take(input.nonce, channel.id, id, core.lastStoppedAt);
+      if (input.requestHash !== made.payload.requestHash || input.choice !== made.payload.choice) {
+        throw new Refusal("changed", "This isn't the answer the challenge was for. Ask for a new one.", 422);
+      }
+      const { person } = made;
+      const entry = core.get(id);
+      channelMay(entry, channel, person);
+      const answer = { requestHash: made.payload.requestHash, choice: made.payload.choice, reason: made.payload.reason, acknowledged: made.payload.acknowledged };
+      firstWins(() => core.checkAnswer(id, person, answer));
+      if (typeof proof !== "object" || proof === null || Array.isArray(proof)) throw invalid("The proof is missing.");
+      const signed = payloads.channelAnswer(made.payload);
+      let checked: { method: string; checkedBy: string };
+      try {
+        checked = await proofs!.verify({ payloadHash: hashOf(signed), person, channel: channel.name, proof });
+      } catch (error) {
+        if (error instanceof Refusal && error.code === "proof-refused") failedProof(channel, person, id, error.message);
+        throw error;
+      }
+      // Everything is checked again: the settings, a stop or another answer may have come meanwhile.
+      const enough = channelMay(core.get(id), channel, person);
+      if (core.lastStoppedAt >= made.madeAt) throw new Refusal("stopped", "Everything was stopped meanwhile. Nothing was recorded.");
+      if (!enough.includes(checked.method)) throw pageOnly("proof-not-enough", `A ${checked.method} proof isn't enough for this. Answer on the page.`, entry, 403);
+      const via = { channel: channel.name, channelId: channel.id, ...checked, proofHash: sha256(JSON.stringify(proof)) };
+      const after = firstWins(() => core.answer(id, person, answer, undefined, via));
+      return { recorded: true, state: after.state };
+    } },
+    { method: "POST", path: "/v1/channel/stop", who: "channel", run: async ({ channel }) => {
+      const { votumStop } = await stopAll(`channel ${channel.name}`);
       return { stopped: true, votum: votumStop };
     } },
 
@@ -294,6 +414,10 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
 
     { method: "GET", path: "/api/settings", who: "person", run: () => ({
       settings: core.settings, hash: hashOf(core.settings), apps: [...core.apps.values()].map(({ id, name, kinds }) => ({ id, name, kinds })),
+      channels: [...core.channels.values()].map(({ id, name, maxCharacters }) => ({
+        id, name, maxCharacters, blocked: core.settings.people.filter((person) => core.isBlocked(id, person)),
+      })),
+      proofCheck: !!proofs,
     }) },
     { method: "POST", path: "/api/settings/challenge", who: "person", run: ({ person, body }) => challengeFor(settingsPayload(core, person, body), person) },
     { method: "POST", path: "/api/settings", who: "person", run: async ({ person, body }) => {
@@ -318,6 +442,30 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
     { method: "POST", path: "/api/apps/:/remove", who: "person", run: async ({ id, person, body }) => {
       await prove(core.checkRemoveApp(person, id), person, body?.proof);
       core.removeApp(person, id, body.proof);
+      return {};
+    } },
+
+    { method: "POST", path: "/api/channels/challenge", who: "person", run: async ({ person, body }) => {
+      const channel = core.checkChannel(person, body?.channel);
+      const nonce = newNonce(person, appNonces);
+      return { nonce, ...await challengeFor(payloads.channel(person, channel.name, channel.maxCharacters, nonce), person) };
+    } },
+    { method: "POST", path: "/api/channels", who: "person", run: async ({ person, body }) => {
+      const channel = core.checkChannel(person, body?.channel);
+      const nonce = takeNonce(String(body?.nonce), person, appNonces);
+      await prove(payloads.channel(person, channel.name, channel.maxCharacters, nonce), person, body?.proof);
+      return core.addChannel(person, channel, body.proof);
+    } },
+    { method: "POST", path: "/api/channels/:/remove/challenge", who: "person", run: ({ id, person }) => challengeFor(core.checkRemoveChannel(person, id), person) },
+    { method: "POST", path: "/api/channels/:/remove", who: "person", run: async ({ id, person, body }) => {
+      await prove(core.checkRemoveChannel(person, id), person, body?.proof);
+      core.removeChannel(person, id, body.proof);
+      return {};
+    } },
+    { method: "POST", path: "/api/channels/:/unblock/challenge", who: "person", run: ({ id, person, body }) => challengeFor(core.checkUnblock(person, id, String(body?.person)), person) },
+    { method: "POST", path: "/api/channels/:/unblock", who: "person", run: async ({ id, person, body }) => {
+      await prove(core.checkUnblock(person, id, String(body?.person)), person, body?.proof);
+      core.unblock(person, id, String(body.person), body.proof);
       return {};
     } },
 
@@ -361,17 +509,23 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
     if (!forApps && writes && request.headers.origin !== origin) throw new Refusal("bad-origin", "This must come from the page itself.", 403);
 
     let app: App | undefined;
+    let channel: Channel | undefined;
     let person: string | null = null;
     if (route.who === "app") {
       app = core.appByToken(/^Bearer (hr_[\w-]{43})$/.exec(request.headers.authorization ?? "")?.[1] ?? "");
       if (!app) throw new Refusal("unauthorized", "The token isn't valid.", 401);
+    }
+    // A channel's token works only for a channel, and an app's only for an app.
+    if (route.who === "channel") {
+      channel = core.channelByToken(/^Bearer (hrc_[\w-]{43})$/.exec(request.headers.authorization ?? "")?.[1] ?? "");
+      if (!channel) throw new Refusal("unauthorized", "The token isn't valid.", 401);
     }
     if (route.who === "person") {
       person = personOf(request);
       if (!person) throw new Refusal("signed-out", "Sign in first.", 401);
     }
     const body = writes ? await readBody(request) : undefined;
-    const result = await route.run({ id: found.id!, body, query: url.searchParams, person: person!, app: app!, request, response });
+    const result = await route.run({ id: found.id!, body, query: url.searchParams, person: person!, app: app!, channel: channel!, request, response });
     send(response, route.path === "/v1/requests" ? 201 : 200, result);
   }
 
@@ -379,7 +533,7 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
     for (const [name, value] of Object.entries(HEADERS)) response.setHeader(name, value);
     answer(request, response).catch((error) => {
       if (response.headersSent) return response.destroy();
-      if (error instanceof Refusal) return send(response, error.status, { error: { code: error.code, message: error.message } });
+      if (error instanceof Refusal) return send(response, error.status, { error: { ...error.extra, code: error.code, message: error.message } });
       console.error(error);
       send(response, 500, { error: { code: "internal", message: "Something went wrong here. Nothing was approved." } });
     });
@@ -424,13 +578,16 @@ const votumRow = ({ requestHash, request, state, result, decision, problem }: Vo
   state, result, people: decision ? [decision.person] : [],
 });
 
+const EVENTS = ["settings", "app-added", "app-removed", "stopped", "resumed", "channel-added", "channel-removed", "channel-blocked", "channel-unblocked"];
 /** What happened besides requests. Tokens and proofs stay out. */
-const otherEvents = (core: Engine) =>
-  core.history
-    .filter(({ type }) => ["settings", "app-added", "app-removed", "stopped", "resumed"].includes(type))
+const otherEvents = (core: Engine) => {
+  const channels = new Map(core.history.filter(({ type }) => type === "channel-added").map(({ channel }) => [channel.id, channel.name]));
+  return core.history
+    .filter(({ type }) => EVENTS.includes(type))
     .slice(-200)
     .reverse()
-    .map(({ seq, at, type, by, app }) => ({ seq, at, type, by, app: app?.name }));
+    .map(({ seq, at, type, by, app, channel, channelId, person }) => ({ seq, at, type, by, app: app?.name, channel: channel?.name ?? channels.get(channelId), person }));
+};
 
 function match(pattern: string, path: string): string | null {
   const [before, after] = pattern.split(":");

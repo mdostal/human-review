@@ -62,12 +62,14 @@ You also get warnings for a message that is still unanswered, for a price or off
 | **Passkey check** | [Portunus](https://github.com/mdostal/portunus) by default. You can [use another one](guide/adapter.md) |
 | **Your sending app** | Files the request and sends only what was approved. See [the API](guide/api.md) and [the example](examples/sending-app.ts) |
 | **[Agent guard](guide/guard.md)** (`guard`) | Stops Claude Code and Codex from clicking and typing on mail and social sites |
+| **[Channels](guide/channels.md)** (a proposal) | Let another tool, such as a chat, show a request and pass on the answer with a proof of who gave it. Off until a kind's settings allow a channel |
 | **Votum** (optional, not public yet) | Rules and votes for larger setups. Its requests show in the same list and the same history, and **Stop all** stops it too |
 
 ## What isn't there yet
 
 - **The passkey commands aren't in a Portunus release yet.** They are in [pull request 346](https://github.com/mdostal/portunus/pull/346). [Setup](guide/setup.md) shows how to install that version.
 - **It hasn't been tried with a real phone or passkey device.** The tests use a real Chromium with a virtual passkey.
+- **No real channel or proof check exists yet.** The channel contract is a proposal; the tests and `examples/` use a made-up chat and code check.
 - **No mail or social app is connected.** You get a client library and an example with a made-up mailbox.
 - **The guard is tested in Claude Code, not in Codex.** It doesn't cover shell commands or tools that control the whole desktop.
 - **Agents that run as your own system user** can change the files of Human Review and Portunus. [SECURITY.md](SECURITY.md) says what that means and what to do.
