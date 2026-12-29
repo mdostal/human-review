@@ -1,0 +1,10 @@
+id: read-on-drawn-lines
+title: "What the review of pull request 23 found: Read on counts only lines that were drawn"
+status: in_review
+depends_on: [offers-in-messages]
+files: [web/app.js]
+acceptance:
+  - "A position counts only after the browser drew a frame there, never because of a press."
+  - "Fast presses, taps queued while the page is frozen and a held Enter key don't reach Approve past a line that was never drawn."
+  - "A press from before the button said Approve doesn't approve."
+tests: [test/page.test.ts]

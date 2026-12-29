@@ -1,6 +1,6 @@
 id: offers-in-messages
 title: "What the review of pull request 22 found: offers in messages keep the second approver"
-status: in_review
+status: done
 depends_on: [money-second-look]
 files: [src/engine.ts, src/channels.ts, src/http.ts, web/app.js]
 acceptance:
