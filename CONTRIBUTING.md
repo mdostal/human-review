@@ -18,3 +18,5 @@ There is nothing to install. Node 22.18 or later runs the TypeScript directly.
 Two tests use the real Portunus and Votum. Votum isn't public yet, so most people can only run the first. They are skipped unless you name their source folders in `PORTUNUS_SRC` and `VOTUM_SRC`. Portunus also needs `fido2` in that Python. Set `PORTUNUS_PYTHON` if it isn't the first `python3`.
 
 There is no CI. Say in the pull request what you ran and what it printed.
+
+GitHub Pages serves `docs/` from main. Edit the guides in `guide/` or the design story in `scripts/design.html`, then run `node scripts/guides.mjs` and commit the generated HTML with your changes. `npm run check` flags stale pages.

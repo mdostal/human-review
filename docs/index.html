@@ -126,7 +126,7 @@
           <li><h3>You answer</h3><p>You see the text, the conversation and the reason, with warnings about an unanswered message, a price or hidden characters. Your passkey signs that text and your answer.</p></li>
           <li><h3>The app sends</h3><p>It reads the conversation again, uses the approval once and records the result. History shows every step.</p></li>
         </ol>
-        <p>A <a href="https://github.com/mdostal/human-review/blob/main/guide/guard.md">guard for Claude Code and Codex</a> stops agents from clicking and typing on mail and social sites, so that they can't go around it.</p>
+        <p>A <a href="guard.html">guard for Claude Code and Codex</a> stops agents from clicking and typing on mail and social sites, so that they can't go around it.</p>
       </div>
     </section>
 
@@ -140,7 +140,7 @@ npm run demo</code></pre><button type="button" id="copy">Copy</button><span id="
         <h3>For real use</h3>
         <ol class="plain">
           <li>Give the page an HTTPS address, for example with Tailscale.</li>
-          <li>Install <a href="https://github.com/mdostal/portunus">Portunus</a>, which checks your passkey. The part it needs is <a href="https://github.com/mdostal/portunus/pull/346">not in a Portunus release yet</a>. You can also <a href="https://github.com/mdostal/human-review/blob/main/guide/adapter.md">use another check</a>.</li>
+          <li>Install <a href="https://github.com/mdostal/portunus">Portunus</a>, which checks your passkey. The part it needs is <a href="https://github.com/mdostal/portunus/pull/346">not in a Portunus release yet</a>. You can also <a href="adapter.html">use another check</a>.</li>
           <li>Add your phone, then the app that wants to send.</li>
         </ol>
         <p>The app needs only a few lines:</p>
@@ -155,7 +155,7 @@ const answer =
 if (answer.state === "approved")
   await review.sendOnce(
     answer, readThread, send);</code></pre></div>
-        <p class="buttons"><a class="button primary" href="https://github.com/mdostal/human-review/blob/main/guide/setup.md">Setup guide</a> <a class="button" href="https://github.com/mdostal/human-review/blob/main/guide/api.md">Connect an app</a></p>
+        <p class="buttons"><a class="button primary" href="setup.html">Setup guide</a> <a class="button" href="api.html">Connect an app</a></p>
         <div class="missing" id="missing">
           <h3>What isn't there yet</h3>
           <ul>
@@ -171,7 +171,7 @@ if (answer.state === "approved")
 
   <footer>
     <p>MIT © 2026 Mathew Dostal</p>
-    <nav aria-label="More"><a href="https://github.com/mdostal/human-review/releases">Releases</a> <a href="https://github.com/mdostal/human-review/blob/main/SECURITY.md">Security</a> <a href="https://tools.mdostal.com">More tools</a></nav>
+    <nav aria-label="More"><a href="setup.html">Guides</a> <a href="design.html">Design</a> <a href="https://github.com/mdostal/human-review/releases">Releases</a> <a href="https://github.com/mdostal/human-review/blob/main/SECURITY.md">Security</a> <a href="https://tools.mdostal.com">More tools</a></nav>
   </footer>
 </body>
 </html>

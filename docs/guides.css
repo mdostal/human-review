@@ -1,0 +1,22 @@
+main { display: grid; gap: 24px; padding: 24px 0 64px; border-top: 1px solid var(--hr-hairline); }
+main nav { display: flex; flex-wrap: wrap; align-content: start; gap: 4px; }
+main nav a { display: flex; align-items: center; min-height: 44px; padding: 6px 12px; border-radius: var(--hr-radius-sm); text-decoration: none; }
+main nav a:hover { text-decoration: underline; }
+main nav [aria-current] { background: var(--hr-primary); color: var(--hr-on-primary); font-weight: 700; }
+article { min-width: 0; max-width: 72ch; overflow-wrap: anywhere; }
+article > * + *, li + li, li ul { margin-top: 1em; }
+h1 { font-size: var(--hr-text-3xl); }
+h2 { margin-top: 1.6em; font-size: var(--hr-text-xl); }
+h3 { margin-top: 1.5em; }
+h3 code { font-size: inherit; }
+ul, ol { padding-left: 1.4em; }
+pre { white-space: pre-wrap; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; text-align: left; }
+th, td { padding: 10px; vertical-align: top; border-bottom: 1px solid var(--hr-hairline); }
+thead { background: var(--hr-subtle); }
+.mark { float: right; margin: 1.5em 0 1em 1em; width: min(28%, 128px); }
+@media (min-width: 861px) {
+  main { grid-template-columns: 200px minmax(0, 1fr); gap: 48px; padding-top: 48px; }
+  main nav { display: grid; position: sticky; top: 24px; align-self: start; max-height: calc(100vh - 48px); overflow: auto; }
+}
