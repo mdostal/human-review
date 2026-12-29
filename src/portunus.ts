@@ -63,6 +63,7 @@ const REFUSED: Record<string, string> = {
   request_changed: "The request changed after it was asked. It can only be answered at the terminal.",
   unknown_approver: "Portunus doesn't count you among the people who answer this.",
   off: "Human Review approvals are off in Portunus.",
+  busy: "Portunus was busy with another step. Try again.",
 };
 
 /**
@@ -141,7 +142,7 @@ export class Portunus {
 
   /** Portunus's own challenge for this payload hash, because Portunus checks the passkey. */
   async challenge(payloadHash: string, person: string): Promise<{ challengeId: string; publicKey: object; proofType: string }> {
-    const answer = await this.#ask(["passkey", "challenge", "--payload-hash", payloadHash, `--person=${person}`]);
+    const answer = await this.#ask(["passkey", "challenge", "--payload-hash", payloadHash, `--person=${person}`], true);
     if (typeof answer.challengeId !== "string" || typeof answer.publicKey !== "object" || answer.publicKey === null) throw unavailable("gave an unexpected answer");
     return { challengeId: answer.challengeId, publicKey: answer.publicKey, proofType: this.proofType };
   }
@@ -159,12 +160,12 @@ export class Portunus {
     return answer;
   }
 
-  /** Runs one command that answers JSON, and turns its error into a refusal. */
-  async #ask(args: string[]): Promise<any> {
+  /** Runs one command that answers JSON, and turns its error into a refusal. `answering` when a person is answering. */
+  async #ask(args: string[], answering = false): Promise<any> {
     const { code, answer } = await runJson([...this.#command, ...args], this.#env, this.#timeoutSeconds, undefined, MAX_OUTPUT).catch(() => {
       throw unavailable("can't be reached");
     });
-    if (typeof answer?.error === "string") throw refused({ reason: answer.error, message: answer.message });
+    if (typeof answer?.error === "string") throw refused({ reason: answer.error, message: answer.message }, answering);
     if (code !== 0 || typeof answer !== "object" || answer === null) throw unavailable("gave an unexpected answer");
     return answer;
   }
@@ -173,8 +174,8 @@ export class Portunus {
 const unavailable = (what: string) => new Refusal("portunus-unavailable", `Portunus ${what}. Nothing was approved.`, 502);
 const outcomeUnknown = () => new Refusal("outcome-unknown",
   "Portunus didn't confirm your answer, so it isn't known whether it counts. Look at the terminal (portunus requests show) before you answer again.", 502);
-const refused = ({ reason, message }: { reason: string; message?: unknown }) => {
+const refused = ({ reason, message }: { reason: string; message?: unknown }, answering = true) => {
   const word = reason.replace(/[^\w-]/g, "").slice(0, 40) || "no";
   const said = REFUSED[word] ?? `Portunus said no${typeof message === "string" && message ? `: ${message.slice(0, 300)}` : ""}.`;
-  return new Refusal("portunus-refused", `${said} Your answer was not recorded. (${word})`, 409, { reason: word });
+  return new Refusal("portunus-refused", `${said}${answering ? " Your answer was not recorded." : ""} (${word})`, 409, { reason: word });
 };

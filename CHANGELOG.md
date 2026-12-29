@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Portunus requests** ([#40](https://github.com/mdostal/human-review/issues/40)): with `portunus` in the config, Portunus's own requests show in the waiting list, at `/portunus/<requestHash>`. The page shows the question, the item, the reason, what happens if you refuse, who asked (not verified) and what an approval allows, never a secret. The passkey answer goes back through Portunus's command line, and Portunus checks it. A no from Portunus is shown and not tried again; if Portunus can't be reached, nothing is approved. See [Setup](guide/setup.md#portunus-requests).
+
 ## 0.3.0 (2026-12-29)
 
 - **Read on:** a press that comes too early, such as while the page fades in, reads on as soon as the lines on the screen count. **Approve** doesn't count in its first 0.3 seconds, so a press meant for **Read on** can't approve. While the button has the focus, only a held Enter is ignored; other keys move the page again.

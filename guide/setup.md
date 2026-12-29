@@ -103,6 +103,27 @@ The token needs the scope `relay`.
 - **Stop all** stops Votum too, also when an app calls it. If that fails, the page says so in red and you can try again. Resuming Human Review doesn't resume Votum: only `votum resume` can, on Votum's computer. Until then the history says that Votum is stopped. If Votum is resumed while Human Review is still stopped, the page says so and can stop it again.
 - **Notifications** come once for each request, also for one that arrived while Human Review was off. The first start with this version can repeat one for a request that already waits.
 
+## Portunus requests
+
+Portunus can send its own requests here too, such as an agent that asks to read a password. You answer them with the same passkey, and **Portunus checks the signature itself**. Human Review only carries the request and the answer. Portunus listens on no port and holds no token of Human Review: the service runs Portunus's command line. Add to `~/.human-review/config.json` the absolute path of the same `portunus` that holds the secrets, and its home:
+
+```json
+"portunus": { "command": ["/home/you/.local/bin/portunus"], "env": { "PORTUNUS_HOME": "/home/you/.portunus" } }
+```
+
+Nothing else of the service's environment is passed on, so the home must be given here. `timeoutSeconds` (15 by default) limits each call. Then turn it on in Portunus, at its terminal, with the address of this page. It must be one of the `origins` in `passkey-config.json`:
+
+```sh
+portunus review config --enable --url https://computer.example.ts.net --approver you@example.com
+```
+
+- **Requests** show in the same list, at `/portunus/<requestHash>`: the question, the item (reference, kind, service, account), the reason, what happens if you refuse, who asked, marked **not verified**, and what an approval allows: the action, once or not, the access, for how long, starting when you approve. Links, an amount and a merchant are shown when there are any. A secret is never shown.
+- **The answer** goes back to Portunus. If Portunus says no, the page says why, and nothing is tried again. If Portunus can't be reached, nothing is approved. If it didn't confirm the answer, the page says to look at the terminal before answering again.
+- **What Portunus no longer lists** goes away here too, for example when it was answered at the terminal. Portunus keeps the record, so these requests aren't in History.
+- **Some requests never come here:** rotations, the most powerful items and whatever you keep to the terminal (`portunus review config --terminal-only <item>`).
+- A request in a format or with a field that this version doesn't know is shown without buttons.
+- **Notifications** come once for each request.
+
 ## Files
 
 Everything is in `~/.human-review`, or in the folder that `HUMAN_REVIEW_HOME` names.
@@ -112,6 +133,7 @@ Everything is in `~/.human-review`, or in the folder that `HUMAN_REVIEW_HOME` na
 | `config.json` | The owner, the address, the port and how passkeys are checked |
 | `log.jsonl` | Every request, answer, use and setting, **with the full text of the messages**. Back it up, and don't share it |
 | `votum-seen.json` | Which of Votum's requests you were notified about, as hashes |
+| `portunus-seen.json` | The same for Portunus's requests |
 | `push.json` | The devices that get notifications, and the key for that |
 
 ## The log

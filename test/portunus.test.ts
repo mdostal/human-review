@@ -101,7 +101,7 @@ test("Portunus: a request it couldn't send just now is asked for again", async (
   const fake = fakePortunus(t);
   const { request } = fake.add();
   fake.set({ busy: true });
-  assert.match((await fake.portunus.list())[0].problem!, /Portunus is busy.*can't be answered here now/);
+  assert.match((await fake.portunus.list())[0].problem!, /^Portunus was busy with another step. Try again. \(busy\) It can't be answered here now.$/);
   fake.set({ busy: false });
   assert.deepEqual((await fake.portunus.list())[0].request, request);
 });
