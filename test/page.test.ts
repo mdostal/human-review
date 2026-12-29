@@ -454,6 +454,9 @@ test("Votum resumed while a request is open: only the banner changes", { skip },
   fake.add(votumMessage());
   await load();
   await browser.sees("the menu is attached");
+  assert.equal(await browser.run(`document.querySelector("#top [aria-current]").innerText`), "Waiting");
+  await browser.run(`document.querySelector(".rail a").click()`);
+  await browser.until(`location.pathname.startsWith("/votum/") && document.querySelector("#top [aria-current]")?.innerText === "Waiting"`);
   await browser.click("Stop all");
   await browser.sees("Votum is stopped too.");
   await browser.sees("the menu is attached");
@@ -477,8 +480,8 @@ test("Votum's request without a deadline can be answered and says so", { skip },
   await load();
   await browser.sees("No deadline");
   await browser.type(".actions textarea", "It is urgent");
-  await browser.until(`((next) => { if (next.innerText === "Read on") next.click(); return next.innerText === "Overrule"; })(document.querySelector(".actions .primary"))`);
-  await browser.click("Overrule");
+  await browser.until(`((next) => { if (next.innerText === "Read on") next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
+  await browser.click("Let it through");
   await browser.sees("Votum has your answer.");
   assert.equal(item.state, "overruled");
 });
@@ -525,5 +528,87 @@ test("#8: the log status, the filters, and one request from asked to used, on a 
   await browser.run(`document.querySelector(".history a").click()`);
   for (const text of ["Asked", "Content hash", asked.requestHash, `Approved by ${OWNER}`, "Passkey, on the page", "Used by", "Sent"]) await browser.sees(text);
   assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
+  assert.deepEqual(browser.errors, []);
+});
+
+/** What Votum writes when a panel falls short. */
+const fallenShort = () => votumRequest({
+  asks: "overrule", seat: null, title: "Add the menu", what: "Merge pull request 7 of example/cafe", why: "The café wants its menu online by Friday.",
+  subject: { action: "github.merge_pr", id: "example/cafe#7", revision: "4f2a9c", attributes: { builders: ["menu-agent"], baseRef: "dev" } },
+  links: [{ label: "Pull request 7", url: "https://github.example/cafe/pull/7" }],
+  findings: [{ seat: "security", voter: "security@model", title: "Prices can be changed by anyone", score: 85, location: "src/menu.ts:12", detail: "The form has no check." }],
+  body: `This ballot ended as rejected. You are asked to let it go ahead anyway.
+- Group panel can no longer pass: it has 1 vote for out of 3 seats and needs 2 (66 percent).
+
+Group panel: 1 for, 1 against, 0 abstained and 1 without a vote, of 3 seats. It needs 2 for (66 percent).
+No vote from: qa.
+
+Votes so far:
+- architect (architect@model): for. Small and clear.
+- security (security@model): against. Anyone can change the prices.`,
+});
+
+test("Votum's panel fell short: the owner sees the votes first, says no, and the history says so", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { mobile: true, votum: fake.votum });
+  const item = fake.add(fallenShort());
+  await load();
+  const texts = ["The last word is yours", "1 for, 1 against", "No vote from: qa.", "architect (architect@model): for. Small and clear.", "against. Anyone can change the prices.", "Prices can be changed by anyone", "Pull request 7", "Exact version"];
+  await browser.sees("After a no, this version can't go ahead without a person's approval, even if reviewers vote again.");
+  for (const text of texts) await browser.sees(text);
+  const order = await browser.run(`${JSON.stringify(texts)}.map((text) => document.querySelector("main .request").innerText.lastIndexOf(text))`);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "the votes, then the findings, the link and the record");
+  assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true);
+  fake.cantRefuse = true;
+  await browser.click("No");
+  await browser.sees("This version of Votum can't record a no yet. Your no was not recorded.");
+  assert.equal(item.state, "pending");
+  fake.cantRefuse = false;
+  await browser.click("No");
+  await browser.sees("Votum has your answer.");
+  assert.deepEqual([item.state, item.decision.choice, item.decision.reason], ["denied", "reject", undefined]);
+  await browser.click("History");
+  await browser.sees("You said no");
+  await browser.run(`document.querySelector(".history a").click()`);
+  await browser.sees("What happened");
+  assert.match(await browser.run("document.body.innerText"), /You said no, (now|.* ago)/);
+  // The next page comes before this one has faded in.
+  await browser.run(`{ const start = document.startViewTransition.bind(document); document.startViewTransition = (update) => { const fade = start(update); start(() => {}).ready.catch(() => {}); return fade; }; }`);
+  await browser.click("History");
+  await browser.sees("You said no");
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Votum's panel fell short: letting it through needs a reason and reading", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { votum: fake.votum });
+  const item = fake.add(fallenShort());
+  await load();
+  const yes = async () => {
+    await browser.until(`((next) => { if (next.innerText === "Read on") next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
+    await browser.click("Let it through");
+  };
+  await yes();
+  await browser.sees("Say why.");
+  assert.equal(item.state, "pending");
+  await browser.type(".actions textarea", "The form is behind the login");
+  await yes();
+  await browser.sees("Votum has your answer.");
+  assert.deepEqual([item.state, item.decision.choice, item.decision.reason], ["overruled", "overrule", "The form is behind the login"]);
+  await browser.click("History");
+  await browser.sees("Let through");
+});
+
+test("Votum's message or comment through a channel with an odd name shows that name", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { votum: fake.votum });
+  fake.add(votumMessage({ message: { channel: "constructor", to: ["priya@example.com"] } }));
+  await load();
+  await browser.sees("constructor to priya@example.com");
+  fake.items.length = 0;
+  fake.add(votumComment({ comment: { channel: "constructor" } }));
+  await load();
+  await browser.sees("Public comment on constructor under a post by");
+  assert.doesNotMatch(await browser.run("document.body.innerText"), /function|native code/);
   assert.deepEqual(browser.errors, []);
 });

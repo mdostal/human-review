@@ -7,6 +7,7 @@ import { DEFAULT_PORT, homeDir, readConfig, writeConfig } from "./config.ts";
 import { Engine } from "./engine.ts";
 import { createService } from "./http.ts";
 import { DAMAGED_LOG_ADVICE, Log, checkLog } from "./log.ts";
+import { serveMcp } from "./mcp.ts";
 import { Push } from "./push.ts";
 import { loadProofVerifier, loadVerifier } from "./verifier.ts";
 import { Votum } from "./votum.ts";
@@ -31,7 +32,9 @@ For a sending app. The token is read from HUMAN_REVIEW_TOKEN, never from an argu
   result <id> sent|failed|unknown
                         Record what happened
   stop                  Block every send
-  --url <address>       Default: http://127.0.0.1:${DEFAULT_PORT}
+  mcp                   An MCP server on stdin and stdout, for an agent. It can ask, wait, use
+                        and report, and nothing else
+  --url <address>       Default: HUMAN_REVIEW_URL, or http://127.0.0.1:${DEFAULT_PORT}
 
 Files are in ${homeDir()}. Set HUMAN_REVIEW_HOME to change that.`;
 
@@ -84,6 +87,10 @@ async function run(): Promise<number> {
       return print({ requestId: latest.requestId, ...await client().use(latest, values["thread-state"]) });
     }
     case "result": return print(await client().result(args[0], args[1] as "sent"));
+    case "mcp": {
+      await serveMcp({ review: client(), input: process.stdin, output: process.stdout });
+      return 0;
+    }
     case "stop": {
       const { votum, ...own } = await client().stop();
       print({ ...own, votum });
@@ -104,7 +111,7 @@ function print(value: unknown): number {
 function client() {
   const token = process.env.HUMAN_REVIEW_TOKEN;
   if (!token) throw new Error("Set HUMAN_REVIEW_TOKEN to the app's token.");
-  return new HumanReview({ url: values.url, token });
+  return new HumanReview({ url: values.url ?? process.env.HUMAN_REVIEW_URL, token });
 }
 
 async function serve(): Promise<number> {

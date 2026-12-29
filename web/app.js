@@ -137,18 +137,23 @@ const duration = (seconds) => {
 const STATES = {
   pending: "Waiting", approved: "Approved", denied: "Refused", expired: "Expired", cancelled: "Cancelled", replaced: "Edited", used: "Used",
 };
-const VOTUM_STATES = { ...STATES, abstained: "Abstained", overruled: "Overruled", replaced: "Replaced" };
+const VOTUM_STATES = { ...STATES, abstained: "Abstained", overruled: "Let through", replaced: "Replaced" };
+/** The answer to "let it go ahead anyway?". */
+const saidNo = (person) => `${person === me.person ? "You" : person} said no`;
 const pill = (entry) => {
-  const text = entry.result ? { sent: "Sent", failed: "Failed", unknown: "Result unknown" }[entry.result.outcome] : (entry.votum ? VOTUM_STATES : STATES)[entry.state] ?? entry.state;
+  const no = entry.state === "denied" && (entry.asks ?? entry.request?.asks) === "overrule";
+  const text = no ? saidNo(entry.decision?.person ?? entry.people[0]) : entry.result ? { sent: "Sent", failed: "Failed", unknown: "Result unknown" }[entry.result.outcome] : (entry.votum ? VOTUM_STATES : STATES)[entry.state] ?? entry.state;
   const tone = entry.result?.outcome === "sent" || ["approved", "used", "overruled"].includes(entry.state) && !entry.result ? "good" : entry.state === "pending" ? "wait" : ["replaced", "abstained"].includes(entry.state) ? "" : "bad";
   return h("span", { className: `pill ${tone}` }, h("span", { ariaHidden: "true" }, { good: "✓", wait: "●", bad: "✕" }[tone] ?? "→"), ` ${text}`);
 };
 const CHANNELS = { email: "Email", linkedin: "LinkedIn message" };
 /** Where a public comment appears. */
 const PLACES = { linkedin: "LinkedIn" };
+/** The channel comes from outside, so it can be called `constructor`. */
+const nameOf = (names, channel) => Object.hasOwn(names, channel) ? names[channel] : channel;
 const titleOf = ({ content }) => content.type === "message"
-  ? `${CHANNELS[content.channel] ?? content.channel} to ${content.to[0]}${content.to.length > 1 ? ` and ${content.to.length - 1} more` : ""}`
-  : content.type === "comment" ? `Public comment on ${PLACES[content.channel] ?? content.channel} under a post by ${content.author}` : content.title;
+  ? `${nameOf(CHANNELS, content.channel)} to ${content.to[0]}${content.to.length > 1 ? ` and ${content.to.length - 1} more` : ""}`
+  : content.type === "comment" ? `Public comment on ${nameOf(PLACES, content.channel)} under a post by ${content.author}` : content.title;
 /** Marks what everyone can read, so it never passes for a private message. */
 const publicTag = () => h("span", { className: "tag public" }, "Public");
 const field = (label, ...value) => h("div", { className: "field" }, h("dt", {}, label), h("dd", {}, value));
@@ -156,7 +161,8 @@ const field = (label, ...value) => h("div", { className: "field" }, h("dt", {}, 
 // ---- frame
 
 function frame() {
-  const route = shown.split("/")[1];
+  const page = shown.split("/")[1];
+  const route = ["r", "votum"].includes(page) ? "" : page;
   if (!me?.person) return $("top").replaceChildren(h("a", { className: "brand", href: "/" }, h("img", { src: "/icon.svg", alt: "", width: 28, height: 28 }), "Human Review"));
   const link = (href, text) => h("a", { href, ...(route === href.slice(1) && { "aria-current": "page" }) }, text);
   $("top").replaceChildren(
@@ -301,7 +307,13 @@ const ACCEPT = {
 /** Each on its own line, because one odd entry could look like two. */
 const people = (list) => list.map((person) => h("span", { className: "one" }, plain(person)));
 
+/** One of an app's own fields. Every value is plain text; a long one keeps its lines. */
+const ownField = ({ label, value, format }) => field(plain(label), format === "code"
+  ? h("code", { className: "exact" }, plain(value))
+  : /\n/.test(value) || value.length > 120 ? h("div", { className: "body" }, plain(value)) : plain(value));
+
 function contentOf(content) {
+  if (content.type === "fields") return h("section", { className: "card", "aria-label": "Details" }, h("dl", {}, content.fields.map(ownField)));
   if (content.type === "action") {
     return h("section", { className: "card" }, h("dl", {}, field("Target", plain(content.target)), content.revision && field("Exact version", h("code", {}, plain(content.revision)))),
       content.text && h("div", { className: "body" }, plain(content.text)));
@@ -320,7 +332,7 @@ const threadOf = (thread) => thread && h("section", { className: "thread" }, h("
 /** A public comment. That everyone can read it comes before its text. */
 const commentOf = (comment) => h("section", { className: "card comment", "aria-label": "Public comment" },
   h("p", { className: "public" }, h("strong", {}, "Public:"), " everyone can read this"),
-  h("dl", {}, field("From", plain(comment.account)), field("Where", plain(PLACES[comment.channel] ?? comment.channel), ", as a comment under the post below")),
+  h("dl", {}, field("From", plain(comment.account)), field("Where", plain(nameOf(PLACES, comment.channel)), ", as a comment under the post below")),
   h("div", { className: "body" }, plain(comment.body)));
 
 /** A link only to a plain https address. Anything else stays text, written out whole. */
@@ -547,40 +559,44 @@ function votumArticle(item, about, ...more) {
   const head = h("header", {}, h("p", { className: "meta" }, about, " · ", time(Date.parse(r.createdAt) || Date.now())), h("h1", {}, plain(votumTitle(item))), item.state && item.state !== "pending" && h("p", {}, pill({ ...item, votum: true })));
   if (item.problem) return { article: h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here.`), more) };
 
+  const overrule = r.asks === "overrule";
   // A message or a comment shows its text; what Votum records about it comes further down.
   const text = r.message || r.comment;
   const record = [text && field("Title", plain(r.title)), field("What", plain(r.what ?? "")), field("Action", h("code", {}, plain(r.subject.action))), field("Target", h("code", {}, plain(r.subject.id))),
     field("Exact version", h("code", {}, plain(r.subject.revision))), Object.keys(r.subject.attributes ?? {}).length > 0 && field("Details", h("code", {}, plain(JSON.stringify(r.subject.attributes))))];
   const content = r.comment ? commentOf(r.comment) : r.message ? contentOf({ type: "message", ...r.message })
-    : h("section", { className: "card" }, h("dl", {}, record), r.body && h("div", { className: "body" }, plain(r.body)));
+    : h("section", { className: "card" }, h("dl", {}, record), !overrule && r.body && h("div", { className: "body" }, plain(r.body)));
   const warnings = warningsOf(r.warnings, VOTUM_WARNINGS);
-  const says = text && r.body && h("section", { className: "says" }, h("h2", {}, "What Votum says"), h("p", { className: "lines" }, plain(r.body)));
+  const says = (text || overrule) && r.body && h("section", { className: "says" }, h("h2", {}, "What Votum says"), h("p", { className: "lines" }, plain(r.body)));
   const thread = threadOf(r.thread);
   // The post comes before the comment, as the conversation comes before a reply.
   const post = r.comment && postOf(r.comment.post);
   const unanswered = r.warnings?.includes("unanswered") || r.thread?.unanswered;
   const findings = r.findings.length > 0 && h("section", {}, h("h2", {}, "Findings"), h("ul", {}, r.findings.map((f) => h("li", {}, h("strong", {}, plain(f.title)), " · ", plain(`${f.seat} (${f.voter})`), `, score ${f.score}`, f.location && [" · ", h("code", {}, plain(f.location))], f.detail && h("p", {}, plain(f.detail))))));
+  const where = h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links));
   const article = h("article", { className: "request" }, head,
+    overrule && h("p", { className: "banner wait" }, "The vote didn't let this through. The last word is yours: let it go ahead anyway, or say no."),
     r.comment && h("p", { className: "banner public" }, h("span", {}, h("strong", {}, "Public comment."), " It goes under somebody's post, where everyone can read it.")),
     r.rules?.mode === "shadow" && h("p", { className: "banner wait" }, "This is a trial run in Votum. Nothing acts on the result."),
     warnings,
     // Before the message, because it can say that this may have been sent already.
     says,
+    overrule && [findings, where],
     post,
     unanswered && thread,
     content,
     !unanswered && thread,
-    findings,
+    !overrule && findings,
     h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why ?? "Not explained")), h("dl", {},
       r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, r.askedBy.verified ? " (checked by Votum)" : " (not checked)")),
       r.contactType && field("Contact", plain(r.contactType.replace("-", " "))),
       r.newConversation && field("Conversation", "The app says there is none yet"),
       r.ifRefused && field("If you refuse", plain(r.ifRefused)), field("Answer until", when(r.expiresAt)),
       r.rules.deadlineAt !== undefined && field("The vote ends", r.rules.deadlineAt === null ? "No deadline" : when(r.rules.deadlineAt)))),
-    h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links)),
+    !overrule && where,
     text && h("section", {}, h("h2", {}, "What Votum records"), h("dl", {}, record)),
     more);
-  return { article, parts: [warnings, says, post, ...(unanswered ? [thread, content] : [content, thread]), findings] };
+  return { article, parts: [warnings, says, overrule && findings, post, ...(unanswered ? [thread, content] : [content, thread]), !overrule && findings] };
 }
 
 /** A request that waits for this person. The answer goes back to Votum. */
@@ -600,12 +616,12 @@ function votumRequest(item) {
   };
   const answer = (choice) => press(() => send(choice));
   const actions = actionBar();
-  const { article, parts } = votumArticle(item, `Votum · ${overrule ? "overrule a decision" : "your vote"}`);
-  const yes = me.stopped ? "" : approveButton(parts, actions, () => send(overrule ? "overrule" : "approve"), overrule ? "Overrule" : "Approve");
-  actions.append(...(me.stopped ? [] : accepts), h("label", {}, overrule ? "Reason (needed)" : "Reason (needed to refuse or abstain)", reason),
-    h("div", { className: "buttons" }, yes, overrule ? "" : [
-      h("button", { type: "button", onclick: answer("abstain") }, "Abstain"),
-      h("button", { className: "danger", type: "button", onclick: answer("reject") }, "Refuse")]),
+  const { article, parts } = votumArticle(item, `Votum · ${overrule ? "your last word" : "your vote"}`);
+  const yes = me.stopped ? "" : approveButton(parts, actions, () => send(overrule ? "overrule" : "approve"), overrule ? "Let it through" : "Approve");
+  actions.append(...(me.stopped ? [] : accepts), h("label", {}, overrule ? "Reason (needed to let it through)" : "Reason (needed to refuse or abstain)", reason),
+    h("div", { className: "buttons" }, yes, !overrule && h("button", { type: "button", onclick: answer("abstain") }, "Abstain"),
+      h("button", { className: "danger", type: "button", onclick: answer("reject") }, overrule ? "No" : "Refuse")),
+    overrule ? h("p", { className: "meta" }, "After a no, this version can't go ahead without a person's approval, even if reviewers vote again.") : "",
     r.message || r.comment ? h("p", { className: "meta" }, "To change the text, refuse and say what to change.") : "");
   return h("div", { className: "answering" }, article, actions);
 }
@@ -617,14 +633,14 @@ const REFUSED_USES = {
 };
 const LAPSED = { expired: "it was not used in time", cancelled: "the conversation changed, or Votum decided otherwise", replaced: "there is a newer request" };
 const LAPSED_COMMENT = { ...LAPSED, cancelled: "the post changed, or Votum decided otherwise" };
-const VOTED = { approve: "Approved", reject: "Refused", abstain: "Abstained", overrule: "Overruled" };
+const VOTED = { approve: "Approved", reject: "Refused", abstain: "Abstained", overrule: "Let through" };
 
 /** Everything Votum knows about one request, also after it was answered. */
 async function votumPage(hash) {
   const item = await api("GET", `/api/votum/${hash}`);
   const { request: r, decision, usedAt, result, refusedUses } = item;
   const lines = [
-    decision ? h("li", {}, `${VOTED[decision.choice] ?? decision.choice} by ${decision.person}, `, moment(decision.at), decision.acknowledged?.length > 0 && ` (accepted: ${decision.acknowledged.join(", ")})`, decision.reason && [": ", plain(decision.reason)])
+    decision ? h("li", {}, r.asks === "overrule" && decision.choice === "reject" ? saidNo(decision.person) : `${VOTED[decision.choice] ?? decision.choice} by ${decision.person}`, ", ", moment(decision.at), decision.acknowledged?.length > 0 && ` (accepted: ${decision.acknowledged.join(", ")})`, decision.reason && [": ", plain(decision.reason)])
       : h("li", {}, item.state === "pending" ? `Waiting for ${r.person}` : `${r.person} was asked and did not answer`),
     decision?.choice === "approve" && (r.comment ? LAPSED_COMMENT : LAPSED)[item.state] && h("li", {}, `The approval no longer counts: ${(r.comment ? LAPSED_COMMENT : LAPSED)[item.state]}.`),
     usedAt && h("li", {}, "Used by the app, ", moment(usedAt)),

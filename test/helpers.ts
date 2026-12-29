@@ -28,6 +28,21 @@ export const action = (kind: string, over: any = {}) => ({
   kind, why: "The café opens on Monday.", content: { type: "action", title: "Merge pull request 12", target: "example/cafe#12" }, ...over,
 });
 
+/** An app's own kind of approval. */
+export const invoice = (over: any = {}) => ({
+  kind: "new.kind", why: "The bakery sent its invoice for March.", ...over,
+  content: {
+    type: "fields", title: "Pay the bakery's invoice for March",
+    fields: [
+      { label: "Pay to", value: "Rye & Co, example.com" },
+      { label: "Amount", value: "412.50 EUR" },
+      { label: "IBAN", value: "DE00 0000 0000 0000 0000 00", format: "code" },
+      { label: "Note", value: "Invoice 2026-03\nThank you for the bread." },
+    ],
+    ...over.content,
+  },
+});
+
 /** An engine on a real log with a clock the test moves. */
 export function engine(t: TestContext, kinds: Record<string, Partial<Rule>> = {}, path = join(tempDir(t), "log.jsonl")) {
   let now = 1_800_000_000_000;

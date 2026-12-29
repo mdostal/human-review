@@ -4,10 +4,15 @@
 
 - **Who approved, how, and what it was used for** ([#8](https://github.com/mdostal/human-review/issues/8)): each request shows what was asked (app, agent, kind and the hash of the exact content), each answer (who, on the page or through which channel, which proof, who checked it, when), the use (which app, when, sent, failed, unknown or never used) and what came after (replaced by an edit, expired, or cancelled because the conversation moved on). An automatic decision names the setting that made it. Answers from before read **Passkey, on the page**.
 - **History** says at the top whether the log is intact, with the number of entries, when it was checked and the last hash. A damaged log names its first broken entry, stops every approval and use, and says what to do; every page says it is damaged. The owner can export the log, and `human-review check-log <file> --last-hash <hash>` checks the export without a running service. History filters by person, channel, proof, app, kind, state, dates and approved but never used, and can show settings changes (what changed, who confirmed it), apps, channels and stops in the same timeline.
+- **Your own kinds of approval:** an app can send its own fields, such as for paying an invoice, and the page shows each field clearly. A value can be marked as code, to be shown exactly.
+- **MCP server:** `human-review mcp` lets an agent ask, wait, use the approval and report. It can't approve, resume or change settings.
+- **API version and description:** `GET /v1/openapi.json` describes the API, the header `Human-Review-API` gives its version, and the tests check both against the running service.
+- **Recipes**, each tested: a shell script, a CI step, an agent over MCP and a Python app over HTTP. The demo prints a token for your own first request.
 - **Channels** (a proposal, see [guide/channels.md](guide/channels.md)): another tool, such as a chat, can show a request and pass on the answer with a proof of who gave it. The proof holds for one version of the request, one choice, one person and a few minutes. The owner connects and removes a channel with the passkey, and the settings of each kind say which channels and proofs are enough; out of the box none are. A text too long for a channel is answered on the page, a request counts the first valid answer only, and after 5 failed proofs the channel is blocked for that person until the owner unblocks it. **Stop all** stops channels too. The log keeps the channel, the kind of proof and who checked it, never a code. A made-up chat channel and code check are in `examples/`.
 - **Votum's messages** are shown whole, with the conversation, the warnings and the same steps as Human Review's own.
 - **Votum's public comments** (`votum.human-request/3`) are shown with **Public: everyone can read this** above their text and the post they go under: its author, its address and its text. They are marked Public in the list and the history. A comment whose post changed says so. A comment in any other format, or one that breaks a limit, can't be answered.
 - **What Votum says**, such as that an earlier round may have been sent already, stands above the message.
+- **When a panel says no**, the owner has the last word: the votes with their reasons, the findings and the link come first, then **Let it through** (needs a reason) or **No** (doesn't). The history then says "You said no". A Votum that can't record a no yet says so.
 - **Read on** goes to the next part you haven't seen. **Approve** comes only after every line of the warnings, what Votum says, the conversation, findings and the message has been on the screen, also on low screens and after a jump to the end. The reason, who asked, the links and what Votum records stand below, and reading them isn't enforced. While you are zoomed in with two fingers, nothing counts as read.
 - **The conversation** stands next to the message, with its id.
 - **Recipients** stand one by one, and an attachment's hash is shown whole.
@@ -16,6 +21,8 @@
 - **A lost answer:** when nobody confirmed your answer, the page says that it isn't known whether it counts.
 - **Notifications** also for Votum's requests that arrived while Human Review was off.
 - **Hidden characters:** thousands more are found and written out, such as unassigned ones that show nothing.
+- Fixed: "Waiting" wasn't marked in the menu while a request was open.
+- Fixed: an error in the browser's console when the next page opened before the last one had faded in.
 - Fixed: a Votum that took over 5 seconds left the page empty.
 - Fixed: the word "null" at the top of the page while everything is stopped.
 

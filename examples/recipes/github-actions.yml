@@ -1,0 +1,18 @@
+# A deploy that runs only after a person approved it. Human Review answers apps on 127.0.0.1 only,
+# so this needs a self-hosted runner on the machine where Human Review runs, with a clone of it.
+# Put the app's token in the repository's secrets as HUMAN_REVIEW_TOKEN.
+name: Deploy
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy after approval
+        env:
+          HUMAN_REVIEW_TOKEN: ${{ secrets.HUMAN_REVIEW_TOKEN }}
+          HUMAN_REVIEW_DIR: /opt/human-review
+          HUMAN_REVIEW_KEY: deploy-${{ github.run_id }}-${{ github.run_attempt }}
+        run: '"$HUMAN_REVIEW_DIR/examples/recipes/approve-then-run.sh" "Deploy $GITHUB_SHA to production. It was pushed to $GITHUB_REF_NAME." -- ./deploy.sh "$GITHUB_SHA"'

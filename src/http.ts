@@ -8,6 +8,7 @@ import { type App, type Channel, type Engine, type Entry, approvalsOf, approvers
 import { Refusal, invalid } from "./errors.ts";
 import { AUTOMATIC, type Change, type EventRow, PAGE_CHANNEL, PASSKEY, type Wanted, findPast, historyPage } from "./history.ts";
 import { DAMAGED_LOG_ADVICE } from "./log.ts";
+import { API_VERSION, openapi } from "./openapi.ts";
 import type { Push } from "./push.ts";
 import { firstSettings, ruleFor } from "./settings.ts";
 import { boolean, line, list, object, oneOf, optional, text } from "./validate.ts";
@@ -163,7 +164,8 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     if (core.stopped && answer.choice !== "reject" && answer.choice !== "abstain") {
       throw new Refusal("stopped", "Everything is stopped. Resume first.");
     }
-    if (answer.choice !== "approve" && !answer.reason) throw new Refusal("missing-reason", "Say why.", 422);
+    const plainNo = request.asks === "overrule" && answer.choice === "reject";
+    if (answer.choice !== "approve" && !plainNo && !answer.reason) throw new Refusal("missing-reason", "Say why.", 422);
     const missing = ["approve", "overrule"].includes(answer.choice) ? votumMustAccept(request).filter((warning) => !answer.acknowledged?.includes(warning)) : [];
     if (missing.length) throw new Refusal("warning-not-accepted", `Accept the warning first: ${missing.join(", ")}.`, 422);
     return payloads.answer({ ...answer, requestHash, person });
@@ -238,6 +240,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
       return { status: "ok", stopped: !!core.stopped };
     } },
 
+    { method: "GET", path: "/v1/openapi.json", who: "anyone", run: () => openapi },
     { method: "POST", path: "/v1/requests", who: "app", run: ({ app, body }) => forApp(core.ask(app, body)) },
     { method: "GET", path: "/v1/requests/:", who: "app", run: async ({ app, id, query, response }) => {
       const until = now() + Math.min(Number(query.get("wait")) || 0, MAX_WAIT_SECONDS) * 1000;
@@ -516,6 +519,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     if (!path.startsWith("/") || path.startsWith("//")) throw invalid("This address isn't valid.");
     const url = new URL(path, origin);
     const forApps = url.pathname.startsWith("/v1/") || url.pathname === "/health";
+    if (forApps) response.setHeader("Human-Review-API", API_VERSION);
     // Another host name pointed at this machine gets nothing. Apps call it on this machine directly.
     const local = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(request.headers.host ?? "");
     if (request.headers.host !== host && !(forApps && local)) throw new Refusal("bad-host", `Open ${origin} instead.`, 403);
@@ -610,7 +614,7 @@ const votumRow = ({ requestHash, request, state, result, decision, problem }: Vo
   content: problem ? headOf({ title: request.title || request.what || problem })
     : request.comment ? headOf({ type: "comment", channel: request.comment.channel, author: request.comment.post.author })
     : request.message ? headOf({ type: "message", ...request.message }) : headOf({ title: request.title || request.what }),
-  state, result, people: decision ? [decision.person] : [],
+  state, asks: request.asks, result, people: decision ? [decision.person] : [],
   answers: decision ? [{ person: decision.person, choice: decision.choice, at: decision.at, channel: PAGE_CHANNEL, proof: PASSKEY }] : [],
 });
 
