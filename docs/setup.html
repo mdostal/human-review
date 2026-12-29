@@ -47,7 +47,7 @@
 <p>The scripts work from the first release after 0.3.0. Until then, use the long way.</p>
 <h2 id="your-phone-and-other-computers">Your phone and other computers</h2>
 <p>The short way starts with <strong>this computer only</strong>: the page is at <code>http://localhost:7806</code>, and nothing else can open it. To approve from your phone or another computer, the page needs an address with HTTPS that those devices can reach, and a passkey made at that address. A plain <code>http://</code> address or a bare IP doesn't work for passkeys.</p>
-<p>The guided steps for this (your own devices through Tailscale, or an office network) aren't part of the short way yet; they are planned in <a href="https://github.com/mdostal/human-review/issues/44">issue 44</a>. Until then, <a href="#the-long-way">the long way</a> shows how to set it up with Tailscale by hand, and <a href="#5-add-your-phone">Add your phone</a> how to add the phone.</p>
+<p><a href="devices.html">Other devices</a> shows how, step by step: your own devices through Tailscale, or an office network. In short, give the page its new address with <code>human-review move --origin</code>, restart <code>human-review serve</code>, run <code>human-review start</code> to make your passkey there, and then add the phone with a link from <strong>Settings</strong>.</p>
 <h2 id="the-long-way">The long way</h2>
 <p>You need a computer that stays on and Node 22.18 or later. Portunus, and Python 3 for it, are optional.</p>
 <h2 id="1-get-human-review">1. Get Human Review</h2>

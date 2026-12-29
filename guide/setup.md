@@ -28,7 +28,7 @@ The scripts work from the first release after 0.3.0. Until then, use the long wa
 
 The short way starts with **this computer only**: the page is at `http://localhost:7806`, and nothing else can open it. To approve from your phone or another computer, the page needs an address with HTTPS that those devices can reach, and a passkey made at that address. A plain `http://` address or a bare IP doesn't work for passkeys.
 
-The guided steps for this (your own devices through Tailscale, or an office network) aren't part of the short way yet; they are planned in [issue 44](https://github.com/mdostal/human-review/issues/44). Until then, [the long way](#the-long-way) shows how to set it up with Tailscale by hand, and [Add your phone](#5-add-your-phone) how to add the phone.
+[Other devices](devices.md) shows how, step by step: your own devices through Tailscale, or an office network. In short, give the page its new address with `human-review move --origin`, restart `human-review serve`, run `human-review start` to make your passkey there, and then add the phone with a link from **Settings**.
 
 ## The long way
 
