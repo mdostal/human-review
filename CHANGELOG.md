@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Your own kinds of approval:** an app can send its own fields, such as for paying an invoice, and the page shows each field clearly. A value can be marked as code, to be shown exactly.
+- **MCP server:** `human-review mcp` lets an agent ask, wait, use the approval and report. It can't approve, resume or change settings.
+- **API version and description:** `GET /v1/openapi.json` describes the API, the header `Human-Review-API` gives its version, and the tests check both against the running service.
+- **Recipes**, each tested: a shell script, a CI step, an agent over MCP and a Python app over HTTP. The demo prints a token for your own first request.
+
 - **Votum's messages** are shown whole, with the conversation, the warnings and the same steps as Human Review's own.
 - **What Votum says**, such as that an earlier round may have been sent already, stands above the message.
 - **Read on** goes to the next part you haven't seen. **Approve** comes only after every line of the warnings, what Votum says, the conversation, findings and the message has been on the screen, also on low screens and after a jump to the end. The reason, who asked, the links and what Votum records stand below, and reading them isn't enforced. While you are zoomed in with two fingers, nothing counts as read.

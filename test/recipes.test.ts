@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
+import { createServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import type { Engine } from "../src/engine.ts";
 import { OWNER, tempDir } from "./helpers.ts";
@@ -92,9 +93,9 @@ test("recipe: an agent's MCP config starts a server that asks", async (t) => {
   const { core, env } = await setUp(t);
   const { mcpServers } = JSON.parse(readFileSync(recipe("mcp.json"), "utf8"));
   const server = mcpServers["human-review"];
-  const expand = (text: string) => text.replace("/path/to/human-review", repo).replace(/\$\{(\w+)\}/g, (_, name) => ({ ...process.env, ...env })[name] ?? "");
+  const expand = (text: string) => text.replace("/path/to/human-review", repo).replace(/\$\{(\w+)(?::-([^}]*))?\}/g, (_, name, fallback) => ({ ...process.env, ...env } as Record<string, string | undefined>)[name] ?? fallback ?? "");
   const child = spawn(server.command, server.args.map(expand), {
-    env: { ...process.env, HUMAN_REVIEW_URL: env.HUMAN_REVIEW_URL, ...Object.fromEntries(Object.entries(server.env).map(([key, value]) => [key, expand(value as string)])) },
+    env: { ...process.env, ...Object.fromEntries(Object.entries(server.env).map(([key, value]) => [key, expand(value as string)])) },
   });
   t.after(() => { child.kill(); });
   const lines: any[] = [];
@@ -126,4 +127,21 @@ test("recipe: a Python app over HTTP pays only what was approved", { skip: pytho
   const again = await refused;
   assert.notEqual(again.code, 0, "the same key gives the used request, so nothing is paid twice");
   assert.match(again.stderr, /Not paid\. used/);
+});
+
+test("quickstart: the demo prints a token and a command that files a first request", async (t) => {
+  const port = await new Promise<number>((resolve) => {
+    const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address() as AddressInfo; probe.close(() => resolve(port)); });
+  });
+  const demo = spawn(process.execPath, [`${repo}/examples/demo.ts`], { env: { ...process.env, PORT: String(port) } });
+  t.after(() => { demo.kill("SIGTERM"); });
+  let printed = "";
+  demo.stdout.on("data", (chunk) => { printed += chunk; });
+  for (let i = 0; !printed.includes("approve-then-run") && i < 400; i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+  const [exported, command] = printed.trim().split("\n").slice(-2);
+  const env = Object.fromEntries([...exported.matchAll(/(HUMAN_REVIEW_\w+)=(\S+)/g)].map(([, name, value]) => [name, value]));
+  assert.equal(env.HUMAN_REVIEW_URL, `http://localhost:${port}`);
+  const { code, stderr } = await run("sh", ["-c", command], { env: { ...env, HUMAN_REVIEW_TIMEOUT: "0" }, cwd: repo });
+  assert.match(stderr, /Asked for approval: [\w-]+\. Waiting/, "the token works and the request is filed");
+  assert.equal(code, 1, "nobody answered within no time, so nothing ran");
 });

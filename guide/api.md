@@ -4,6 +4,8 @@ An app does four things: it asks, waits, uses the approval, and says what happen
 
 The app needs a token from **Settings** → **Apps**. Keep the token where only the app can read it.
 
+Short, tested ways to connect from a shell script, a CI step, an agent over MCP and an app in another language are in [Recipes](recipes.md).
+
 ## With the client
 
 `src/client.ts` needs nothing but Node.
@@ -47,7 +49,7 @@ For anything but a message, leave `--thread-state` out. For a message to someone
 | Field | |
 |---|---|
 | `kind` | What this is, such as `message.send`. The owner's settings for that kind apply |
-| `content` | A message or an action, see below |
+| `content` | A message, an action, or your own fields, see below |
 | `why` | Why this, why now. At least 15 characters |
 | `contactType` | For messages: `existing-client`, `lead`, `peer`, `vendor`, `personal` or `other` |
 | `thread` or `newConversation: true` | For messages: the conversation so far, or that there is none |
@@ -57,6 +59,16 @@ For anything but a message, leave `--thread-state` out. For a message to someone
 A **message** has `channel`, `account`, `to`, `body`, and optionally `subject` and `attachments` (name, SHA-256 and size). Its kind starts with `message`.
 
 An **action** has `title`, `target`, and optionally `revision` and `text`. For a pull request, put the commit in `revision`, so that the approval covers that commit.
+
+**Your own fields** are for any other kind of approval, such as paying an invoice. They have `title` and `fields`, a list of up to 50 `{ "label", "value" }` with labels that differ. A value with `"format": "code"` is shown exactly as it is, in a fixed-width font, and isn't checked for placeholders. Pick your own kind, such as `invoice.pay`. Until the owner sets something for it, it follows the settings for `default`.
+
+```json
+{ "type": "fields", "title": "Pay invoice 2026-114", "fields": [
+  { "label": "Pay to", "value": "Green Grocer Ltd" },
+  { "label": "Amount", "value": "EUR 1,240.00" },
+  { "label": "IBAN", "value": "DE89 3704 0044 0532 0130 00", "format": "code" }
+] }
+```
 
 `thread.state` is any text that changes whenever the conversation does, such as a hash over the message ids. Read it again just before sending. If it changed, the approval is cancelled.
 
@@ -72,6 +84,9 @@ The service answers on `http://127.0.0.1:7806`. Send `Authorization: Bearer <tok
 | `POST /v1/requests/<id>/result` | `{ "outcome": "sent" }`, or `failed` or `unknown` |
 | `POST /v1/stop` | Stops everything, and Votum if it is connected. Only the owner can resume. `votum.stopped` is `false` if Votum could not be stopped |
 | `GET /health` | 200 if the service can still write its log |
+| `GET /v1/openapi.json` | The calls and their answers as OpenAPI 3.1. The tests check it against the running service |
+
+Every answer to an app has the header `Human-Review-API` with the version of this API, now `1.1.0`. A new optional field raises the minor version. Anything an existing app would notice gets a new path, `/v2`.
 
 | State | What to do |
 |---|---|
