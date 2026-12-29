@@ -117,7 +117,7 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
     const answered = answers.some((answer) => answer.person === person);
     return {
       ...entry, app: core.apps.get(request.app)?.name ?? "removed app", contentHash: hashOf(request.content),
-      needed: neededFor(request), given: approvalsOf(entry, core.settings), mustAccept: mustAccept(request), approvers: approversOf(request, core.settings),
+      needed: neededFor(request, core.settings), given: approvalsOf(entry, core.settings), mustAccept: mustAccept(request), approvers: approversOf(request, core.settings),
       automaticAt: core.automaticAt(entry),
       canApprove: entry.state === "pending" && !answered && !!person && approversOf(request, core.settings).includes(person),
       canReject: entry.state === "pending" && !answered && !!person && [...request.rule.approvers, core.settings.owner].includes(person),

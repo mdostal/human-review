@@ -1,0 +1,9 @@
+id: mcp-and-recipe
+title: "MCP survives odd lines, and the recipe keeps the token"
+status: in_review
+depends_on: []
+files: [src/mcp.ts, examples/recipes/approve-then-run.sh]
+acceptance:
+  - "null, a number and a batch get an error and the server goes on."
+  - "The approved command does not get HUMAN_REVIEW_TOKEN, and its exit code stays when the result can not be reported."
+tests: [test/mcp.test.ts, test/recipes.test.ts]

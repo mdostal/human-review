@@ -1,7 +1,7 @@
 // Each recipe in guide/recipes.md, run as written against a real service.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import { createServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
@@ -64,6 +64,26 @@ test("recipe: a shell script runs the command only after it was approved", async
   assert.equal(after.code, 1);
   assert.match(after.stderr, /Not approved, so nothing ran/);
   assert.throws(() => readFileSync(`${dir}/refused`));
+});
+
+test("recipe: the approved command doesn't get the token, and keeps its exit code when the result can't be reported", async (t) => {
+  const { core, dir, env } = await setUp(t);
+  const command = `printf '%s' "\${HUMAN_REVIEW_TOKEN-none}" > token; exit 7`;
+  const running = run("sh", [recipe("approve-then-run.sh"), "Release version 2.6 to the shop today.", "--", "sh", "-c", command], { env, cwd: dir });
+  const asked = await answer(core, "approve");
+  assert.equal((await running).code, 7);
+  assert.equal(readFileSync(`${dir}/token`, "utf8"), "none");
+  assert.equal(core.get(asked.request.requestId).result!.outcome, "failed");
+
+  // The app is removed while the command runs, so its result can't be reported.
+  const late = run("sh", [recipe("approve-then-run.sh"), "Release version 2.7 to the shop today.", "--", "sh", "-c", "touch started; while [ ! -e go ]; do sleep 0.05; done"], { env, cwd: dir });
+  await answer(core, "approve");
+  for (let i = 0; !existsSync(`${dir}/started`) && i < 400; i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+  core.removeApp(OWNER, [...core.apps.keys()][0], "p");
+  writeFileSync(`${dir}/go`, "");
+  const { code, stderr } = await late;
+  assert.equal(code, 0, stderr);
+  assert.match(stderr, /ran and ended with 0, but this could not be reported/);
 });
 
 test("recipe: the CI step deploys only after approval, and asking again doesn't ask twice", async (t) => {

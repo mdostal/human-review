@@ -21,6 +21,13 @@
 - **A lost answer:** when nobody confirmed your answer, the page says that it isn't known whether it counts.
 - **Notifications** also for Votum's requests that arrived while Human Review was off.
 - **Hidden characters:** thousands more are found and written out, such as unassigned ones that show nothing.
+- **Money outside messages:** an amount in an action or in an app's own fields needs the owner's approval on top of what the settings say, and is never approved automatically.
+- **An app's own fields** say above them that the app chose the names and that this isn't a message. Labels that look the same are refused, and repeated spaces show.
+- **The log** is read again only when something else touched it, or after a day, so History opens quickly with a long log. A change is noticed before the next approval or use, also when the file's size stays the same.
+- **MCP:** a line that isn't a request, or is a batch, gets an error instead of ending the server. The version 2025-03-26, which needs batches, is no longer offered.
+- **approve-then-run.sh** keeps the token from the approved command, and the command's exit code when the result can't be reported.
+- **Going back to an older version:** first answer or cancel waiting requests with an app's own fields, and actions that name money. Once a channel was added, an older version doesn't start with this log.
+- Fixed: a kind called `constructor` showed program code instead of its name.
 - Fixed: "Waiting" wasn't marked in the menu while a request was open.
 - Fixed: an error in the browser's console when the next page opened before the last one had faded in.
 - Fixed: a Votum that took over 5 seconds left the page empty.

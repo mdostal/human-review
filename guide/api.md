@@ -62,7 +62,9 @@ A **message** has `channel`, `account`, `to`, `body`, and optionally `subject` a
 
 An **action** has `title`, `target`, and optionally `revision` and `text`. For a pull request, put the commit in `revision`, so that the approval covers that commit.
 
-**Your own fields** are for any other kind of approval, such as paying an invoice. They have `title` and `fields`, a list of up to 50 `{ "label", "value" }` with labels that differ. A value with `"format": "code"` is shown exactly as it is, in a fixed-width font, and isn't checked for placeholders. Pick your own kind, such as `invoice.pay`. Until the owner sets something for it, it follows the settings for `default`.
+**Your own fields** are for any other kind of approval, such as paying an invoice. They have `title` and `fields`, a list of up to 50 `{ "label", "value" }` with labels that differ. Two that only look the same, such as with another kind of space or a Cyrillic letter, are refused. A value with `"format": "code"` is shown exactly as it is, in a fixed-width font, and isn't checked for placeholders. Pick your own kind, such as `invoice.pay`. Until the owner sets something for it, it follows the settings for `default`.
+
+An amount of money in an action or in your own fields, or `offer: true`, means that the owner has to approve as well as the people in the settings, and that nothing is approved automatically. An offer in a message is the owner's decision alone.
 
 ```json
 { "type": "fields", "title": "Pay invoice 2026-114", "fields": [

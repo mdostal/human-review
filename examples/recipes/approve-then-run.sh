@@ -55,6 +55,8 @@ if ! printf '%s' "$used" | json '
 fi
 
 status=0
-"$@" || status=$?
-if [ "$status" -eq 0 ]; then hr result "$id" sent >/dev/null; else hr result "$id" failed >/dev/null; fi
+# The command doesn't get the token: it could ask for approvals with it.
+(unset HUMAN_REVIEW_TOKEN; "$@") || status=$?
+if [ "$status" -eq 0 ]; then outcome=sent; else outcome=failed; fi
+hr result "$id" "$outcome" >/dev/null || echo "The command ran and ended with $status, but this could not be reported for $id." >&2
 exit "$status"

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, readFileSync, renameSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { hashOf } from "../src/canonical.ts";
@@ -99,6 +99,44 @@ test("damage found while running stops every approval and use, and stays", (t) =
   writeFileSync(kit.path, text);
   assert.equal(kit.core.checkLog().intact, false, "putting it back doesn't make it trusted again until a restart");
   assert.throws(() => kit.use(approved), /broken/);
+});
+
+test("the log is read again only when something touched it, or after a day", (t) => {
+  const kit = engine(t);
+  const checked = () => kit.core.checkLog().checkedAt;
+  const first = checked();
+  kit.pass(60_000);
+  const approved = kit.approve(kit.ask());
+  assert.equal(checked(), first, "our own entries need no new check");
+  assert.equal(kit.core.checkLog().entries, kit.core.history.length);
+
+  chmodSync(kit.path, 0o600);
+  assert.equal(checked(), first + 60_000, "touched, but the same");
+  kit.pass(24 * 60 * MINUTE);
+  assert.equal(checked(), first + 60_000 + 24 * 60 * MINUTE);
+
+  // One byte changes; the size and the modification time stay. The next use already notices.
+  const { atime, mtime } = statSync(kit.path);
+  const changed = readFileSync(kit.path, "utf8").replace("menu is attached", "menu is attacked");
+  writeFileSync(kit.path, changed);
+  utimesSync(kit.path, atime, mtime);
+  assert.throws(() => kit.use(approved), /broken/);
+  assert.equal(kit.core.checkLog().intact, false);
+});
+
+test("a log file swapped for its copy stops everything, and a missing one only until it is back", (t) => {
+  const swapped = engine(t);
+  copyFileSync(swapped.path, `${swapped.path}.copy`);
+  renameSync(`${swapped.path}.copy`, swapped.path);
+  assert.throws(() => swapped.ask(), /broken/);
+  assert.match(swapped.core.checkLog().broken!.problem, /another file/);
+
+  const away = engine(t);
+  renameSync(away.path, `${away.path}.away`);
+  assert.throws(() => away.ask(), /broken/);
+  assert.match(away.core.checkLog().broken!.problem, /isn't there/);
+  renameSync(`${away.path}.away`, away.path);
+  assert.equal(away.ask().state, "pending");
 });
 
 test("one request from start to end: asked, answered, used, and what came after", async (t) => {

@@ -88,6 +88,8 @@ dl { display: grid; gap: var(--hr-space-2); }
 .field { display: grid; grid-template-columns: minmax(72px, 128px) 1fr; gap: var(--hr-space-3); }
 dt { color: var(--hr-muted); font-size: var(--hr-text-sm); line-height: 1.7; }
 dd { margin: 0; min-width: 0; }
+/* Repeated spaces are part of what is approved. */
+dt, dd, h1, .request li, .history .what { white-space: break-spaces; }
 .warnings { list-style: none; padding: 0; display: grid; gap: var(--hr-space-2); }
 .warnings li::before { content: "⚠\FE0E  "; }
 .warnings li { border: 1px solid currentColor; background: var(--hr-pending-bg); color: var(--hr-pending); font-weight: 600; padding: var(--hr-space-3) var(--hr-space-4); border-radius: var(--hr-radius-md); }

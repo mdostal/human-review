@@ -8,8 +8,8 @@ import { service } from "./service.ts";
 
 const skip = skipWithoutBrowser;
 
-async function signedIn(t: any, { votum, ...options }: any = {}) {
-  const kit = await service(t, { votum, verifier: (origin) => create({ origin }) });
+async function signedIn(t: any, { votum, kinds, ...options }: any = {}) {
+  const kit = await service(t, { votum, kinds, verifier: (origin) => create({ origin }) });
   const browser = await openBrowser(t, options);
   await browser.open(`${kit.origin}/enrol`);
   await browser.type("[name=person]", OWNER);
@@ -609,6 +609,24 @@ test("Votum's message or comment through a channel with an odd name shows that n
   fake.add(votumComment({ comment: { channel: "constructor" } }));
   await load();
   await browser.sees("Public comment on constructor under a post by");
+  assert.doesNotMatch(await browser.run("document.body.innerText"), /function|native code/);
+  assert.deepEqual(browser.errors, []);
+});
+
+test("an app's own fields can't pass for an email, keep their spaces, and an odd kind shows its name", { skip }, async (t) => {
+  const { browser, ask, load, core } = await signedIn(t, { kinds: ["constructor"] });
+  core.changeSettings(OWNER, { ...core.settings, kinds: { ...core.settings.kinds, constructor: core.settings.kinds.default } }, "test");
+  await ask({ kind: "constructor", why: "The bakery sent its invoice.", content: { type: "fields", title: "Email to  priya@example.com", fields: [
+    { label: "From", value: OWNER }, { label: "To", value: "priya@example.com" }, { label: "Subject", value: "A  $5000   flat fee" },
+  ] } });
+  await load();
+  for (const text of ["The app's own fields", "This is not a message.", "A  $5000   flat fee", "Email to  priya@example.com", "The owner has to approve it too."]) await browser.sees(text);
+  await browser.click("Settings");
+  await browser.sees("Kinds of approval");
+  assert.ok(await browser.run(`[...document.querySelectorAll("details.kind summary strong")].some((name) => name.innerText === "constructor")`));
+  await browser.click("History");
+  await browser.sees("Email to  priya@example.com");
+  assert.ok(await browser.run(`[...document.querySelectorAll("select option")].some((option) => option.text === "constructor")`));
   assert.doesNotMatch(await browser.run("document.body.innerText"), /function|native code/);
   assert.deepEqual(browser.errors, []);
 });

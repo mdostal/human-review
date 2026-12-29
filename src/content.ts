@@ -63,11 +63,19 @@ const parseFieldList = object<Fields>({
   title: line(300),
   fields: list(object({ label: line(100), value: text(20_000), format: optional(oneOf("text", "code")) }), 50, 1),
 });
+/** Cyrillic and Greek letters that look like a Latin one. */
+const LOOKALIKES = Object.fromEntries([
+  ["АΑаα", "a"], ["ВΒ", "b"], ["Ссϲ", "c"], ["ԁ", "d"], ["ЕΕе", "e"], ["ԌɡɢԍG", "g"], ["НΗ", "h"], ["һ", "h"], ["ІΙіιӀӏ", "i"], ["Јј", "j"], ["КΚкκ", "k"], ["МΜ", "m"],
+  ["Ν", "n"], ["ОΟоο", "o"], ["РΡрρ", "p"], ["ԛ", "q"], ["Ѕѕ", "s"], ["ТΤ", "t"], ["υ", "u"], ["νѵ", "v"], ["Ԝԝ", "w"], ["ХΧхχ", "x"], ["УΥу", "y"], ["Ζ", "z"],
+].flatMap(([same, latin]) => [...same].map((letter) => [letter, latin])));
+/** The same text for two labels that a person could take for each other. */
+const looksLike = (label: string) => [...label.normalize("NFKC").replace(new RegExp(HIDDEN.source, "gu"), "")].map((letter) => LOOKALIKES[letter] ?? letter).join("")
+  .replace(/\s+/gu, " ").replace(/[\s:;.,]+$/u, "").trim().toLowerCase().replace(/[1i|]/g, "l").replace(/0/g, "o");
 const parseFields = (value: unknown, name: string): Fields => {
   const content = parseFieldList(value, name);
   // Two fields with one label would let one hide behind the other.
-  const labels = content.fields.map(({ label }) => label.trim().toLowerCase());
-  if (new Set(labels).size !== labels.length) throw invalid(`${name}.fields has a label twice.`);
+  const labels = content.fields.map(({ label }) => looksLike(label));
+  if (new Set(labels).size !== labels.length) throw invalid(`${name}.fields has a label twice, or two that look the same.`);
   return content;
 };
 
@@ -129,6 +137,10 @@ const wordsOf = (content: Message) => `${content.subject ?? ""}\n${content.body}
 /** The words in an app's own fields. A value shown as code is meant exactly as it is. */
 const fieldWords = (content: Fields) => [content.title, ...content.fields.filter(({ format }) => format !== "code").map(({ value }) => value)].join("\n");
 
+/** Each value with its label, because "Amount in EUR" and "5000" say it only together. */
+const everythingIn = (content: Action | Fields) => content.type === "action" ? [content.title, content.target, content.text].join("\n")
+  : [content.title, ...content.fields.flatMap(({ label, value }) => [`${label} ${value}`, `${value} ${label}`])].join("\n");
+
 export function refusePlaceholders(content: Content) {
   if (content.type === "action") return;
   const found = PLACEHOLDER.exec(content.type === "fields" ? fieldWords(content) : [wordsOf(content), content.account, ...content.to].join("\n"));
@@ -136,8 +148,11 @@ export function refusePlaceholders(content: Content) {
 }
 
 /** Broad on purpose. A false alarm only means that the owner has to approve, and that's the usual case anyway. */
+const AMOUNT = String.raw`[$€£¥₹]\s?\d|\b(?:usd|eur|gbp|cad|aud|chf|sek|nok|dkk|inr|jpy)\s?\d|\d\s?(?:[€£¥₹]|(?:usd|eur|gbp|cad|aud|chf|sek|nok|dkk|inr|jpy|dollars?|euros?|pounds?|bucks)\b)`;
+/** In an action or an app's own fields only an amount of money counts: "refund-service" is no offer. */
+const MONEY = new RegExp(AMOUNT, "iu");
 const OFFER = new RegExp([
-  String.raw`[$€£¥₹]\s?\d|\b(?:usd|eur|gbp|cad|aud|chf|sek|nok|dkk|inr|jpy)\s?\d|\d\s?(?:usd|eur|gbp|cad|aud|chf|sek|nok|dkk|inr|jpy|dollars?|euros?|pounds?|bucks)\b`,
+  AMOUNT,
   String.raw`\b\d[\d.,]{0,12}\s?k\b|\b(?:it|this|that|all|everything|job|work|project)\s(?:for|at)\s\d{2,}|\b(?:would be|costs?|charge|price[ds]?(?:\sat)?|total(?:\sis)?|budget(?:\sof)?)\s(?:is\s|around\s|about\s)?\d{2,}`,
   String.raw`\b\d[\d.,]{0,12}\s?(?:\/|per|an?)\s?(?:hr|hour|day|week|mo|month|year)\b|\d\s?(?:%|percent)\s?(?:off|discount)`,
   String.raw`\b(?:discount|quote|quotation|proposal|flat fee|fixed price|half price|hourly rate|day rate|my rate|our rate|retainer|free of charge|no charge|at no cost|for free|free trial|pro bono|money.back|refund|guarantee|per hour|per month)\b`,
@@ -155,7 +170,7 @@ export function warningsFor(ask: Ask): Warning[] {
   const words = content.type === "message" ? wordsOf(content) : "";
   // The messages themselves count too, in case the app got the flag wrong.
   if (thread?.unanswered || thread?.messages.at(-1)?.mine) warnings.push("unanswered");
-  if (ask.offer || OFFER.test(words)) warnings.push("offer");
+  if (ask.offer || (content.type === "message" ? OFFER.test(words) : MONEY.test(everythingIn(content)))) warnings.push("offer");
   if (MAYBE_PLACEHOLDER.test(content.type === "fields" ? fieldWords(content) : words)) warnings.push("placeholder");
   if (HIDDEN.test(everyText(ask).join(" "))) warnings.push("hidden-characters");
   if (ask.checks?.some((check) => !check.passed)) warnings.push("failed-check");

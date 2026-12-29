@@ -73,6 +73,19 @@ test("an agent asks over MCP, waits, uses the approval once and reports, and can
   assert.equal((await send("settings/change", {})).error.code, -32601);
 });
 
+test("over MCP, a line that isn't a request, or is a batch, gets an error and the server goes on", async (t) => {
+  const { origin, token } = await service(t);
+  const { send, child } = agent(t, origin, token);
+  const errors: any[] = [];
+  createInterface({ input: child.stdout }).on("line", (line) => { const { id, error } = JSON.parse(line); if (id === null) errors.push(error); });
+  for (const line of ["null", "7", '"ping"', "[]", '[{"jsonrpc":"2.0","id":1,"method":"ping"}]', "{"]) child.stdin.write(`${line}\n`);
+  assert.deepEqual((await send("ping")).result, {});
+  assert.deepEqual(errors.map(({ code }) => code), [-32600, -32600, -32600, -32600, -32600, -32700]);
+  assert.match(errors[4].message, /not a batch/);
+  // That version has batches, so it isn't offered.
+  assert.equal((await send("initialize", { protocolVersion: "2025-03-26" })).result.protocolVersion, "2025-06-18");
+});
+
 test("over MCP, a refusal and an unreachable service both say don't send", async (t) => {
   const { origin, token, core } = await service(t);
   const { tool } = agent(t, origin, token);

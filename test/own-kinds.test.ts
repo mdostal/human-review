@@ -8,7 +8,7 @@ import { service } from "./service.ts";
 test("an app's own kind: its fields are checked, signed and given back exactly", (t) => {
   const { ask, approve, use } = engine(t);
   const entry = approve(ask(invoice()));
-  assert.deepEqual(entry.request.warnings, []);
+  assert.deepEqual(entry.request.warnings, ["offer"], "it names an amount");
   assert.deepEqual(use(entry, {}).content, invoice().content);
 });
 

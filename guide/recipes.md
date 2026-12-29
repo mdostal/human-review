@@ -13,7 +13,7 @@ export HUMAN_REVIEW_TOKEN=hr_…
 examples/recipes/approve-then-run.sh "Release 2.4: the tests pass and the notes are written." -- ./release.sh 2.4
 ```
 
-The person sees the command, quoted as the shell runs it, and the folder. The exit code is the command's, or 1 if it wasn't approved. `HUMAN_REVIEW_KIND` sets the kind (default `deploy.release`), and `HUMAN_REVIEW_KEY` gives the run an id, so that running it again doesn't ask twice.
+The person sees the command, quoted as the shell runs it, and the folder. The command doesn't get `HUMAN_REVIEW_TOKEN`. The exit code is the command's, or 1 if it wasn't approved. If the result can't be reported afterwards, a line says so and the exit code stays the command's. `HUMAN_REVIEW_KIND` sets the kind (default `deploy.release`), and `HUMAN_REVIEW_KEY` gives the run an id, so that running it again doesn't ask twice.
 
 ## A CI step
 

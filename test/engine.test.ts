@@ -71,6 +71,45 @@ test("R8: an offer needs the owner and is never automatic", (t) => {
   assert.deepEqual(ask(message({ offer: true })).request.warnings, ["offer"]);
 });
 
+test("R8: money in an action or own fields needs the setting's approvers and the owner too", (t) => {
+  const pay = (over = {}) => ({ kind: "new.kind", why: "The bakery sent its invoice.", content: { type: "fields", title: "Pay the bakery", fields: [{ label: "Amount", value: "5000 EUR", ...over }] } });
+  const approvals = (rule: object, people: string[], input: object = pay()) => {
+    const kit = engine(t, { "new.kind": rule });
+    const entry = kit.ask(input);
+    const states = people.map((person) => kit.approve(entry, person).state);
+    kit.restart();
+    assert.equal(kit.core.get(entry.request.requestId).state, states.at(-1), "the log gives the same state");
+    return states;
+  };
+  assert.deepEqual(approvals({ approvers: [SAM] }, [OWNER, SAM]), ["pending", "approved"], "the owner doesn't replace Sam");
+  assert.deepEqual(approvals({ approvers: [SAM] }, [SAM, OWNER]), ["pending", "approved"]);
+  assert.deepEqual(approvals({ approvals: 2, approvers: [OWNER, SAM] }, [OWNER, SAM]), ["pending", "approved"], "not fewer than the setting says");
+  assert.deepEqual(approvals({ approvers: [OWNER, SAM] }, [OWNER]), ["approved"]);
+  assert.deepEqual(approvals({ approvers: [SAM] }, [OWNER, SAM], { ...pay({ value: "five loaves" }), offer: true }), ["pending", "approved"], "an app can't get around Sam by calling it an offer");
+
+  const kit = engine(t, { "new.kind": { approvers: [OWNER, SAM] } });
+  assert.throws(() => kit.approve(kit.ask(pay()), SAM), refuses("not-yours"));
+  assert.equal(kit.approve(kit.ask(pay({ value: "five loaves" })), SAM).state, "approved", "no money, so the setting alone decides");
+
+  const auto = engine(t, { "new.kind": { noAnswer: "approve", afterSeconds: 0 } });
+  for (const over of [{}, { value: "$5000 flat fee" }, { label: "Amount in EUR", value: "5000" }, { label: "EUR", value: "5000", format: "code" }, { value: "5000 €" }]) {
+    const { state, request } = auto.ask(pay(over));
+    assert.deepEqual([state, request.warnings], ["pending", ["offer"]], JSON.stringify(over));
+  }
+  const act = (title: string, target: string) => auto.ask(action("new.kind", { content: { type: "action", title, target } }));
+  assert.deepEqual(act("Pay $20", "bakery").request.warnings, ["offer"]);
+  assert.equal(act("Restart", "refund-service, 10k users").state, "approved");
+});
+
+test("own fields: two labels that look the same are refused", (t) => {
+  const { ask } = engine(t);
+  const labels = (...both: string[]) => () => ask({ kind: "new.kind", why: "The bakery sent its invoice.", content: { type: "fields", title: "Pay", fields: both.map((label) => ({ label, value: "x" })) } });
+  for (const [one, other] of [["Pay to", "Pay\u00a0to"], ["Pay to", "pay  to "], ["Amount", "\u0410mount"], ["BIC", "\u0412IC"], ["IBAN", "lBAN"], ["To", "\u0422\u043e"], ["Amount", "Amount:"], ["Amount", "Amo\u200bunt"], ["To", "\uff34\uff4f"]]) {
+    assert.throws(labels(one, other), /look the same/, `${one} and ${other}`);
+  }
+  for (const pair of [["From", "To"], ["Amount", "Account"], ["Сумма", "Счёт"], ["Item 2", "Item 3"], ["?", "!"]]) assert.doesNotThrow(labels(...pair), pair.join());
+});
+
 test("R9: an edit is a new version without approvals", (t) => {
   const { ask, approve, core, use } = engine(t, { "message.send": { approvals: 2, approvers: [OWNER, SAM] } });
   const first = ask();
@@ -176,7 +215,7 @@ test("R15, R18: state survives a restart, and a changed, cut or shared log stops
   const text = readFileSync(kit.path, "utf8");
   writeFileSync(kit.path, `${text}{}\n`);
   assert.equal(kit.core.healthy, false);
-  assert.throws(() => kit.use(entry), /Something else wrote/);
+  assert.throws(() => kit.use(entry), /broken/);
   writeFileSync(kit.path, text);
   assert.throws(() => kit.use(entry), /broken/, "it stays broken until a restart");
   kit.close();

@@ -116,7 +116,7 @@ Everything is in `~/.human-review`, or in the folder that `HUMAN_REVIEW_HOME` na
 
 ## The log
 
-The top of **History** says whether the log is intact: how many entries it has, when it was checked and the hash of the last entry. The page checks the file each time you open History. If it was changed, cut off or written to by something else, it names the first broken entry, and from then on nothing is approved or used until it is fixed. The service doesn't start with a damaged log.
+The top of **History** says whether the log is intact: how many entries it has, when it was checked and the hash of the last entry. The service looks before each approval and use whether something else touched the file, and then reads all of it again. Otherwise it does so once a day. If it was changed, cut off or written to by something else, it names the first broken entry, and from then on nothing is approved or used until it is fixed. The service doesn't start with a damaged log.
 
 The owner can export the log from History. The file is the log itself, with every text, so keep it like the log. To check an export, or the log, without a running service:
 

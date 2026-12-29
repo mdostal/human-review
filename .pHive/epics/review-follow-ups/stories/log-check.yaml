@@ -1,0 +1,10 @@
+id: log-check
+title: "The log is read again when something touched it, or after a day"
+status: in_review
+depends_on: []
+files: [src/log.ts, src/engine.ts]
+acceptance:
+  - "Opening History does not read an untouched log again."
+  - "A change that keeps the size, or another file in its place, stops the next approval or use."
+  - "A file that is out of reach for a moment does not stop the service for good."
+tests: [test/record.test.ts]

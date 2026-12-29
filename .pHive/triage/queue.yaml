@@ -1,7 +1,7 @@
 schema_version: 1
 items:
   - id: t-001
-    state: prioritized
+    state: plan-ready
     kind: bug
     title: "Follow-up fixes from the review of main at e3c53a1"
     description: |
@@ -16,9 +16,10 @@ items:
     reported_at: "2026-12-28"
     priority: p2
     severity: moderate
-    linked_epic: null
+    linked_epic: review-follow-ups
     linked_story: null
     state_history:
       - {state: inbox, at: "2026-12-28"}
       - {state: clarified, at: "2026-12-28"}
       - {state: prioritized, at: "2026-12-28"}
+      - {state: plan-ready, at: "2026-12-28"}
