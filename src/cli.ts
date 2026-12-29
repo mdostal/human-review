@@ -10,9 +10,11 @@ import { Engine } from "./engine.ts";
 import { type Session, createService } from "./http.ts";
 import { DAMAGED_LOG_ADVICE, Log, checkLog } from "./log.ts";
 import { serveMcp } from "./mcp.ts";
+import { Mailer, onlyHere } from "./mail.ts";
 import { Passkeys, makeCode, readPasskeys } from "./passkeys.ts";
 import { Push } from "./push.ts";
 import { setupHandler } from "./setup.ts";
+import { SignedInPresses, askService, serveChecks } from "./signedin.ts";
 import { AGENT_ADVICE, agentTerminal, openBrowser, running, startService } from "./start.ts";
 import { loginOff, loginOn } from "./login.ts";
 import { type Verifier, loadProofVerifier, loadVerifier } from "./verifier.ts";
@@ -57,6 +59,11 @@ or from the file that link writes.
   result <id> sent|failed|unknown
                         Record what happened
   stop                  Block every send
+
+For Votum. It checks a press with this, once.
+  verify --json < check.json
+                        Answer a human-review.proof-verify/1 check for the method signed-in
+                        on the channel page, from the running service. Never for another method
   mcp                   An MCP server on stdin and stdout, for an agent. It can ask, wait, use
                         and report, and nothing else
   --url <address>       Default: HUMAN_REVIEW_URL, the linked address, or http://127.0.0.1:${DEFAULT_PORT}
@@ -67,12 +74,13 @@ const { positionals: [command, ...args], values } = parseArgs({
   allowPositionals: true,
   options: {
     owner: { type: "string" }, origin: { type: "string" }, portunus: { type: "string" }, port: { type: "string" },
-    url: { type: "string" }, "last-hash": { type: "string" }, entries: { type: "string" }, "thread-state": { type: "string" }, timeout: { type: "string" }, help: { type: "boolean", short: "h" },
+    url: { type: "string" }, "last-hash": { type: "string" }, entries: { type: "string" }, "thread-state": { type: "string" }, timeout: { type: "string" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" },
   },
 });
 
 const logPath = join(homeDir(), "log.jsonl");
 const configPath = join(homeDir(), "config.json");
+const checksPath = join(homeDir(), "verify.sock");
 
 async function run(): Promise<number> {
   switch (values.help ? "help" : command) {
@@ -224,6 +232,10 @@ async function run(): Promise<number> {
       console.log(`Intact: ${check.entries} ${check.entries === 1 ? "entry" : "entries"}. Last hash: ${check.lastHash ?? "none, the log is empty"}`);
       return 0;
     }
+    case "verify": {
+      if (!values.json) throw new Error("verify needs --json.");
+      return print(await askService(readFileSync(0, "utf8"), checksPath));
+    }
     case "ask": return print(await client().ask(JSON.parse(readFileSync(0, "utf8"))));
     case "wait": {
       const status = await client().wait(args[0], values.timeout ? Number(values.timeout) : Infinity);
@@ -346,10 +358,21 @@ async function runService(server: Server, config: Config, closing: (() => void)[
   closing.push(() => log.close());
   const core = new Engine(log, config.owner);
   core.noteAddress(config.origin);
+  const mailer = config.mail && new Mailer({ core, config: config.mail, origin: config.origin });
+  const presses = new SignedInPresses();
+  // First the socket, so the service never runs half started when it can't be made.
+  const checks = votum && await serveChecks(presses, checksPath).catch((error) => { log.close(); throw error; });
+  if (checks) closing.push(() => checks.close());
   server.removeAllListeners("request");
-  createService({ core, verifier, push, votum, portunus, proofs, origin: config.origin, server, welcome: from.welcome });
-  votum?.watch(join(homeDir(), "votum-seen.json"), ({ request }) => void push.notify([request.person]));
-  portunus?.watch(join(homeDir(), "portunus-seen.json"), ({ request }) => void push.notify(request.approvers));
+  createService({ core, verifier, push, mailer, votum, portunus, proofs, origin: config.origin, presses, server, welcome: from.welcome });
+  const listening = () => {
+    mailer?.catchUp();
+    if (mailer && onlyHere(config.origin)) console.log(`Emails link to ${config.origin}, which opens only on this computer. Use an address your other devices can reach to answer from them.`);
+  };
+  if (server.listening) listening();
+  else server.once("listening", listening);
+  votum?.watch(join(homeDir(), "votum-seen.json"), (item) => { void push.notify([item.request.person]); mailer?.votum(item); });
+  portunus?.watch(join(homeDir(), "portunus-seen.json"), (item) => { void push.notify(item.request.approvers); mailer?.portunus(item); });
 }
 
 run().then((code) => { process.exitCode = code; }, (error) => {
