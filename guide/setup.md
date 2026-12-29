@@ -18,11 +18,17 @@ It installs Human Review for you alone, with no administrator password, and open
 
 - **To read the script first,** download it, open it, then run it: `curl -fsSLo install.sh https://mdostal.github.io/human-review/install.sh`, then `less install.sh`, then `sh install.sh`. On Windows: `irm https://mdostal.github.io/human-review/install.ps1 -OutFile install.ps1`, read it in Notepad, then `powershell -ExecutionPolicy Bypass -File install.ps1`. The script checks what it downloads against SHA-256 sums written in it, and installs nothing if one is wrong. It needs Node 22.18 or later and downloads Node from nodejs.org if you have none.
 - **It starts when you log in,** so agents always find it. `human-review login off` stops that.
-- **Later:** `human-review start` opens the page again. Your passkey works on this computer, at `localhost`. To approve from your phone, follow [Add your phone](#5-add-your-phone).
+- **Later:** `human-review start` opens the page again. Your passkey works on this computer, at `localhost`. For your phone, see [Your phone and other computers](#your-phone-and-other-computers).
 - **Run it yourself.** Setup makes you the owner. In a terminal that looks like a coding agent's, `start` explains this and does nothing.
 - **To start over,** run `human-review reset`. It moves the old files to a folder and deletes nothing.
 
 The scripts work from the first release after 0.3.0. Until then, use the long way.
+
+## Your phone and other computers
+
+The short way starts with **this computer only**: the page is at `http://localhost:7806`, and nothing else can open it. To approve from your phone or another computer, the page needs an address with HTTPS that those devices can reach, and a passkey made at that address. A plain `http://` address or a bare IP doesn't work for passkeys.
+
+The guided steps for this (your own devices through Tailscale, or an office network) aren't part of the short way yet; they are planned in [issue 44](https://github.com/mdostal/human-review/issues/44). Until then, [the long way](#the-long-way) shows how to set it up with Tailscale by hand, and [Add your phone](#5-add-your-phone) how to add the phone.
 
 ## The long way
 
