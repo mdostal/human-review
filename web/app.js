@@ -301,7 +301,13 @@ const ACCEPT = {
 /** Each on its own line, because one odd entry could look like two. */
 const people = (list) => list.map((person) => h("span", { className: "one" }, plain(person)));
 
+/** One of an app's own fields. Every value is plain text; a long one keeps its lines. */
+const ownField = ({ label, value, format }) => field(plain(label), format === "code"
+  ? h("code", { className: "exact" }, plain(value))
+  : /\n/.test(value) || value.length > 120 ? h("div", { className: "body" }, plain(value)) : plain(value));
+
 function contentOf(content) {
+  if (content.type === "fields") return h("section", { className: "card", "aria-label": "Details" }, h("dl", {}, content.fields.map(ownField)));
   if (content.type === "action") {
     return h("section", { className: "card" }, h("dl", {}, field("Target", plain(content.target)), content.revision && field("Exact version", h("code", {}, plain(content.revision)))),
       content.text && h("div", { className: "body" }, plain(content.text)));
@@ -845,7 +851,12 @@ async function load({ quiet = false } = {}) {
     put(content);
   };
   if (quiet || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) update();
-  else await document.startViewTransition(update).updateCallbackDone;
+  else {
+    const transition = document.startViewTransition(update);
+    // A transition skipped by the next one, or by a resize, only loses its animation: the page itself is updated.
+    transition.ready.catch(() => {});
+    await transition.updateCallbackDone;
+  }
   if (!quiet) { window.scrollTo(0, 0); $("main").focus({ preventScroll: true }); }
 }
 

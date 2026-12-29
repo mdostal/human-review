@@ -26,7 +26,7 @@ cd human-review
 npm run demo
 ```
 
-Open the address it prints and set up a passkey with the code `DEMO`.
+Open the address it prints and set up a passkey with the code `DEMO`. To file your own first request, run the two lines it prints in another terminal and approve it on the page.
 
 ## What an approval covers
 
@@ -50,6 +50,8 @@ You decide per kind who approves, how many people it takes, and what no answer m
 | `portunus.password.dev` | 1 | **Approved at once** |
 | Anything else (`default`) | 1 | Keeps waiting. It can't be set to approve by itself |
 
+An app can also bring **its own kind**, such as `invoice.pay`, with its own fields. The page shows each field as it is, and the kind follows the settings for `default` until you set it.
+
 An automatic approval is marked as automatic in the history. It never happens for a request with a warning, after an edit, or while everything is stopped.
 
 You also get warnings for a message that is still unanswered, for a price or offer, for a possible placeholder and for hidden characters. **Stop all** blocks every send at once, including approved ones.
@@ -60,7 +62,8 @@ You also get warnings for a message that is still unanswered, for a price or off
 |---|---|
 | **Service and page** (`src`, `web`) | Holds the requests, shows them, checks the answers and keeps the log |
 | **Passkey check** | [Portunus](https://github.com/mdostal/portunus) by default. You can [use another one](guide/adapter.md) |
-| **Your sending app** | Files the request and sends only what was approved. See [the API](guide/api.md) and [the example](examples/sending-app.ts) |
+| **Your sending app** | Files the request and sends only what was approved. See [the API](guide/api.md), [the example](examples/sending-app.ts) and [recipes](guide/recipes.md) for a shell script, a CI step, an agent over MCP and Python |
+| **MCP server** (`human-review mcp`) | Lets an agent ask, wait, use the approval and report. It has no tool to approve, resume or change settings |
 | **[Agent guard](guide/guard.md)** (`guard`) | Stops Claude Code and Codex from clicking and typing on mail and social sites |
 | **[Channels](guide/channels.md)** (a proposal) | Let another tool, such as a chat, show a request and pass on the answer with a proof of who gave it. Off until a kind's settings allow a channel |
 | **Votum** (optional, not public yet) | Rules and votes for larger setups. Its requests show in the same list and the same history, and **Stop all** stops it too |

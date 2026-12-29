@@ -27,7 +27,7 @@ export const fakeVerifier = (): Verifier & { seen: string[] } => {
   };
 };
 
-export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; send?: Send; proofs?: ProofVerifier; now?: () => number } = {}) {
+export async function service(t: TestContext, over: { verifier?: (origin: string) => Verifier; votum?: Votum; send?: Send; proofs?: ProofVerifier; now?: () => number; kinds?: string[] } = {}) {
   const dir = tempDir(t);
   const port = await new Promise<number>((resolve) => {
     const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address() as AddressInfo; probe.close(() => resolve(port)); });
@@ -36,7 +36,7 @@ export async function service(t: TestContext, over: { verifier?: (origin: string
   const log = new Log(`${dir}/log.jsonl`);
   const core = new Engine(log, OWNER, over.now);
   core.changeSettings(OWNER, { ...core.settings, people: [OWNER, SAM] }, "test");
-  const { token } = core.addApp(OWNER, { name: "Mailer", kinds: KINDS }, "test");
+  const { token } = core.addApp(OWNER, { name: "Mailer", kinds: [...KINDS, ...over.kinds ?? []] }, "test");
   const pushed: string[] = [];
   const push = new Push(dir, "mailto:olive@example.com", over.send ?? (async (url) => { pushed.push(url); return { status: 201 }; }));
   const verifier = over.verifier?.(origin) ?? fakeVerifier();

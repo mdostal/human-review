@@ -72,8 +72,8 @@ export class HumanReview {
     return this.#call("POST", `/v1/requests/${encodeURIComponent(status.requestId)}/use`, { requestHash: status.requestHash, threadState });
   }
 
-  result(requestId: string, outcome: "sent" | "failed" | "unknown"): Promise<Status> {
-    return this.#call("POST", `/v1/requests/${encodeURIComponent(requestId)}/result`, { outcome });
+  result(requestId: string, outcome: "sent" | "failed" | "unknown", note?: string): Promise<Status> {
+    return this.#call("POST", `/v1/requests/${encodeURIComponent(requestId)}/result`, { outcome, note });
   }
 
   /** `votum` says whether Votum stopped too, if it is connected. */
