@@ -111,7 +111,8 @@ async function run(): Promise<number> {
         return 0;
       }
       // The link holds the setup code, so it goes to the browser and never to this terminal.
-      if (await openBrowser(link)) console.log("Your browser opened the setup page. Finish there: your name, a passkey, a sample approval.");
+      const finish = config ? `make your passkey for ${origin}` : "your name, a passkey, a sample approval";
+      if (await openBrowser(link)) console.log(`Your browser opened the setup page. Finish there: ${finish}.`);
       else console.log("No browser opened. Run human-review setup-link and open the link yourself.");
       console.log("The setup page works for 10 minutes, once, on this computer.");
       return 0;
@@ -136,7 +137,7 @@ async function run(): Promise<number> {
         console.log(`Human Review is set up. Open ${origin} and sign in with your passkey.`);
         return 0;
       }
-      console.log(`Whoever opens this link in the next 10 minutes becomes the owner. Don't paste it into a chat, an agent or a ticket.\n\n${link}\n`);
+      console.log(`Whoever opens this link in the next 10 minutes ${config ? `gets a passkey as ${config.owner}` : "becomes the owner"}. Don't paste it into a chat, an agent or a ticket.\n\n${link}\n`);
       return 0;
     }
     case "reset": {
@@ -169,15 +170,22 @@ async function run(): Promise<number> {
       }
       const path = replaceConfig(config);
       const host = new URL(config.origin).hostname;
+      const builtIn = !(config.verifier.command || config.verifier.module);
       console.log([
         `Wrote ${path}: the page is now at ${config.origin}, no longer at ${before.origin}.`,
         "The log stays as it is, and the move is written into it when the service starts.",
         "",
         `Passkeys belong to one address, so the ones for ${new URL(before.origin).hostname} don't work at ${host}. Next:`,
-        `  1. In ~/.portunus/passkey-config.json, set rp_id to "${host}" and origins to ["${config.origin}"].`,
-        "  2. Restart human-review serve.",
-        `  3. Open ${config.origin} on each device, choose Set up a passkey on this device, and type the code from`,
-        `     portunus passkey enroll-code --person ${config.owner}. Each person needs their own code.`,
+        ...builtIn ? [
+          "  1. Restart human-review serve.",
+          `  2. Run human-review start. It opens ${config.origin}, where ${config.owner} makes a passkey for the new address.`,
+          "  3. For everyone else, make a link for their passkey in Settings. Each person needs their own link.",
+        ] : [
+          `  1. In ~/.portunus/passkey-config.json, set rp_id to "${host}" and origins to ["${config.origin}"].`,
+          "  2. Restart human-review serve.",
+          `  3. Open ${config.origin} on each device, choose Set up a passkey on this device, and type the code from`,
+          `     portunus passkey enroll-code --person ${config.owner}. Each person needs their own code.`,
+        ],
         "  4. Turn notifications on again on each device.",
         host === "localhost"
           ? "Apps on this computer go on working. Other devices and linked computers can't reach localhost."
@@ -258,12 +266,15 @@ function client() {
 
 /**
  * The link that makes the first passkey. Before setup it opens the setup page; after `init` with the built-in check and
- * no passkey yet, the page that adds the owner's passkey. Null once somebody has a passkey, or with another check.
+ * no passkey yet, or after a move, the page that adds the owner's passkey. Null once there is a passkey at this address, or
+ * with another check.
  */
 async function setupLink(config: Config | null, origin: string): Promise<string | null> {
   if (config && (config.verifier.command || config.verifier.module)) return null;
-  if (readPasskeys(homeDir()).length) return null;
-  const code = makeCode(homeDir(), { purpose: "setup", person: null, origin });
+  // After a move, the owner makes a passkey at the new address the same way.
+  const keys = readPasskeys(homeDir());
+  if (keys.some((key) => key.origin === origin) || (keys.length && !keys.some((key) => key.person === config?.owner))) return null;
+  const code = makeCode(homeDir(), { purpose: "setup", person: keys.length ? config!.owner : null, origin });
   return config
     ? `${origin}/enrol#${new URLSearchParams({ person: config.owner, code })}`
     : `${origin}/setup#${new URLSearchParams({ code })}`;
