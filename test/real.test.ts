@@ -62,9 +62,11 @@ async function startVotum(t: TestContext, { live = false } = {}) {
   if (live) {
     env.VOTUM_POLICIES = join(dir, "policies");
     mkdirSync(env.VOTUM_POLICIES, { mode: 0o700 });
-    const shipped = JSON.parse(readFileSync(join(VOTUM_SRC!, "policies/message-send.json"), "utf8"));
-    const policy = { ...shipped, mode: "live", seats: [{ ...shipped.seats[0], voter: OWNER }], overruleBy: [OWNER] };
-    writeFileSync(join(env.VOTUM_POLICIES, "message-send.json"), JSON.stringify(policy));
+    for (const name of ["message-send.json", "pr-review.json"]) {
+      const shipped = JSON.parse(readFileSync(join(VOTUM_SRC!, "policies", name), "utf8"));
+      const seats = shipped.seats.map((seat: any) => seat.holder === "person" ? { ...seat, voter: OWNER } : seat);
+      writeFileSync(join(env.VOTUM_POLICIES, name), JSON.stringify({ ...shipped, mode: "live", seats, overruleBy: [OWNER] }));
+    }
   }
   const run = (...args: string[]) => {
     const { status, stdout, stderr } = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env });
@@ -206,6 +208,49 @@ test("Votum: a message from the app's question to its result, the history, and S
   await browser.click("Next");
   await browser.sees("the menu for mail-5 is attached");
   await browser.sees("may have been sent already. The app never said what came of it.");
+  assert.deepEqual(browser.errors, []);
+});
+
+const withPanel = withVotum || (existsSync(join(VOTUM_SRC!, "docs/contracts/merge-panel.md")) ? false : "this Votum has no merge panel yet");
+
+test("Votum: a panel says no, and the owner says no to one pull request and yes to another", { skip: withPanel }, async (t) => {
+  const { run, start, trust } = await startVotum(t, { live: true });
+  const { browser, env, reload } = await setUp(t, (await start()).relay);
+  trust(env);
+  await browser.sees("Nothing is waiting");
+  const ask = (id: string) => {
+    run("open", "--id", id, "--action", "github.merge_pr", "--subject-id", `example/cafe#${id}`, "--revision", "4f2a9c", "--title", `Menu ${id}`,
+      "--attribute", 'builders:=["menu-agent"]', "--attribute", "baseRef=dev", "--context", "baseSha=one",
+      "--fact", "tier=light", "--fact", "userFacing:=false", "--fact", "humanRequested:=false",
+      "--why", "The café wants its menu online by Friday.", "--what", `Merge pull request ${id}`, "--link", `Pull request ${id}=https://github.example/cafe/pull/${id}`);
+    const { subjectHash } = JSON.parse(run("result", id, "--json"));
+    const at = ["--subject-hash", subjectHash];
+    run("evidence", id, "--kind", "check.verify", "--status", "pass", "--context", "baseSha=one", ...at);
+    run("vote", id, "--seat", "architect", "--voter", "architect@model", "--choice", "for", "--rationale", "Small and clear", ...at);
+    run("vote", id, "--seat", "qa", "--voter", "qa@model", "--choice", "against", "--rationale", "No test", "--finding", "85:No test for prices", ...at);
+    run("human", "request", id, "--asks", "overrule", "--person", OWNER);
+  };
+  const result = (id: string) => JSON.parse(run("result", id, "--json"));
+
+  ask("7");
+  await reload();
+  for (const text of ["The last word is yours", "qa vetoed.", "Group panel: 1 for, 1 against", "qa (qa@model): against. No test", "No test for prices", "Pull request 7"]) await browser.sees(text);
+  await browser.click("No");
+  await browser.sees("Votum has your answer.");
+  assert.deepEqual([result("7").outcome, result("7").reasons.some((r: any) => r.code === "overrule-refused")], [false, true]);
+
+  ask("8");
+  await reload();
+  await browser.sees("Merge pull request 8");
+  await browser.type(".actions textarea", "The test comes on Monday");
+  await browser.until(`((next) => { if (next.innerText === "Read on") next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
+  await browser.click("Let it through");
+  await browser.sees("Votum has your answer.");
+  assert.deepEqual([result("8").state, result("8").outcome], ["decided", true]);
+
+  await browser.click("History");
+  await browser.sees("You said no");
+  await browser.sees("Let through");
   assert.deepEqual(browser.errors, []);
 });
 

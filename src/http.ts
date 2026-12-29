@@ -158,7 +158,8 @@ export function createService({ core, verifier, push, votum, origin, now = Date.
     if (core.stopped && answer.choice !== "reject" && answer.choice !== "abstain") {
       throw new Refusal("stopped", "Everything is stopped. Resume first.");
     }
-    if (answer.choice !== "approve" && !answer.reason) throw new Refusal("missing-reason", "Say why.", 422);
+    const plainNo = request.asks === "overrule" && answer.choice === "reject";
+    if (answer.choice !== "approve" && !plainNo && !answer.reason) throw new Refusal("missing-reason", "Say why.", 422);
     const missing = ["approve", "overrule"].includes(answer.choice) ? votumMustAccept(request).filter((warning) => !answer.acknowledged?.includes(warning)) : [];
     if (missing.length) throw new Refusal("warning-not-accepted", `Accept the warning first: ${missing.join(", ")}.`, 422);
     return payloads.answer({ ...answer, requestHash, person });
@@ -419,7 +420,7 @@ const ownRow = ({ request, state, result, automatic, answers }: Entry, app: stri
 const votumRow = ({ requestHash, request, state, result, decision, problem }: VotumPast) => ({
   href: `/votum/${requestHash}`, app: "Votum", votum: true, kind: request.subject?.action ?? "unknown", at: Date.parse(request.createdAt),
   content: request.message && !problem ? headOf({ type: "message", ...request.message }) : headOf({ title: request.title || request.what || problem }),
-  state, result, people: decision ? [decision.person] : [],
+  state, asks: request.asks, result, people: decision ? [decision.person] : [],
 });
 
 /** What happened besides requests. Tokens and proofs stay out. */

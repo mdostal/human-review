@@ -4,6 +4,7 @@
 
 - **Votum's messages** are shown whole, with the conversation, the warnings and the same steps as Human Review's own.
 - **What Votum says**, such as that an earlier round may have been sent already, stands above the message.
+- **When a panel says no**, the owner has the last word: the votes with their reasons, the findings and the link come first, then **Let it through** (needs a reason) or **No** (doesn't). The history then says "You said no". A Votum that can't record a no yet says so.
 - **Read on** goes to the next part you haven't seen. **Approve** comes only after every line of the warnings, what Votum says, the conversation, findings and the message has been on the screen, also on low screens and after a jump to the end. The reason, who asked, the links and what Votum records stand below, and reading them isn't enforced. While you are zoomed in with two fingers, nothing counts as read.
 - **The conversation** stands next to the message, with its id.
 - **Recipients** stand one by one, and an attachment's hash is shown whole.
@@ -12,6 +13,7 @@
 - **A lost answer:** when nobody confirmed your answer, the page says that it isn't known whether it counts.
 - **Notifications** also for Votum's requests that arrived while Human Review was off.
 - **Hidden characters:** thousands more are found and written out, such as unassigned ones that show nothing.
+- Fixed: "Waiting" wasn't marked in the menu while a request was open.
 - Fixed: a Votum that took over 5 seconds left the page empty.
 - Fixed: the word "null" at the top of the page while everything is stopped.
 

@@ -137,9 +137,12 @@ const duration = (seconds) => {
 const STATES = {
   pending: "Waiting", approved: "Approved", denied: "Refused", expired: "Expired", cancelled: "Cancelled", replaced: "Edited", used: "Used",
 };
-const VOTUM_STATES = { ...STATES, abstained: "Abstained", overruled: "Overruled", replaced: "Replaced" };
+const VOTUM_STATES = { ...STATES, abstained: "Abstained", overruled: "Let through", replaced: "Replaced" };
+/** The answer to "let it go ahead anyway?". */
+const saidNo = (person) => `${person === me.person ? "You" : person} said no`;
 const pill = (entry) => {
-  const text = entry.result ? { sent: "Sent", failed: "Failed", unknown: "Result unknown" }[entry.result.outcome] : (entry.votum ? VOTUM_STATES : STATES)[entry.state] ?? entry.state;
+  const no = entry.state === "denied" && (entry.asks ?? entry.request?.asks) === "overrule";
+  const text = no ? saidNo(entry.decision?.person ?? entry.people[0]) : entry.result ? { sent: "Sent", failed: "Failed", unknown: "Result unknown" }[entry.result.outcome] : (entry.votum ? VOTUM_STATES : STATES)[entry.state] ?? entry.state;
   const tone = entry.result?.outcome === "sent" || ["approved", "used", "overruled"].includes(entry.state) && !entry.result ? "good" : entry.state === "pending" ? "wait" : ["replaced", "abstained"].includes(entry.state) ? "" : "bad";
   return h("span", { className: `pill ${tone}` }, h("span", { ariaHidden: "true" }, { good: "✓", wait: "●", bad: "✕" }[tone] ?? "→"), ` ${text}`);
 };
@@ -151,7 +154,8 @@ const field = (label, ...value) => h("div", { className: "field" }, h("dt", {}, 
 // ---- frame
 
 function frame() {
-  const route = shown.split("/")[1];
+  const page = shown.split("/")[1];
+  const route = ["r", "votum"].includes(page) ? "" : page;
   if (!me?.person) return $("top").replaceChildren(h("a", { className: "brand", href: "/" }, h("img", { src: "/icon.svg", alt: "", width: 28, height: 28 }), "Human Review"));
   const link = (href, text) => h("a", { href, ...(route === href.slice(1) && { "aria-current": "page" }) }, text);
   $("top").replaceChildren(
@@ -483,34 +487,38 @@ function votumArticle(item, about, ...more) {
   const head = h("header", {}, h("p", { className: "meta" }, about, " · ", time(Date.parse(r.createdAt) || Date.now())), h("h1", {}, plain(votumTitle(item))), item.state && item.state !== "pending" && h("p", {}, pill({ ...item, votum: true })));
   if (item.problem) return { article: h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here.`), more) };
 
+  const overrule = r.asks === "overrule";
   const record = [r.message && field("Title", plain(r.title)), field("What", plain(r.what ?? "")), field("Action", h("code", {}, plain(r.subject.action))), field("Target", h("code", {}, plain(r.subject.id))),
     field("Exact version", h("code", {}, plain(r.subject.revision))), Object.keys(r.subject.attributes ?? {}).length > 0 && field("Details", h("code", {}, plain(JSON.stringify(r.subject.attributes))))];
   const content = r.message ? contentOf({ type: "message", ...r.message })
-    : h("section", { className: "card" }, h("dl", {}, record), r.body && h("div", { className: "body" }, plain(r.body)));
+    : h("section", { className: "card" }, h("dl", {}, record), !overrule && r.body && h("div", { className: "body" }, plain(r.body)));
   const warnings = warningsOf(r.warnings, VOTUM_WARNINGS);
-  const says = r.message && r.body && h("section", { className: "says" }, h("h2", {}, "What Votum says"), h("p", { className: "lines" }, plain(r.body)));
+  const says = (r.message || overrule) && r.body && h("section", { className: "says" }, h("h2", {}, "What Votum says"), h("p", { className: "lines" }, plain(r.body)));
   const thread = threadOf(r.thread);
   const unanswered = r.warnings?.includes("unanswered") || r.thread?.unanswered;
   const findings = r.findings.length > 0 && h("section", {}, h("h2", {}, "Findings"), h("ul", {}, r.findings.map((f) => h("li", {}, h("strong", {}, plain(f.title)), " · ", plain(`${f.seat} (${f.voter})`), `, score ${f.score}`, f.location && [" · ", h("code", {}, plain(f.location))], f.detail && h("p", {}, plain(f.detail))))));
+  const where = h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links));
   const article = h("article", { className: "request" }, head,
+    overrule && h("p", { className: "banner wait" }, "The vote didn't let this through. The last word is yours: let it go ahead anyway, or say no."),
     r.rules?.mode === "shadow" && h("p", { className: "banner wait" }, "This is a trial run in Votum. Nothing acts on the result."),
     warnings,
     // Before the message, because it can say that this may have been sent already.
     says,
+    overrule && [findings, where],
     unanswered && thread,
     content,
     !unanswered && thread,
-    findings,
+    !overrule && findings,
     h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why ?? "Not explained")), h("dl", {},
       r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, r.askedBy.verified ? " (checked by Votum)" : " (not checked)")),
       r.contactType && field("Contact", plain(r.contactType.replace("-", " "))),
       r.newConversation && field("Conversation", "The app says there is none yet"),
       r.ifRefused && field("If you refuse", plain(r.ifRefused)), field("Answer until", when(r.expiresAt)),
       r.rules.deadlineAt !== undefined && field("The vote ends", r.rules.deadlineAt === null ? "No deadline" : when(r.rules.deadlineAt)))),
-    h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links)),
+    !overrule && where,
     r.message && h("section", {}, h("h2", {}, "What Votum records"), h("dl", {}, record)),
     more);
-  return { article, parts: [warnings, says, ...(unanswered ? [thread, content] : [content, thread]), findings] };
+  return { article, parts: [warnings, says, overrule && findings, ...(unanswered ? [thread, content] : [content, thread]), !overrule && findings] };
 }
 
 /** A request that waits for this person. The answer goes back to Votum. */
@@ -530,12 +538,12 @@ function votumRequest(item) {
   };
   const answer = (choice) => press(() => send(choice));
   const actions = actionBar();
-  const { article, parts } = votumArticle(item, `Votum · ${overrule ? "overrule a decision" : "your vote"}`);
-  const yes = me.stopped ? "" : approveButton(parts, actions, () => send(overrule ? "overrule" : "approve"), overrule ? "Overrule" : "Approve");
-  actions.append(...(me.stopped ? [] : accepts), h("label", {}, overrule ? "Reason (needed)" : "Reason (needed to refuse or abstain)", reason),
-    h("div", { className: "buttons" }, yes, overrule ? "" : [
-      h("button", { type: "button", onclick: answer("abstain") }, "Abstain"),
-      h("button", { className: "danger", type: "button", onclick: answer("reject") }, "Refuse")]),
+  const { article, parts } = votumArticle(item, `Votum · ${overrule ? "your last word" : "your vote"}`);
+  const yes = me.stopped ? "" : approveButton(parts, actions, () => send(overrule ? "overrule" : "approve"), overrule ? "Let it through" : "Approve");
+  actions.append(...(me.stopped ? [] : accepts), h("label", {}, overrule ? "Reason (needed to let it through)" : "Reason (needed to refuse or abstain)", reason),
+    h("div", { className: "buttons" }, yes, !overrule && h("button", { type: "button", onclick: answer("abstain") }, "Abstain"),
+      h("button", { className: "danger", type: "button", onclick: answer("reject") }, overrule ? "No" : "Refuse")),
+    overrule ? h("p", { className: "meta" }, "A no ends this round. You won't be asked about this version again.") : "",
     r.message ? h("p", { className: "meta" }, "To change the text, refuse and say what to change.") : "");
   return h("div", { className: "answering" }, article, actions);
 }
@@ -546,14 +554,14 @@ const REFUSED_USES = {
   "approval-expired": "the approval was too old", stopped: "Votum was stopped", "check-failed": "a check failed that nobody accepted",
 };
 const LAPSED = { expired: "it was not used in time", cancelled: "the conversation changed, or Votum decided otherwise", replaced: "there is a newer request" };
-const VOTED = { approve: "Approved", reject: "Refused", abstain: "Abstained", overrule: "Overruled" };
+const VOTED = { approve: "Approved", reject: "Refused", abstain: "Abstained", overrule: "Let through" };
 
 /** Everything Votum knows about one request, also after it was answered. */
 async function votumPage(hash) {
   const item = await api("GET", `/api/votum/${hash}`);
   const { request: r, decision, usedAt, result, refusedUses } = item;
   const lines = [
-    decision ? h("li", {}, `${VOTED[decision.choice] ?? decision.choice} by ${decision.person}, `, moment(decision.at), decision.acknowledged?.length > 0 && ` (accepted: ${decision.acknowledged.join(", ")})`, decision.reason && [": ", plain(decision.reason)])
+    decision ? h("li", {}, r.asks === "overrule" && decision.choice === "reject" ? saidNo(decision.person) : `${VOTED[decision.choice] ?? decision.choice} by ${decision.person}`, ", ", moment(decision.at), decision.acknowledged?.length > 0 && ` (accepted: ${decision.acknowledged.join(", ")})`, decision.reason && [": ", plain(decision.reason)])
       : h("li", {}, item.state === "pending" ? `Waiting for ${r.person}` : `${r.person} was asked and did not answer`),
     decision?.choice === "approve" && LAPSED[item.state] && h("li", {}, `The approval no longer counts: ${LAPSED[item.state]}.`),
     usedAt && h("li", {}, "Used by the app, ", moment(usedAt)),

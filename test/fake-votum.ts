@@ -16,7 +16,7 @@ export async function fakeVotum(t: TestContext) {
   writeFileSync(tokenFile, "made-up", { mode: 0o600 });
   const items: any[] = [];
   const kit = {
-    items, calls: [] as { path: string; body: any }[], old: false, down: false, slow: 0, loses: false, checkFailed: false, stopped: null as { at: string; by: string } | null, pageSize: 50,
+    items, calls: [] as { path: string; body: any }[], old: false, down: false, slow: 0, loses: false, cantRefuse: false, checkFailed: false, stopped: null as { at: string; by: string } | null, pageSize: 50,
     config: { socket, tokenFile }, votum: new Votum({ socket, tokenFile }), seen: join(dir, "votum-seen.json"),
     /** Files a request, newest last. */
     add(request: any, past: object = {}) {
@@ -34,6 +34,7 @@ export async function fakeVotum(t: TestContext) {
     if (url.pathname === "/v1/human-decisions") {
       if (kit.checkFailed && ["approve", "overrule"].includes(body.choice)) return { error: { code: "check-failed", message: "A check fails." } };
       const item = items.find((item) => item.requestHash === body.requestHash);
+      if (kit.cantRefuse && item.request.asks === "overrule" && body.choice === "reject") return { error: { code: "wrong-choice", message: "This request asks for overrule, not reject." } };
       Object.assign(item, { state: { approve: "approved", reject: "denied", abstain: "abstained", overrule: "overruled" }[body.choice as string],
         decision: { choice: body.choice, person: body.person, at: body.decidedAt, reason: body.reason, acknowledged: body.acknowledged } });
       return { recorded: true };

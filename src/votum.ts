@@ -143,10 +143,13 @@ export class Votum {
     return () => clearInterval(timer);
   }
 
-  async decide(decision: object) {
+  async decide(decision: { choice: string }) {
     const answer = await this.#call("POST", "/v1/human-decisions", { format: "votum.human-decision/1", decidedAt: new Date().toISOString(), ...decision }).catch((error) => {
       if (error.code === "check-failed") {
         throw new Refusal("check-failed", "Not approved. A check failed since you were asked, so the app has to ask again with a new request. You can still refuse this one.");
+      }
+      if (error.code === "wrong-choice" && decision.choice === "reject") {
+        throw new Refusal("wrong-choice", "This version of Votum can't record a no yet. Nothing goes ahead without your yes.");
       }
       if (error.status < 500 || error.code === NOT_REACHED) throw error;
     });
