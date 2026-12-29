@@ -123,7 +123,11 @@ const notChecked = () => new Refusal("verifier-unavailable", "The check can't ru
 
 const MAX_OUTPUT = 64 * 1024;
 
-function runJson(command: string[], env: Record<string, string>, timeoutSeconds: number, input?: object): Promise<{ code: number | null; answer: any }> {
+/**
+ * Runs a program and reads one JSON answer from it. Rejects with `verifier-unavailable`: `extra.checked` is false only when it
+ * didn't start at all, so that nothing reached it.
+ */
+export function runJson(command: string[], env: Record<string, string>, timeoutSeconds: number, input?: object, maxOutput = MAX_OUTPUT): Promise<{ code: number | null; answer: any }> {
   return new Promise((resolve, reject) => {
     const failed = () => reject(new Refusal("verifier-unavailable", "The check can't run. Nothing was approved.", 503));
     // The service's own environment is not passed on, because it could point the program at other keys.
@@ -140,7 +144,7 @@ function runJson(command: string[], env: Record<string, string>, timeoutSeconds:
     let output = "";
     child.stdout.setEncoding("utf8").on("data", (chunk) => {
       output += chunk;
-      if (output.length > MAX_OUTPUT) { kill(); failed(); }
+      if (output.length > maxOutput) { kill(); failed(); }
     });
     child.stdin.on("error", () => {});
     child.on("error", () => { clearTimeout(timer); reject(notChecked()); });

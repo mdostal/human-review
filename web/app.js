@@ -189,7 +189,7 @@ const field = (label, ...value) => h("div", { className: "field" }, h("dt", {}, 
 
 function frame() {
   const page = shown.split("/")[1];
-  const route = !["r", "votum"].includes(page) ? page : $("main").querySelector(".single") ? "history" : "";
+  const route = !["r", "votum", "portunus"].includes(page) ? page : $("main").querySelector(".single") ? "history" : "";
   if (!me?.person) return $("top").replaceChildren(h("a", { className: "brand", href: "/" }, h("img", { src: "/icon.svg", alt: "", width: 28, height: 28 }), "Human Review"));
   const link = (href, text) => h("a", { href, ...(route === href.slice(1) && { "aria-current": "page" }) }, text);
   $("top").replaceChildren(
@@ -277,11 +277,13 @@ function enrolPage() {
 const SHORT_WARNINGS = { unanswered: "No answer yet", offer: "Offer or money", placeholder: "Placeholder", "hidden-characters": "Hidden characters", "failed-check": "Check failed" };
 const shortWarnings = (warnings = []) => warnings.map((warning) => SHORT_WARNINGS[warning] ?? "Warning").filter((word, index, all) => all.indexOf(word) === index).join(", ");
 
-const itemsOf = ({ waiting, votum }) => [
+const itemsOf = ({ waiting, votum, portunus = { requests: [] } }) => [
   ...waiting.map((entry) => ({ href: `/r/${entry.request.requestId}`, id: entry.request.requestId, title: titleOf(entry.request), kind: entry.request.content.subject || nameOf(KINDS, entry.request.kind), at: entry.request.createdAt, warned: shortWarnings(entry.request.warnings),
     app: entry.app, kindOf: entry.request.kind, warnings: entry.request.warnings ?? [], entry })),
   ...votum.requests.map((item) => ({ href: `/votum/${item.requestHash}`, id: item.requestHash, title: votumTitle(item), kind: `Votum · ${item.request.message?.subject || nameOf(KINDS, item.request.subject?.action ?? "Unknown format")}`, at: Date.parse(item.request.createdAt), warned: item.problem ? "Can't be shown" : shortWarnings(item.request.warnings), isPublic: !item.problem && !!item.request.comment,
     app: "Votum", kindOf: item.request.subject?.action ?? "", warnings: item.problem ? ["cant-show"] : item.request.warnings ?? [], votum: item })),
+  ...portunus.requests.map((item) => ({ href: `/portunus/${item.requestHash}`, id: item.requestHash, title: portunusTitle(item), kind: `Portunus · ${item.problem ? "Unknown format" : item.request.item.reference}`, at: item.request.createdAt * 1000, warned: item.problem && "Can't be shown",
+    app: "Portunus", kindOf: item.request.kind, warnings: item.problem ? ["cant-show"] : [], portunus: item })),
 ];
 
 /** Which waiting requests the list shows. It holds while the page is open, and the list says how many it leaves out. */
@@ -338,7 +340,8 @@ async function queuePage(id) {
   news = JSON.stringify([queue, me]);
   const all = itemsOf(queue);
   const items = all.filter(matches);
-  const problem = queue.votum.problem && h("p", { className: "banner wait" }, `Requests from Votum are missing here. ${queue.votum.problem}`);
+  const problem = [queue.votum.problem && h("p", { className: "banner wait" }, `Requests from Votum are missing here. ${queue.votum.problem}`),
+    queue.portunus?.problem && h("p", { className: "banner wait" }, `Requests from Portunus are missing here. ${queue.portunus.problem}`)];
   const filters = all.length > 1 && filtersOf(all, items.length);
   listed = items.map((item) => item.id);
   const after = !id && upNext?.map((next) => items.find((item) => item.id === next)).find(Boolean);
@@ -349,6 +352,7 @@ async function queuePage(id) {
   const current = after || (id ? all.find((item) => item.id === id) : items[0]);
   const index = items.indexOf(current);
   if (!current) {
+    if (id && location.pathname.startsWith("/portunus/")) return portunusGone();
     if (id) return location.pathname.startsWith("/votum/") ? votumPage(id) : requestPage(id);
     if (all.length) return [problem, filters, h("section", { className: "empty" },
       h("h1", {}, "Nothing waiting matches"),
@@ -376,7 +380,7 @@ async function queuePage(id) {
       moves && h("nav", { className: "step", "aria-label": "Requests one by one" },
         h("a", { href: items[0].href, rel: "first", hidden: true }, "First"), h("a", { href: previous.href, rel: "prev" }, "Previous"), h("span", {}, index < 0 ? "Not in the filter" : `${index + 1} of ${items.length}`),
         h("a", { href: next.href, rel: "next" }, "Next")),
-      current.votum ? votumRequest(current.votum) : request(current.entry)))];
+      current.portunus ? portunusRequest(current.portunus) : current.votum ? votumRequest(current.votum) : request(current.entry)))];
 }
 
 /** Until everything is set up. Each step that isn't done says how to do it, here if it can. With Votum, Votum files the requests. */
@@ -869,6 +873,75 @@ async function votumPage(hash) {
       field("Ballot", h("code", {}, plain(r.ballotId))), field("Request", h("code", {}, hash))))).article);
 }
 
+// ---- Portunus
+
+const portunusTitle = ({ request: r, problem }) => (problem ? r.title : r.question) || "A request that can't be shown";
+const PORTUNUS_ACTIONS = { read: "Read the secret" };
+
+/** Portunus's own request, whole. It never holds the secret itself. Returns the parts to read before an approval as well. */
+function portunusArticle(item) {
+  const { request: r } = item;
+  const title = h("h1", {}, plain(portunusTitle(item)));
+  const head = h("header", {}, h("p", { className: "meta" }, `Portunus · ${r.kind === "access" ? "access to a secret" : "an approval"}`, " · ", time(r.createdAt * 1000 || Date.now())), title);
+  if (item.problem) return { article: h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here. Answer it at the terminal.`)) };
+
+  const { item: secret, scope, requester } = r;
+  // Portunus leaves what it doesn't know empty.
+  const known = (label, value, code) => value && field(label, code ? h("code", {}, plain(value)) : plain(value));
+  const what = h("section", { className: "card" }, h("h2", {}, "The item"), h("dl", {},
+    known("Reference", secret.reference, true), known("Kind", secret.kind), known("Service", secret.service), known("Account", secret.account),
+    known("Organisation", secret.org), known("Project", secret.project), known("Environment", secret.environment),
+    known("Description", secret.description), known("Used for", secret.used_for),
+    secret.is_card && field("Card", plain([secret.brand, secret.last4 && `ending in ${secret.last4}`].filter(Boolean).join(" ") || "Yes")),
+    known("Vault", r.vault)));
+  const allows = h("section", {}, h("h2", {}, "What an approval allows"), h("dl", {},
+    field("Action", plain(PORTUNUS_ACTIONS[scope.action] ?? scope.action)), field("How often", scope.once ? "Once" : "More than once while it lasts"),
+    known("Access", scope.access), field("For", scope.seconds ? duration(scope.seconds) : "No time given"), field("Starts", "When you approve"),
+    known("Command", scope.command, true), known("Amount", r.amount), known("Merchant", r.merchant)));
+  const why = h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.reason || "Not explained")), h("dl", {},
+    field("Asked by", plain(requester.name), h("span", { className: "meta" }, " (not verified)")),
+    known("Note", requester.note), known("Program", requester.program), known("Agent", requester.agent),
+    known("If you refuse", r.ifRefused), field("Answer until", when(r.expiresAt * 1000)), noLinks(r.links)));
+  const article = h("article", { className: "request" }, head,
+    h("p", { className: "banner wait" }, "Portunus can't check who asks. Approve only what you expected."),
+    what, allows, why, linksOf(r.links),
+    r.terminal && h("section", { className: "record" }, h("h2", {}, "At the terminal"), h("p", {}, "To see or answer it there: ", h("code", {}, plain(r.terminal)))),
+    h("section", { className: "record" }, h("h2", {}, "What Portunus records"), h("dl", {}, field("Request", h("code", {}, plain(r.requestId))), field("Hash", h("code", {}, item.requestHash)))));
+  return { article, parts: [title, what, allows, why] };
+}
+
+/** A request that waits for this person. Portunus checks the passkey and keeps the answer. */
+function portunusRequest(item) {
+  const { requestHash } = item;
+  if (item.problem) return h("div", {}, portunusArticle(item).article);
+  const reason = h("textarea", { name: "reason", rows: 2, maxLength: 2000 });
+  const send = async (choice) => {
+    const body = { choice, ...(reason.value.trim() && { reason: reason.value.trim() }) };
+    const proof = await sign(await post(`/api/portunus/${requestHash}/challenge`, body));
+    await post(`/api/portunus/${requestHash}/answer`, { ...body, proof });
+    answered(requestHash);
+    go("/");
+    notice("Portunus has your answer.");
+  };
+  const actions = actionBar();
+  const { article, parts } = portunusArticle(item);
+  const [yes, seen] = me.stopped ? ["", ""] : approveButton(parts, actions, () => send("approve"));
+  const buttons = () => actions.replaceChildren(
+    h("div", { className: "buttons" }, yes, h("button", { className: "danger", type: "button", onclick: refuse }, "Refuse")), seen);
+  const refuse = () => {
+    actions.replaceChildren(h("form", { onsubmit: press(() => send("reject")) },
+      h("label", {}, "Why? Portunus gets this answer. You can leave it empty.", reason),
+      h("div", { className: "buttons" }, h("button", { className: "danger" }, "Refuse"), h("button", { type: "button", onclick: () => { reason.value = ""; buttons(); focusOn(actions, "Refuse"); } }, "Back"))));
+    reason.focus();
+  };
+  buttons();
+  return h("div", { className: "answering" }, article, actions);
+}
+
+/** Portunus keeps no history here: what it no longer lists is gone. */
+const portunusGone = () => h("section", { className: "empty" }, h("h1", {}, "Portunus no longer waits for this answer"),
+  h("p", {}, "Somebody answered it, at the terminal or here, or the time to answer is up. Portunus keeps the record."), h("p", {}, h("a", { href: "/" }, "Back to what is waiting")));
+
 // ---- history
 
 const EVENTS = {
@@ -1157,7 +1230,7 @@ let news, drawn;
 const go = (path) => { if (location.pathname !== path) history.pushState(null, "", path); void show(); };
 
 /** Without what a request says, because titles stay in the browser's history. */
-const TITLES = { r: "Request", votum: "Request", history: "History", settings: "Settings", enrol: "Set up a passkey" };
+const TITLES = { r: "Request", votum: "Request", portunus: "Request", history: "History", settings: "Settings", enrol: "Set up a passkey" };
 
 let loading = 0;
 

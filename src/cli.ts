@@ -10,6 +10,7 @@ import { DAMAGED_LOG_ADVICE, Log, checkLog } from "./log.ts";
 import { serveMcp } from "./mcp.ts";
 import { Push } from "./push.ts";
 import { loadProofVerifier, loadVerifier } from "./verifier.ts";
+import { Portunus } from "./portunus.ts";
 import { Votum } from "./votum.ts";
 
 const HELP = `human-review: hold an action until a person has approved it
@@ -121,12 +122,14 @@ async function serve(): Promise<number> {
   const core = new Engine(log, config.owner);
   const push = new Push(homeDir(), config.pushContact ?? "https://github.com/mdostal/human-review");
   const votum = config.votum && new Votum(config.votum);
+  const portunus = config.portunus && new Portunus(config.portunus);
   const proofs = config.proofs && await loadProofVerifier(config.proofs);
-  const server = createService({ core, verifier, push, votum, proofs, origin: config.origin });
+  const server = createService({ core, verifier, push, votum, portunus, proofs, origin: config.origin });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject).listen(config.port, "127.0.0.1", resolve);
   }).catch((error) => { log.close(); throw error; });
   votum?.watch(join(homeDir(), "votum-seen.json"), ({ request }) => void push.notify([request.person]));
+  portunus?.watch(join(homeDir(), "portunus-seen.json"), ({ request }) => void push.notify(request.approvers));
   console.log(`Human Review is on 127.0.0.1:${config.port}. Open ${config.origin}`);
   return new Promise((resolve) => {
     for (const signal of ["SIGINT", "SIGTERM"] as const) {

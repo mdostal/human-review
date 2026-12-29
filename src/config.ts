@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { integer, line, list, object, optional, text } from "./validate.ts";
+import { Portunus, type PortunusConfig } from "./portunus.ts";
 import type { VerifierConfig } from "./verifier.ts";
 
 export type Config = {
@@ -15,6 +16,8 @@ export type Config = {
   /** Where push services can reach the operator: a mailto: or https: address. */
   pushContact?: string;
   votum?: { socket: string; tokenFile: string };
+  /** Shows Portunus's requests, through its command line. See guide/portunus.md. */
+  portunus?: PortunusConfig;
 };
 
 export const homeDir = () => resolve(process.env.HUMAN_REVIEW_HOME ?? join(homedir(), ".human-review"));
@@ -38,6 +41,7 @@ const parse = object<Config>({
   })),
   pushContact: optional(line(300)),
   votum: optional(object({ socket: line(200), tokenFile: line(1000) })),
+  portunus: optional(object({ command: list(line(1000), 20, 1), env: strings, timeoutSeconds: optional(integer(1, 60)), proofType: optional(line(60)) })),
 });
 
 export function checkConfig(value: unknown): Config {
@@ -47,6 +51,7 @@ export function checkConfig(value: unknown): Config {
   if (url.protocol !== "https:" && !(url.protocol === "http:" && url.hostname === "localhost")) {
     throw new Error("config.origin must be https, or http://localhost. Passkeys work nowhere else.");
   }
+  if (config.portunus) new Portunus(config.portunus);
   if (config.pushContact && !/^(mailto:|https:)/.test(config.pushContact)) throw new Error("config.pushContact must start with mailto: or https:");
   return config;
 }
