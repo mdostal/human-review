@@ -247,9 +247,13 @@ test("history filters by person, channel, proof, app, kind, state, dates and nev
   const { body } = await olive.call("GET", "/api/history?events=1");
   const settings = body.rows.at(-1).event;
   assert.equal(settings.by, OWNER);
-  assert.deepEqual(settings.changes, [{ what: "people", before: OWNER, after: `${OWNER}, ${SAM}` }]);
+  // The test service asks for a passkey everywhere, as before one press was a choice.
+  assert.deepEqual(settings.changes, [
+    { what: "kinds › message.send › answer", before: "signed-in" }, { what: "kinds › pull-request.merge › answer", before: "signed-in" },
+    { what: "people", before: OWNER, after: `${OWNER}, ${SAM}` },
+  ]);
   assert.deepEqual(body.options.channels, ["page"]);
-  assert.deepEqual(body.options.proofs, ["passkey", "automatic"]);
+  assert.deepEqual(body.options.proofs, ["passkey", "signed-in", "automatic"]);
   assert.deepEqual(body.options.apps, ["Mailer"]);
   assert.deepEqual(body.options.people, [OWNER, SAM]);
   assert.deepEqual(body.options.kinds, ["message.send", "portunus.password", "pull-request.merge"]);
