@@ -1,0 +1,15 @@
+You are generating logo exploration concepts for a professional brand-design workflow.
+Return distinct raster logo concepts suitable for later human review and vectorization.
+
+Brand brief:
+Somebody else wrote a letter in your name. It lies there finished, sealed almost, and it is quite good. It still waits. You read it slowly, every line, and only when you lift your hand may it leave. Change one letter on the way and it comes back to you. This is about the quiet moment between written and sent, and about the one person in it. Calm, plain, exact, a little warm; never a warning, never a police badge. Colours: one strong pencil blue #0553A6, dark ink #0F1E33, pale blue #8CCAFF, white. No green, no red, no amber, no teal. No tick, no shield, no padlock, no gear, no letter in a box.
+
+Concept direction:
+The reader inside the words. A speech bubble that has not been spoken yet: inside it, the empty space is the profile of a person looking down and reading slowly. The outline of the forehead, nose and chin is one edge of the bubble, and the tail of the bubble is the person's neck. One solid shape, one face cut out of it. Any age, any gender, relaxed, eyes lowered. A face first, a bubble second. This image shows exactly one logo mark, alone, large and centred, flat colours, no text.
+
+Output requirements:
+- Produce four materially different logo candidates for this single direction.
+- Favor clean silhouettes, strong contrast, and legible forms.
+- Avoid mockups, devices, signage, or presentation scenes.
+- Keep composition centered and suitable for transparent-background extraction.
+- Do not add extra text outside the intended mark or wordmark.
