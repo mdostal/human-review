@@ -57,7 +57,7 @@ tailscale serve --bg 7806
 
 It prints an address such as `https://computer.example.ts.net`. Another reverse proxy works too, if it passes the `Host` header on unchanged.
 
-To try it on the same computer, use `http://localhost:7806` instead.
+To try it on the same computer, use `http://localhost:7806` instead. For an office network, and for agents on other computers, see [Other devices](devices.md).
 
 ## 3. Set up Portunus, if you want it
 

@@ -19,6 +19,7 @@
   <main id="main" tabindex="-1">
     <nav aria-label="Guides and design">
       <a href="setup.html" aria-current="page">Setup</a>
+      <a href="devices.html">Other devices</a>
       <a href="api.html">API</a>
       <a href="recipes.html">Recipes</a>
       <a href="channels.html">Channels</a>
@@ -62,7 +63,7 @@ ln -s &quot;$PWD/src/cli.ts&quot; ~/.local/bin/human-review
 <pre class="code"><code>tailscale serve --bg 7806
 </code></pre>
 <p>It prints an address such as <code>https://computer.example.ts.net</code>. Another reverse proxy works too, if it passes the <code>Host</code> header on unchanged.</p>
-<p>To try it on the same computer, use <code>http://localhost:7806</code> instead.</p>
+<p>To try it on the same computer, use <code>http://localhost:7806</code> instead. For an office network, and for agents on other computers, see <a href="devices.html">Other devices</a>.</p>
 <h2 id="3-set-up-portunus-if-you-want-it">3. Set up Portunus, if you want it</h2>
 <p>Without it, Human Review checks passkeys itself; skip to the next step. With Portunus, Portunus checks the passkeys. The commands for that are merged (<a href="https://github.com/mdostal/portunus/pull/346">pull request 346</a>) but not in a release yet, so install the version that Human Review is tested with:</p>
 <pre class="code"><code>pipx install 'pantheon-portunus[passkey] @ git+https://github.com/mdostal/portunus@021bbbea4765d39118179d16266b124e449f4725'

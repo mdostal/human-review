@@ -2,7 +2,7 @@
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 
 const repo = "https://github.com/mdostal/human-review";
-const guides = { setup: "Setup", api: "API", recipes: "Recipes", channels: "Channels", adapter: "Passkey adapter", guard: "Agent guard" };
+const guides = { setup: "Setup", devices: "Other devices", api: "API", recipes: "Recipes", channels: "Channels", adapter: "Passkey adapter", guard: "Agent guard" };
 const escape = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 function href(path) {
