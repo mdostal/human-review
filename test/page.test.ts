@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { create } from "../examples/local-verifier.ts";
 import { fakeVotum, votumComment, votumMessage, votumRequest } from "./fake-votum.ts";
 import { openBrowser, skipWithoutBrowser } from "./browser.ts";
-import { OWNER, SAM, action, message } from "./helpers.ts";
+import { OWNER, SAM, action, merge, message } from "./helpers.ts";
 import { service } from "./service.ts";
 
 const skip = skipWithoutBrowser;
@@ -52,7 +52,7 @@ test("R5: a long message has to be on the screen to its end before Approve works
   assert.equal(await label(), "Approve");
   assert.ok(presses > 1, "one screen at a time");
   assert.equal(state(asked), "pending", "these presses only scrolled");
-  await browser.click("Approve");
+  await browser.approve();
   await browser.sees("Approved.");
   assert.equal(state(asked), "approved");
 });
@@ -155,6 +155,24 @@ test("R5: what an agent writes is shown as text, with hidden characters and the 
   await browser.sees("evil.example");
   await browser.sees("holds hidden characters");
   assert.equal(await browser.run(`document.querySelectorAll("main img").length`), 0);
+  assert.deepEqual(browser.errors, []);
+});
+
+test("a merge shows its changed lines with the commit, hidden characters written out, and they have to be read before Approve", { skip }, async (t) => {
+  const { browser, ask, state, load } = await signedIn(t, { mobile: true });
+  const long = `@@ -1,90 +1,90 @@\n${"-Old line of the menu.\n+New line of the menu.\n".repeat(45)} if (guest\u202e) {}\r\n+Two  \t\n The last line.`;
+  const sent = merge({ content: { changes: [...merge().content.changes, { file: "long.md", patch: long }] } });
+  const asked = await ask(sent);
+  await load();
+  for (const text of ["The changed lines", "3 files, 48 added and 46 removed lines, in 9f1c2ab44e07d1b0c5a8e3f6d2b7a9c0e4f81d35", "You approve exactly these lines and this commit. The app chose the files",
+    "menu.md", "hours.md", "Renamed from opening.md", "-Winter soup", "+Spring salad", "\\ No newline at end of file", "U+202E", "CR", "SP ×2", "TAB", "The last line.", "holds hidden characters"]) await browser.sees(text);
+  assert.deepEqual(await browser.run(`[...document.querySelectorAll(".diff")][0].querySelectorAll("div").length`), 5, "one row for each line");
+  assert.deepEqual(await browser.run(`["hunk", "same", "removed", "added", "same"].map((name, index) => document.querySelector(".diff").children[index].className === name)`), [true, true, true, true, true]);
+  assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
+  assert.equal(await browser.run(`document.querySelector(".actions .primary").innerText`), "Read on to approve", "the lines count as part of what has to be read");
+  await browser.approve();
+  await browser.sees("Approved.");
+  assert.equal(state(asked), "approved");
   assert.deepEqual(browser.errors, []);
 });
 
@@ -550,8 +568,7 @@ test("Votum's request without a deadline can be answered and says so", { skip },
   const item = fake.add(votumRequest({ asks: "overrule", seat: null, rules: { ...rules, deadlineAt: null } }));
   await load();
   await browser.sees("No deadline");
-  await browser.until(`((next) => { if (next.innerText.startsWith("Read on")) next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
-  await browser.click("Let it through");
+  await browser.approve("Let it through");
   await browser.type(".actions textarea", "It is urgent");
   await browser.click("Let it through");
   await browser.sees("Votum has your answer.");
@@ -656,8 +673,7 @@ test("Votum's panel fell short: letting it through needs a reason and reading", 
   const { browser, load } = await signedIn(t, { votum: fake.votum });
   const item = fake.add(fallenShort());
   await load();
-  await browser.until(`((next) => { if (next.innerText.startsWith("Read on")) next.click(); return next.innerText === "Let it through"; })(document.querySelector(".actions .primary"))`);
-  await browser.click("Let it through");
+  await browser.approve("Let it through");
   await browser.until(`document.activeElement === document.querySelector(".actions textarea")`);
   await browser.click("Let it through");
   assert.equal(await browser.run(`document.querySelector(".actions textarea").validity.valueMissing`), true);
@@ -739,21 +755,116 @@ test("a request nobody can approve any more says so, and approving by itself wit
   assert.deepEqual(browser.errors, []);
 });
 
-test("no single key answers, and only j and k move between requests", { skip }, async (t) => {
+test("no single key answers; j, k and g move between requests and / goes to the filter", { skip }, async (t) => {
   const { browser, ask, load } = await signedIn(t);
   await ask(message());
   await ask(message({ content: { to: ["ben@example.com"] } }));
+  await ask(message({ content: { to: ["cleo@example.com"] } }));
   await load();
   await browser.until(`!!document.querySelector(".actions .primary")`);
   const press = (key: string) => browser.run(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true }))`);
   const title = () => browser.run(`document.querySelector("main h1").innerText`);
   const first = await title();
-  for (const key of ["a", "r"]) await press(key);
+  for (const key of ["a", "r", "y", "n", "Enter", " "]) await press(key);
   assert.deepEqual(await browser.run(`[document.querySelectorAll(".actions form, .actions [aria-busy]").length, document.querySelector("#notice").innerText, scrollY]`), [0, "", 0]);
   await press("j");
   await browser.until(`document.querySelector("main h1").innerText !== ${JSON.stringify(first)}`);
   await press("k");
   await browser.until(`document.querySelector("main h1").innerText === ${JSON.stringify(first)}`);
+  await press("j");
+  await browser.sees("2 of 3");
+  await press("j");
+  await browser.sees("3 of 3");
+  await press("g");
+  await browser.sees("1 of 3");
+  assert.equal(await title(), first);
+  await press("/");
+  await browser.until(`document.activeElement?.name === "app" && document.querySelector(".waiting").open`, "the filter open, with the focus in it");
+});
+
+test("the waiting list filters by app, kind and warning, and says what it leaves out", { skip }, async (t) => {
+  const kit = await signedIn(t);
+  const { browser, ask, load, core, call } = kit;
+  const { token } = core.addApp(OWNER, { name: "Merger", kinds: ["pull-request.merge"] }, "test");
+  await ask(message());
+  await ask(message({ content: { to: ["ben@example.com"], body: "Hi Ben,\u200B the menu is attached." } }));
+  await call("POST", "/v1/requests", action("pull-request.merge"), { Authorization: `Bearer ${token}` });
+  await browser.resize(1280, 900);
+  await load();
+  await browser.sees("3 waiting");
+  const choose = (name: string, value: string) => browser.run(`((select) => { select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event("change")); })(document.querySelector('.waiting [name="${name}"]'))`);
+  const rail = (...titles: string[]) => browser.until(`JSON.stringify([...document.querySelectorAll(".rail li .what")].map((node) => node.innerText)) === ${JSON.stringify(JSON.stringify(titles))}`, `the list showing ${titles}`);
+
+  await browser.run(`document.querySelector(".waiting summary").click()`);
+  await choose("app", "Merger");
+  await browser.sees("1 of 3 waiting");
+  await browser.sees("Filter: 1 of 3 shown");
+  await rail("Merge pull request 12");
+  assert.equal(await browser.run(`document.querySelector("main h1").innerText`), "Merge pull request 12");
+  await browser.until(`document.activeElement?.name === "app"`, "the focus stays in the filter");
+
+  await choose("app", "");
+  await choose("kind", "message.send");
+  await browser.sees("2 of 3 waiting");
+  await choose("warning", "hidden-characters");
+  await browser.sees("1 of 3 waiting");
+  await rail("Email to ben@example.com");
+  await choose("warning", "-");
+  await rail("Email to priya@example.com");
+  await choose("app", "Merger");
+  await browser.sees("Nothing waiting matches");
+  await browser.sees("3 waiting requests don't match the filter.");
+  await browser.click("Show all");
+  await rail("Email to priya@example.com", "Email to ben@example.com", "Merge pull request 12");
+  assert.equal(await browser.run(`document.querySelector(".waiting").open`), false, "folded again");
+  assert.deepEqual(browser.errors, []);
+});
+
+test("after an answer comes the next request in the list, and each one is read on its own", { skip }, async (t) => {
+  const { browser, ask, load, state } = await signedIn(t);
+  const asked = [];
+  for (const to of ["ana@example.com", "ben@example.com", "cleo@example.com", "dan@example.com"]) asked.push(await ask(message({ content: { to: [to] } })));
+  await browser.resize(1280, 900);
+  await load();
+  await browser.sees("4 waiting");
+  const title = () => browser.run(`document.querySelector("main h1").innerText`);
+  await browser.run(`document.querySelector('.rail a[href="/r/${asked[1].requestId}"]').click()`);
+  await browser.until(`document.querySelector("main h1").innerText === "Email to ben@example.com"`);
+  await browser.approve();
+  await browser.sees("Approved.");
+  assert.equal(state(asked[1]), "approved");
+  await browser.until(`document.querySelector("main h1")?.innerText === "Email to cleo@example.com"`, "the one after it, not the first");
+  assert.equal(await browser.run("location.pathname"), `/r/${asked[2].requestId}`, "its own address, so news can't swap it");
+  await browser.click("Refuse");
+  await browser.type("[name=reason]", "Not today.");
+  await browser.click("Refuse");
+  await browser.sees("Refused.");
+  await browser.until(`document.querySelector("main h1")?.innerText === "Email to dan@example.com"`);
+  await browser.approve();
+  await browser.until(`document.querySelector("main h1")?.innerText === "Email to ana@example.com"`, "from the last, back to the one before");
+  assert.equal(await title(), "Email to ana@example.com");
+  assert.deepEqual(browser.errors, []);
+});
+
+test("a slow list that is out of date changes neither the address nor what comes next", { skip }, async (t) => {
+  const { browser, ask, load } = await signedIn(t);
+  const asked = [];
+  for (const to of ["ana@example.com", "ben@example.com", "cleo@example.com"]) asked.push(await ask(message({ content: { to: [to] } })));
+  await load();
+  await browser.click("Next");
+  await browser.until(`document.querySelector("main h1")?.innerText === "Email to ben@example.com"`);
+  await browser.run(`{ const real = fetch; window.fetch = async (url, ...rest) => { if (String(url).endsWith("/api/queue")) await new Promise((resolve) => setTimeout(resolve, 1000)); return real(url, ...rest); }; }`);
+  await browser.approve();
+  await browser.until(`location.pathname === "/"`);
+  await browser.click("Waiting");
+  await browser.until(`document.querySelector("main h1")?.innerText === "Email to cleo@example.com"`);
+  assert.equal(await browser.run("location.pathname"), `/r/${asked[2].requestId}`);
+  await browser.approve();
+  await browser.until(`location.pathname === "/"`);
+  await browser.click("History");
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.equal(await browser.run("location.pathname"), "/history");
+  assert.deepEqual(browser.errors, []);
 });
 
 test("while nothing is waiting, looking for news leaves the focus alone", { skip }, async (t) => {
@@ -767,6 +878,84 @@ test("while nothing is waiting, looking for news leaves the focus alone", { skip
   await ask(message());
   await browser.sees("Email to priya@example.com");
   assert.equal(await browser.run(`document.activeElement === document.querySelector("main")`), true, "not lost when the page changes");
+});
+
+test("#26: an early press reads on by itself, other held keys still scroll, and the first moment of Approve doesn't count", { skip }, async (t) => {
+  const { browser, ask, state, load } = await signedIn(t);
+  const asked = await ask(message({ content: { body: Array.from({ length: 80 }, (_, i) => `Line ${i}`).join("\n") } }));
+  await browser.resize(1280, 900);
+  await load();
+  // In the same moment the button appears, so nothing has counted yet.
+  await browser.until(`((next) => next && (next.click(), true))(document.querySelector(".actions .primary"))`);
+  await browser.until("scrollY > 0", "the early press reads on");
+  assert.equal(state(asked), "pending");
+  const stopped = (key: string) => browser.run(`!document.querySelector(".actions .primary").dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", repeat: true, bubbles: true, cancelable: true }))`);
+  assert.deepEqual([await stopped("Enter"), await stopped("PageDown"), await stopped("Tab")], [true, false, false]);
+  // Presses the button in the frame in which it becomes "Approve".
+  await browser.run(`new Promise((done) => { const button = document.querySelector(".actions .primary"); new MutationObserver(() => { if (button.innerText === "Approve") { button.click(); done(); } }).observe(button, { childList: true }); const next = () => { if (button.innerText !== "Approve") { button.click(); setTimeout(next, 100); } }; next(); })`);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.equal(state(asked), "pending");
+  assert.equal(await browser.run(`document.querySelector(".actions .primary").getAttribute("aria-busy")`), null);
+  await browser.approve();
+  await browser.sees("Approved.");
+  assert.equal(state(asked), "approved");
+  assert.deepEqual(browser.errors, []);
+});
+
+test("#27: titles, names, errors at their field, focus after Back, and the keys can be switched off", { skip }, async (t) => {
+  const { browser, ask, load, origin } = await signedIn(t);
+  const title = (text: string) => browser.until(`document.title === ${JSON.stringify(`${text} · Human Review`)}`);
+  const focused = (text: string) => browser.until(`document.activeElement.innerText === ${JSON.stringify(text)}`, `the focus on "${text}"`);
+  await title("Waiting");
+  // Looking for news without any, as every few seconds, leaves the title alone.
+  await browser.run(`document.dispatchEvent(new Event("visibilitychange"))`);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await title("Waiting");
+  await ask(message({ thread: { ...message().thread, unanswered: true } }));
+  await ask(message({ content: { to: ["ben@example.com"] } }));
+  await load();
+  await browser.click("Refuse");
+  await browser.click("Back");
+  await focused("Refuse");
+  await browser.click("Edit");
+  await browser.click("Back");
+  await focused("Edit");
+  assert.equal(await browser.run(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true }))`), false, "an Enter still held from Back doesn't press Edit");
+  assert.equal(await browser.run(`(() => {
+    const key = (repeat) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true }));
+    const refuse = [...document.querySelectorAll(".actions button")].find((button) => button.innerText === "Refuse");
+    refuse.focus(); key(false); refuse.click();
+    return document.activeElement.name + key(true) + key(false) + key(true);
+  })()`), "reasonfalsetruetrue", "an Enter held on Refuse writes nothing into the reason, and one pressed there does");
+  await browser.click("Back");
+
+  await browser.click("Settings");
+  await title("Settings");
+  await browser.click("Add a person");
+  await browser.type(".inline [name=person]", SAM);
+  await browser.until(`((form) => (form.requestSubmit(), true))(document.querySelector(".inline [name=person]").form)`);
+  await browser.until(`!!document.querySelector('[aria-label="Remove ${SAM}"]')`);
+  await browser.click("Add a kind");
+  await browser.type("[name=kind]", "message.send");
+  await browser.until(`((form) => (form.requestSubmit(), true))(document.querySelector("[name=kind]").form)`);
+  await browser.until(`((input) => input.getAttribute("aria-invalid") === "true" && document.getElementById(input.getAttribute("aria-describedby")).innerText.includes("already listed") && document.activeElement === input)(document.querySelector("[name=kind]"))`);
+  assert.equal(await browser.run(`document.querySelector(".inline .wrong").getBoundingClientRect().top >= document.querySelector("[name=kind]").getBoundingClientRect().bottom`), true, "the error stands under its field");
+
+  await browser.run(`document.querySelector('[aria-label="Remove ${SAM}"]').scrollIntoView()`);
+  await browser.run(`[...document.querySelectorAll("label")].find((label) => label.innerText.includes("keys j, k, g and /")).querySelector("input").click()`);
+  await browser.click("Waiting");
+  await browser.sees("1 of 2");
+  const before = await browser.run(`document.querySelector("main h1").innerText`);
+  await browser.run(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true }))`);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.deepEqual(await browser.run(`[document.querySelector("main h1").innerText, document.querySelectorAll(".keys").length]`), [before, 0]);
+
+  await browser.open(`${origin}/enrol`);
+  await title("Set up a passkey");
+  await browser.type("[name=code]", "WRONG");
+  await browser.click("Create passkey");
+  await browser.until(`document.querySelector("[name=code]").getAttribute("aria-invalid") === "true" && document.querySelector("label + .wrong").innerText.includes("wrong or too old")`);
+  assert.deepEqual(browser.errors, []);
 });
 
 test("Read on: every line of a long title was on the screen before Approve, for Human Review's and Votum's requests", { skip }, async (t) => {
@@ -822,4 +1011,31 @@ test("Back can't be pressed while the passkey is asked for Approve anyway", { sk
   await browser.run("window.goOn()");
   await browser.sees("Approved.");
   assert.equal(state(asked), "approved");
+});
+
+test("First steps: the list stays until every step is done, then it goes away", { skip }, async (t) => {
+  const { browser, load, core, push, call } = await signedIn(t, { mobile: true });
+  const steps = () => browser.run(`[...document.querySelectorAll(".setup li")].map((step) => [step.firstChild.textContent, step.classList.contains("done")])`);
+  for (const id of [...core.apps.keys()]) core.removeApp(OWNER, id, "test");
+  await load();
+  await browser.sees("First steps");
+  assert.deepEqual(await steps(), [["A passkey on this device", true], ["Notifications on this device", false], ["An app that wants to send", false], ["A first request", false]]);
+  await browser.sees("Add it in Settings");
+  assert.equal(await browser.run(`!!document.querySelector(".setup button")`), true, "notifications turn on right here");
+
+  const { token } = core.addApp(OWNER, { name: "Mailer", kinds: ["message.send"] }, "test");
+  push.subscribe(OWNER, "https://fcm.googleapis.com/fcm/send/a-phone");
+  await load();
+  await browser.until(`document.querySelectorAll(".setup .done").length === 3`);
+  assert.equal(await browser.run(`document.body.innerText.includes("When an agent wants to send something")`), false);
+
+  await call("POST", "/v1/requests", message(), { Authorization: `Bearer ${token}` });
+  await load();
+  await browser.click("Refuse");
+  await browser.type("[name=reason]", "Not yet");
+  await browser.click("Refuse");
+  await browser.sees("When an agent wants to send something, it shows up here.");
+  assert.equal(await browser.run(`!!document.querySelector(".setup")`), false);
+  assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
+  assert.deepEqual(browser.errors, []);
 });

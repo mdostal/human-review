@@ -80,7 +80,8 @@ The waiting requests that this channel may carry. With `wait`, it waits up to th
 - `people` are those who may still answer and aren't blocked on this channel.
 - `text` is what the person must get, whole: who asks, why, the message or action, the warnings and the conversation with its id. Show it as it is.
   - What an app wrote over several lines (the message, an action's text, its own fields' values and each message in the conversation) is quoted: every line starts with `> `. Everything else is on one line, with ` / ` where the app had a line break. So a line without `> ` was always written by Human Review, and an app can't make up a second recipient or a second message. A phone agent may read `> ` as "quote".
-  - Hidden characters are written out as `<U+…>`.
+  - The changed lines of a pull request are quoted too, file by file, and end with a sentence that the commit can hold more files.
+  - Hidden characters are written out as `<U+…>`. So are spaces, tabs and a carriage return at the end of a changed line, such as `<U+0020 ×2>` for two spaces.
 - `version` changes whenever anything in the answer does.
 - `fits` is false when `text` is longer than this channel can carry. Then send the person `pageUrl` instead.
 - `mustAccept` are warnings that the person has to accept separately before saying yes. Read each one out and ask.
