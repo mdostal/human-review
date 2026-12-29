@@ -870,7 +870,8 @@ function kindSettings(kind, rule, settings, save, readOnly, channels) {
   const after = h("input", { type: "number", name: "after", min: 0, max: 525600, value: (rule.afterSeconds ?? 1800) / 60, step: "any" });
   const afterLabel = h("label", { hidden: rule.noAnswer === "wait" }, "After how many minutes", after);
   // A channel that was removed stays listed while a kind still names it, so that saving doesn't drop it unseen.
-  const channelNames = [...new Set([...channels.map(({ name }) => name), ...(rule.channels?.allow ?? [])])];
+  // The default can't allow channels, because it also covers kinds nobody has thought about.
+  const channelNames = [...new Set([...kind === "default" ? [] : channels.map(({ name }) => name), ...(rule.channels?.allow ?? [])])];
   return h("details", { className: "kind" }, h("summary", {}, h("strong", {}, KINDS[kind] ?? kind), " ", KINDS[kind] && h("code", {}, kind), h("span", { className: "meta" }, summary),
     rule.noAnswer === "approve" && h("span", { className: "pill wait" }, "! Needs no person")),
     h("form", { onsubmit: press((event) => save((next) => {

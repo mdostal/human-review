@@ -180,6 +180,19 @@ test("a channel the settings don't name, a proof that isn't enough and no proof 
   assert.deepEqual(code(await without.challenge(without.chat, other)), [409, "no-proof-check"]);
 });
 
+test("the default can't allow channels, because it also covers kinds nobody has thought about", async (t) => {
+  const { chat, ask, core } = await setup(t);
+  const { "new.kind": _, ...kinds } = core.settings.kinds;
+  const open = { ...kinds, default: { ...kinds.default, channels: { allow: ["Chat"], proofs: ["code"] } } };
+  assert.throws(() => core.changeSettings(OWNER, { ...core.settings, kinds: open }, "test"), /default kind can't allow channels/);
+  // Settings from before this rule: a kind nobody named still isn't carried.
+  core.settings = { ...core.settings, kinds: open };
+  const asked = await ask(invoice());
+  assert.equal(asked.state, "pending");
+  assert.deepEqual((await chat.call("GET", "/v1/channel/requests")).body.requests.map(({ kind }: any) => kind), []);
+  assert.deepEqual(code(await chat.call("GET", `/v1/channel/requests/${asked.requestId}`)), [404, "not-found"]);
+});
+
 test("a channel must report that the person got the full text, and a text too long for it is answered on the page", async (t) => {
   const { chat, connect, ask, challenge, core } = await setup(t);
   const asked = await ask();

@@ -10,7 +10,7 @@ import { AUTOMATIC, type Change, type EventRow, PAGE_CHANNEL, PASSKEY, type Want
 import { DAMAGED_LOG_ADVICE } from "./log.ts";
 import { API_VERSION, openapi } from "./openapi.ts";
 import type { Push } from "./push.ts";
-import { firstSettings, ruleFor } from "./settings.ts";
+import { firstSettings } from "./settings.ts";
 import { boolean, line, list, object, oneOf, optional, text } from "./validate.ts";
 import type { ProofVerifier, Verifier } from "./verifier.ts";
 import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "./votum.ts";
@@ -192,7 +192,10 @@ export function createService({ core, verifier, push, votum, proofs, origin, now
   const notStopped = () => {
     if (core.stopped) throw new Refusal("stopped", "Everything is stopped. Only the owner can resume, on the page.");
   };
-  const ruleOf = (entry: Entry, channel: Channel) => channelRule(entry.request.rule, ruleFor(core.settings, entry.request.kind), channel.name);
+  /** Only a kind the settings name can go through a channel. The default covers kinds nobody has thought about. */
+  const ruleOf = (entry: Entry, channel: Channel) => Object.hasOwn(core.settings.kinds, entry.request.kind)
+    ? channelRule(entry.request.rule, core.settings.kinds[entry.request.kind], channel.name)
+    : { allowed: false, proofs: [] };
   /** Those who may still answer, approve or reject, and aren't blocked on this channel. */
   const peopleFor = (entry: Entry, channel: Channel) => [...new Set([...approversOf(entry.request, core.settings), ...entry.request.rule.approvers, core.settings.owner])]
     .filter((person) => core.settings.people.includes(person) && !entry.answers.some((given) => given.person === person) && !core.isBlocked(channel.id, person));
