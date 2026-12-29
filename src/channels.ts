@@ -60,6 +60,15 @@ export function textOf(request: Request, app: string): string {
     add("Target", content.target);
     add("Revision", content.revision);
     if (content.text !== undefined) lines.push("", "--- text ---", ...quoted(content.text), "--- end of text ---");
+    if (content.changes) {
+      lines.push("", `--- the changed lines, ${content.changes.length} ${content.changes.length === 1 ? "file" : "files"} ---`);
+      for (const change of content.changes) {
+        add("File", change.file);
+        add("Renamed from", change.previousFile);
+        lines.push(...quoted(change.patch));
+      }
+      lines.push("--- end of the changed lines ---");
+    }
   }
   if (thread) {
     lines.push("", `--- the conversation so far, ${thread.messages.length} messages ---`);

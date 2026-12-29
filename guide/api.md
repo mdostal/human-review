@@ -92,7 +92,7 @@ The service answers on `http://127.0.0.1:7806`. Send `Authorization: Bearer <tok
 | `GET /health` | 200 if the service can still write its log |
 | `GET /v1/openapi.json` | The calls and their answers as OpenAPI 3.1. The tests check it against the running service. The calls for [channels](channels.md) are a proposal and not in it yet |
 
-Every answer to an app has the header `Human-Review-API` with the version of this API, now `1.1.0`. A new optional field raises the minor version. Anything an existing app would notice gets a new path, `/v2`.
+Every answer to an app has the header `Human-Review-API` with the version of this API, now `1.2.0`. A new optional field raises the minor version. Anything an existing app would notice gets a new path, `/v2`.
 
 | State | What to do |
 |---|---|
