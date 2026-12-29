@@ -394,9 +394,11 @@ const watcher = `(() => {
     if (!bar || document.documentElement.matches(":active-view-transition")) return;
     const all = new Set();
     const top = Math.max(0, document.querySelector("#notice").getBoundingClientRect().bottom), bottom = Math.min(innerHeight, bar.getBoundingClientRect().top);
-    document.querySelectorAll(".warnings, .says, .thread, .card").forEach((part, p) => {
+    document.querySelectorAll("main .request").forEach((part, p) => {
       const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
       for (let n = 0; texts.nextNode(); n++) {
+        // A closed fold isn't on the screen.
+        if (!texts.currentNode.parentElement.checkVisibility()) continue;
         const range = document.createRange();
         range.selectNodeContents(texts.currentNode);
         [...range.getClientRects()].forEach((box, i) => {
@@ -466,7 +468,7 @@ test("Read on: a jump to the end leaves the middle unread, and a short message n
   }
   fake.items.length = 0;
   fake.add(votumMessage());
-  await browser.resize(1280, 900);
+  await browser.resize(1280, 1200);
   await load();
   await browser.sees("Can you send the menu?");
   // All of it is on the screen at once: Approve comes without a step, once the page has looked.
@@ -478,6 +480,60 @@ test("Read on: a jump to the end leaves the middle unread, and a short message n
   await browser.sees("Earlier 11");
   await browser.until(still);
   assert.equal(await label(), "Read on to approve", "the conversation is still below");
+});
+
+test("Read on: Why and everything else on a request has to be read too, for Human Review's and Votum's requests", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, ask, state, origin } = await signedIn(t, { votum: fake.votum });
+  await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: watcher });
+  const facts = Array.from({ length: 40 }, (_, i) => `Left out: mail ${i} from Priya, on day ${i}.`);
+  const why = ["She asked for the menu on Tuesday.", "", ...facts, "", "INCOMPLETE, not ready."].join("\n");
+  const label = `document.querySelector(".actions .primary").innerText`;
+  // The lines of the reason that were whole above the answers in any frame, and how many there are.
+  const watchWhy = `(() => {
+    const text = [...document.querySelectorAll("main .request h2")].find((title) => title.innerText === "Why").nextElementSibling;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    window.seen = new Set();
+    const look = () => {
+      const boxes = [...range.getClientRects()].filter((box) => box.width > 0), low = document.querySelector(".actions").getBoundingClientRect().top;
+      const tops = [...new Set(boxes.map((box) => Math.round(box.top)))];
+      window.all = tops.length;
+      tops.forEach((top, i) => { if (top >= 0 && top + boxes[0].height <= low) window.seen.add(i); });
+      window.watching = requestAnimationFrame(look);
+    };
+    look();
+    return text.innerText;
+  })()`;
+  const read = async (what: string, last: string, approve = "Approve", more = "Read on to approve") => {
+    await browser.sees("INCOMPLETE, not ready.");
+    await browser.until(still);
+    assert.equal(await browser.run(watchWhy), why, `${what}: its line breaks are kept`);
+    assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, `${what}: nothing sticks out sideways`);
+    await browser.sees(last);
+    assert.equal(await browser.run(label), more, `${what}: the reason is still below`);
+    await browser.until(`((next) => { if (next.innerText.startsWith("Read on")) next.click(); return next.innerText === ${JSON.stringify(approve)}; })(document.querySelector(".actions .primary"))`);
+    const { missing, all } = await browser.run("window.drawn");
+    assert.equal(missing, 0, `${what}: ${missing} of ${all} lines of the request never seen`);
+    const [seen, lines] = await browser.run("[window.seen.size, window.all]");
+    assert.ok(lines >= facts.length + 2, `${what}: each fact has its own line, ${lines} lines`);
+    assert.equal(seen, lines, `${what}: all lines of the reason were on the screen`);
+  };
+  for (const [width, height, mobile] of [[390, 844, true], [320, 256], [1280, 900]] as [number, number, boolean?][]) {
+    await browser.resize(width, height, mobile);
+    const asked = await ask({ ...message(), why, ifRefused: "She waits longer.", links: [{ label: "The order", url: "https://example.com/order" }], checks: [{ name: "Address", passed: true, note: "Only seen once before." }] });
+    assert.ok(asked.requestId, JSON.stringify(asked));
+    await browser.open(`${origin}/r/${asked.requestId}`);
+    await read(`own, ${width}x${height}`, "Only seen once before.");
+    assert.equal(state(asked), "pending", "reading answers nothing");
+    for (const request of [votumMessage({ why }), votumComment({ why }), votumRequest({ why }), { ...fallenShort(), why }]) {
+      const item = fake.add(request);
+      await browser.open(`${origin}/votum/${item.requestHash}`);
+      await read(`Votum ${request.title}, ${width}x${height}`, "Exact version", ...(request.asks === "overrule" ? ["Let it through", "Read on"] : []));
+      assert.equal(item.state, "pending", "reading answers nothing");
+    }
+  }
+  assert.deepEqual(browser.errors, []);
 });
 
 test("Read on: taps on a frozen page and a held key get nobody past what was drawn", { skip }, async (t) => {
