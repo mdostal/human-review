@@ -229,7 +229,8 @@ export function buildMessage(from: string, to: string, mail: { subject: string; 
 
 export type Send = (to: string, mail: { subject: string; text: string; html: string }) => Promise<void>;
 
-export function senderOf(config: MailConfig, now: () => number = Date.now): Send {
+/** `timeout` is how long a mail server may stay quiet; the tests make it short. */
+export function senderOf(config: MailConfig, now: () => number = Date.now, timeout = SEND_TIMEOUT): Send {
   const { sender, from } = config;
   return async (to, mail) => {
     const key = "key" in sender && sender.key ? await readKey(sender.key) : undefined;
@@ -244,7 +245,7 @@ export function senderOf(config: MailConfig, now: () => number = Date.now): Send
       } else if (sender.type === "command") {
         await sendByCommand(sender.command, buildMessage(from, to, mail, now()));
       } else {
-        await sendBySmtp(sender, key, from, to, buildMessage(from, to, mail, now()));
+        await sendBySmtp(sender, key, from, to, buildMessage(from, to, mail, now()), timeout);
       }
     } catch (error) {
       throw new Error(scrub((error as Error).message, key, sender.type === "smtp" ? sender.user : undefined));
@@ -263,11 +264,11 @@ function sendByCommand([file, ...args]: string[], message: string): Promise<void
 }
 
 /** Just enough SMTP: EHLO, STARTTLS, AUTH PLAIN, one recipient. A key goes only over TLS, or to this machine. */
-async function sendBySmtp(sender: Sender & { type: "smtp" }, key: string | undefined, from: string, to: string, message: string): Promise<void> {
+async function sendBySmtp(sender: Sender & { type: "smtp" }, key: string | undefined, from: string, to: string, message: string, timeout: number): Promise<void> {
   let socket: Socket = sender.security === "tls"
     ? tlsConnect({ host: sender.host, port: sender.port, servername: sender.host })
     : plainConnect({ host: sender.host, port: sender.port });
-  socket.setTimeout(SEND_TIMEOUT);
+  socket.setTimeout(timeout);
   let buffer = "";
   let waiting: ((reply: { code: number; text: string }) => void) | null = null;
   let failed: Error | null = null;
@@ -297,6 +298,8 @@ async function sendBySmtp(sender: Sender & { type: "smtp" }, key: string | undef
     socket.emit("data", "");
   });
   const say = (command: string, expect: number) => { socket.write(`${command}\r\n`); return reply(expect); };
+  // A server that answers a byte at a time never goes quiet for long, so the whole sending has a limit too.
+  const deadline = setTimeout(() => { fail(new Error("The mail server took too long.")); socket.destroy(); }, timeout * 3);
   try {
     await reply(220);
     await say("EHLO human-review", 250);
@@ -306,21 +309,27 @@ async function sendBySmtp(sender: Sender & { type: "smtp" }, key: string | undef
       if (buffer) throw new Error("The mail server said more than it should before STARTTLS.");
       const plain = socket;
       socket = await new Promise<Socket>((resolve, reject) => {
+        // A server that goes quiet during the handshake times out like at any other step.
+        fail = (error) => { failed = error; reject(error); };
         const secure = tlsConnect({ socket: plain, servername: sender.host }, () => resolve(secure));
         secure.once("error", reject);
       });
       plain.removeAllListeners("data");
-      socket.setTimeout(SEND_TIMEOUT);
+      socket.setTimeout(timeout);
       listen(socket);
       await say("EHLO human-review", 250);
     }
-    if (sender.user && key) await say(`AUTH PLAIN ${Buffer.from(`\0${sender.user}\0${key}`).toString("base64")}`, 235);
+    // What the server says back can hold the key, cut anywhere, so it isn't passed on.
+    if (sender.user && key) await say(`AUTH PLAIN ${Buffer.from(`\0${sender.user}\0${key}`).toString("base64")}`, 235).catch((error) => {
+      throw error === failed ? error : new Error("The mail server refused the user name or the key.");
+    });
     await say(`MAIL FROM:<${from}>`, 250);
     await say(`RCPT TO:<${to}>`, 250);
     await say("DATA", 354);
     await say(`${message.replace(/^\./gm, "..")}\r\n.`, 250);
     await say("QUIT", 221).catch(() => {});
   } finally {
+    clearTimeout(deadline);
     socket.destroy();
   }
 }

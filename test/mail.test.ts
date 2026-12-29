@@ -197,7 +197,7 @@ test("an email that can't be sent approves nothing, the page says so, and the ke
   const olive = await signIn();
   const { body: me } = await olive.call("GET", "/api/me");
   assert.equal(me.mail.on, true);
-  assert.match(me.mail.problem, /535 no, AUTH PLAIN \[key\]/);
+  assert.equal(me.mail.problem, "The mail server refused the user name or the key.");
   assert.deepEqual(code(await olive.call("POST", "/api/mail/test", {})), [502, "mail-failed"]);
   assert.equal(core.history.filter(({ type }) => type === "mail-failed").length, 2);
   const { body: history } = await olive.call("GET", "/api/history?events=1");
@@ -248,8 +248,42 @@ test("SMTP: a message goes out with its lines intact, and a refused key isn't re
   assert.equal(good.got.at(-1), "QUIT");
   const bad = await fakeSmtp(t, true);
   const error = await senderOf({ ...SENDER, sender: { ...sender, port: bad.port } })("olive@example.com", { subject: "s", text: "t", html: "h" }).catch((problem) => problem);
-  assert.match(error.message, /535 no, AUTH PLAIN \[key\]/);
-  assert.ok(!error.message.includes(KEY) && !error.message.includes(Buffer.from(`\0olive\0${KEY}`).toString("base64")));
+  // What the server said back holds the sign-in, and a cut can leave a piece of the key that no search finds.
+  assert.equal(error.message, "The mail server refused the user name or the key.");
+});
+
+test("SMTP: a server that goes quiet in the TLS handshake, or answers a byte at a time, doesn't hold up the emails after it", { timeout: 10_000 }, async (t) => {
+  const server = createServer((socket) => {
+    socket.setEncoding("utf8");
+    socket.write("220 mail.example.com ready\r\n");
+    let buffer = "";
+    socket.on("data", (chunk: string) => {
+      buffer += chunk;
+      if (buffer.includes("STARTTLS\r\n")) { buffer = ""; socket.write("220 go ahead\r\n"); return; }
+      if (buffer.endsWith("EHLO human-review\r\n")) { buffer = ""; socket.write("250-mail.example.com\r\n250 STARTTLS\r\n"); }
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { server.closeAllConnections?.(); server.close(); });
+  const port = (server.address() as any).port;
+  const started = Date.now();
+  const quiet = await senderOf({ ...SENDER, sender: { type: "smtp", host: "127.0.0.1", port, security: "starttls" } }, Date.now, 300)("olive@example.com", { subject: "s", text: "t", html: "h" }).catch((problem) => problem);
+  assert.equal(quiet.message, "The mail server took too long.");
+  assert.ok(Date.now() - started < 5000, "it gave up");
+
+  // Each byte comes before the server would count as quiet, so only the limit for the whole sending ends it.
+  const slow = createServer((socket) => {
+    const greeting = "220 mail.example.com ready\r\n";
+    let at = 0;
+    const timer = setInterval(() => (at < greeting.length ? socket.write(greeting[at++]) : socket.write(" ")), 100);
+    socket.on("close", () => clearInterval(timer)).on("error", () => {});
+  });
+  await new Promise<void>((resolve) => slow.listen(0, "127.0.0.1", resolve));
+  t.after(() => { slow.closeAllConnections?.(); slow.close(); });
+  const trickle = Date.now();
+  const dripped = await senderOf({ ...SENDER, sender: { type: "smtp", host: "127.0.0.1", port: (slow.address() as any).port, security: "none" } }, Date.now, 300)("olive@example.com", { subject: "s", text: "t", html: "h" }).catch((problem) => problem);
+  assert.equal(dripped.message, "The mail server took too long.");
+  assert.ok(Date.now() - trickle < 5000, "it gave up");
 });
 
 test("a restart doesn't send the same request again, and catches up on what wasn't sent", async (t) => {
