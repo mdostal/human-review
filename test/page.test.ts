@@ -513,6 +513,10 @@ test("Votum's panel fell short: the owner sees the votes first, says no, and the
   await browser.run(`document.querySelector(".history a").click()`);
   await browser.sees("What happened");
   assert.match(await browser.run("document.body.innerText"), /You said no, (now|.* ago)/);
+  // The next page comes before this one has faded in.
+  await browser.run(`{ const start = document.startViewTransition.bind(document); document.startViewTransition = (update) => { const fade = start(update); start(() => {}).ready.catch(() => {}); return fade; }; }`);
+  await browser.click("History");
+  await browser.sees("You said no");
   assert.deepEqual(browser.errors, []);
 });
 

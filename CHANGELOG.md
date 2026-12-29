@@ -14,6 +14,7 @@
 - **Notifications** also for Votum's requests that arrived while Human Review was off.
 - **Hidden characters:** thousands more are found and written out, such as unassigned ones that show nothing.
 - Fixed: "Waiting" wasn't marked in the menu while a request was open.
+- Fixed: an error in the browser's console when the next page opened before the last one had faded in.
 - Fixed: a Votum that took over 5 seconds left the page empty.
 - Fixed: the word "null" at the top of the page while everything is stopped.
 

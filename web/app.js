@@ -768,7 +768,12 @@ async function load({ quiet = false } = {}) {
     put(content);
   };
   if (quiet || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) update();
-  else await document.startViewTransition(update).updateCallbackDone;
+  else {
+    const fade = document.startViewTransition(update);
+    // The next page can come before this one has faded in.
+    fade.ready.catch(() => {});
+    await fade.updateCallbackDone;
+  }
   if (!quiet) { window.scrollTo(0, 0); $("main").focus({ preventScroll: true }); }
 }
 
