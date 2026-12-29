@@ -1,0 +1,24 @@
+schema_version: 1
+items:
+  - id: t-001
+    state: prioritized
+    kind: bug
+    title: "Follow-up fixes from the review of main at e3c53a1"
+    description: |
+      1. An app's own fields can look like an email, and a price in them gives no offer warning. Actions have the same gap.
+      2. Labels that look the same are accepted (non-breaking space, a Cyrillic letter). Repeated spaces collapse on the page.
+      3. The MCP server exits on the line `null` and ignores batches, although it offers protocol 2025-03-26.
+      4. A kind called `constructor` shows program code on the page.
+      5. In approve-then-run.sh the approved command inherits HUMAN_REVIEW_TOKEN, and a failed result report changes the exit code.
+      6. Each History visit rereads the whole log and blocks the service. A changed byte that keeps the size is noticed late.
+      Not here: channels leave out an app's own fields. That is point 9 of issue 18.
+    reporter: "independent review of main"
+    reported_at: "2026-12-28"
+    priority: p2
+    severity: moderate
+    linked_epic: null
+    linked_story: null
+    state_history:
+      - {state: inbox, at: "2026-12-28"}
+      - {state: clarified, at: "2026-12-28"}
+      - {state: prioritized, at: "2026-12-28"}
