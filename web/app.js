@@ -87,7 +87,7 @@ async function createPasskey(publicKey) {
 }
 
 function passkeyProblem(error) {
-  if (error.name === "NotAllowedError") return new Error("The passkey was cancelled or took too long. Nothing was approved.");
+  if (error.name === "NotAllowedError") return Object.assign(new Error("The passkey was cancelled or took too long. Nothing was approved."), { code: "cancelled" });
   if (error.name === "InvalidStateError") return new Error("This device already has a passkey here.");
   return new Error(`The passkey didn't work: ${error.message}`);
 }
@@ -252,24 +252,134 @@ function signInPage() {
     h("p", {}, h("a", { href: "/enrol" }, "Set up a passkey on this device")));
 }
 
+/**
+ * A link from `human-review start` or an invitation brings its code after #, which the browser never sends. The page takes
+ * it once and removes it from the address, so it isn't in the history or a bookmark.
+ */
+const fromLink = new URLSearchParams(location.hash.slice(1));
+if (fromLink.has("code")) history.replaceState(null, "", location.pathname);
+const OLD_LINK = "This link was good for one setup, within 10 minutes. In your Terminal, run human-review start again.";
+
 function enrolPage() {
+  const person = fromLink.get("person") ?? localStorage.getItem("person") ?? "";
+  const code = fromLink.get("code");
+  const builtIn = me?.passkeys === "built-in";
   return h("section", { className: "narrow" },
     h("h1", {}, "Set up a passkey"),
-    h("ol", {},
-      h("li", {}, "On the computer that runs Portunus, run ", h("code", {}, "portunus passkey enroll-code --person <name>"), "."),
-      h("li", {}, "Type the code here within 10 minutes.")),
-    h("form", { onsubmit: press(async (event) => {
-      const { person, code } = Object.fromEntries([...new FormData(event.target)].map(([key, value]) => [key, value.trim()]));
-      const { registrationId, publicKey } = await post("/api/enrol/begin", { person, code }).catch(about("code"));
-      await post("/api/enrol/finish", { person, code, registrationId, credential: await createPasskey(publicKey) });
-      localStorage.setItem("person", person);
+    code
+      ? h("p", { className: "lead" }, `A passkey for ${person} on this device. The link works once, within 10 minutes.`)
+      : builtIn
+        ? h("p", { className: "lead" }, "You need a link for this. Signed in on a device that has a passkey, open Settings and add a passkey; or ask the owner for a link.")
+        : h("ol", {},
+          h("li", {}, "On the computer that runs Portunus, run ", h("code", {}, "portunus passkey enroll-code --person <name>"), "."),
+          h("li", {}, "Type the code here within 10 minutes.")),
+    (code || !builtIn) && h("form", { onsubmit: press(async (event) => {
+      const typed = Object.fromEntries([...new FormData(event.target)].map(([key, value]) => [key, value.trim()]));
+      const input = code ? { person, code } : typed;
+      const { registrationId, publicKey } = await post("/api/enrol/begin", input).catch(about(code ? undefined : "code"));
+      await post("/api/enrol/finish", { ...input, registrationId, credential: await createPasskey(publicKey) });
+      fromLink.delete("code");
+      localStorage.setItem("person", input.person);
       go("/");
       notice("This device has a passkey now. Sign in with it.");
     }) },
-      h("label", {}, "Name, exactly as in the command", h("input", { name: "person", value: localStorage.getItem("person") ?? "", required: true, autocomplete: "username", autocapitalize: "none", spellcheck: false })),
-      h("label", {}, "Code", h("input", { name: "code", required: true, autocomplete: "one-time-code", autocapitalize: "characters", spellcheck: false, className: "mono" })),
+      !code && h("label", {}, "Name, exactly as in the command", h("input", { name: "person", value: person, required: true, autocomplete: "username", autocapitalize: "none", spellcheck: false })),
+      !code && h("label", {}, "Code", h("input", { name: "code", required: true, autocomplete: "one-time-code", autocapitalize: "characters", spellcheck: false, className: "mono" })),
       h("button", { className: "primary" }, "Create passkey")),
     h("p", {}, h("a", { href: "/" }, "Back to sign in")));
+}
+
+// ---- setup
+
+/** Where setup is. The name is kept until the passkey is made; after that the service knows the owner. */
+const setup = { step: "name", name: "" };
+const SAMPLE = {
+  type: "message", channel: "email", account: "you@example.com", to: ["ben@example.com"], subject: "Your table for six on Friday",
+  body: "Hi Ben,\n\nYour table for six is booked for Friday at 7 pm. We look forward to seeing you.\n\nBest wishes",
+};
+const stepOf = (number, title) => [h("p", { className: "meta step" }, `Step ${number} of 4`), h("h1", {}, title)];
+
+function setupPage() {
+  const code = fromLink.get("code");
+  if (setup.step === "name" || setup.step === "passkey") {
+    if (!code) {
+      return h("section", { className: "narrow" }, h("h1", {}, "Set up Human Review"),
+        h("p", { className: "lead" }, "Open this page with the link from your Terminal. Run this yourself, not in an agent's app:"),
+        h("pre", {}, h("code", {}, "human-review start")));
+    }
+  }
+  if (setup.step === "name") {
+    return h("section", { className: "narrow" }, stepOf(1, "Your name"),
+      h("p", { className: "lead" }, "How should Human Review call you? Agents never see it. You become the owner: the one who approves."),
+      h("form", { onsubmit: press(async (event) => {
+        setup.name = new FormData(event.target).get("name").trim();
+        setup.step = "passkey";
+        await show();
+      }) },
+        h("label", {}, "Your name", h("input", { name: "name", value: setup.name, required: true, autocomplete: "name", maxLength: 200 })),
+        h("button", { className: "primary" }, "Next")));
+  }
+  if (setup.step === "passkey") {
+    const can = "PublicKeyCredential" in window;
+    return h("section", { className: "narrow" }, stepOf(2, "Your passkey"),
+      h("p", { className: "lead" }, "A passkey proves it's you, with Touch ID, Windows Hello, your PIN or a security key. Every approval asks for it."),
+      can
+        ? h("form", { onsubmit: press(async () => {
+          const begun = await post("/api/setup/begin", { name: setup.name, code }).catch(setupProblem);
+          await post("/api/setup/finish", { name: setup.name, code, registrationId: begun.registrationId, credential: await createPasskey(begun.publicKey).catch(cancelled) })
+            .catch(setupProblem);
+          fromLink.delete("code");
+          localStorage.setItem("person", setup.name);
+          me = await signedIn();
+          setup.step = "sample";
+          await show();
+        }) },
+          h("button", { className: "primary" }, "Make my passkey"))
+        : h("p", { className: "wrong" }, "This browser can't make a passkey here. Use Chrome, Edge or Safari, or a security key."),
+      h("p", { className: "meta" }, "This passkey works only on this computer, at localhost. You add your phone later."),
+      h("p", {}, h("button", { type: "button", className: "small", onclick: press(async () => { setup.step = "name"; await show(); }) }, "Back")));
+  }
+  if (setup.step === "sample") {
+    return h("section", { className: "narrow wide" }, stepOf(3, "A sample request"),
+      h("p", { className: "lead" }, "This is what you'll see when an agent wants to send something. Read it, then approve it with your passkey."),
+      h("article", { className: "request" }, h("p", {}, h("span", { className: "tag public" }, "Sample, nothing is sent")),
+        h("h2", {}, "Reply to Ben: your table for six on Friday"), contentOf(SAMPLE)),
+      h("form", { onsubmit: press(async () => {
+        const { nonce, ...challenge } = await post("/api/sample/challenge");
+        await post("/api/sample", { nonce, proof: await sign(challenge).catch(cancelled) });
+        setup.step = "done";
+        await show();
+      }) },
+        h("button", { className: "primary" }, "Approve with passkey")),
+      h("p", {}, h("button", { type: "button", className: "small", onclick: press(async () => { setup.step = "done"; await show(); }) }, "Skip")));
+  }
+  return h("section", { className: "narrow" }, stepOf(4, "Done"),
+    h("p", { className: "lead" }, "Human Review is ready. It starts when you log in, and agents wait here for your approval."),
+    h("ul", { className: "next" },
+      h("li", {}, h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/setup.md", target: "_blank", rel: "noopener noreferrer" }, "Add my phone"), h("small", {}, " Approve from anywhere. Later, when you want.")),
+      h("li", {}, h("a", { href: "/settings" }, "Connect an app"), h("small", {}, " Give an agent a token, in Settings.")),
+      h("li", {}, h("a", { href: "/settings" }, "Settings"), h("small", {}, " More people, a second passkey, Portunus. All off until you switch them on."))),
+    h("p", {}, h("button", { className: "primary", type: "button", onclick: press(async () => { setup.step = "name"; go("/"); }) }, "Go to Waiting")));
+}
+
+/** What a refusal during setup means for the person. */
+const setupProblem = (error) => {
+  if (error.code === "proof-refused" && /code/.test(error.message)) error.message = OLD_LINK;
+  if (error.code === "set-up-already") error.message = "Human Review is set up. Sign in with your passkey.";
+  throw error;
+};
+const cancelled = (error) => {
+  if (error.code === "cancelled") error.message = "Nothing was saved. Try again when you're ready.";
+  throw error;
+};
+/** The service takes over from the setup page a moment after the passkey is stored. */
+async function signedIn() {
+  for (let tries = 0; tries < 30; tries += 1) {
+    const now = await api("GET", "/api/me").catch(() => null);
+    if (now?.person) return now;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error("Your passkey is saved, but the page didn't sign in. Load the page again and sign in with it.");
 }
 
 // ---- queue
@@ -1230,7 +1340,7 @@ let news, drawn;
 const go = (path) => { if (location.pathname !== path) history.pushState(null, "", path); void show(); };
 
 /** Without what a request says, because titles stay in the browser's history. */
-const TITLES = { r: "Request", votum: "Request", portunus: "Request", history: "History", settings: "Settings", enrol: "Set up a passkey" };
+const TITLES = { r: "Request", votum: "Request", portunus: "Request", history: "History", settings: "Settings", enrol: "Set up a passkey", setup: "Setup" };
 
 let loading = 0;
 
@@ -1251,7 +1361,7 @@ async function load({ quiet = false } = {}) {
   const put = (...content) => $("main").replaceChildren(...content.flat(Infinity).filter(Boolean));
   // Votum can take long. "Stop all" and what came of it don't wait for it.
   if (!quiet) frame();
-  const slow = !quiet && me?.person && page !== "enrol" && setTimeout(() => {
+  const slow = !quiet && me?.person && page !== "enrol" && page !== "setup" && setTimeout(() => {
     if (turn !== render || !me?.person) return;
     put(stoppedBanner(), h("p", { className: "meta" }, "Loading…"));
     $("say").textContent = "Loading…";
@@ -1259,12 +1369,13 @@ async function load({ quiet = false } = {}) {
   let content;
   let failed = false;
   try {
-    if (page === "enrol") content = enrolPage();
+    if (me?.setup || (page === "setup" && setup.step !== "name")) content = setupPage();
+    else if (page === "enrol") content = enrolPage();
     else if (!me?.person) content = signInPage();
     else if (page === "history") content = await historyPage();
     else if (page === "settings") content = await settingsPage();
     else content = await queuePage(id);
-    if (me?.person && page !== "enrol") content = [page !== "history" && brokenBanner(), stoppedBanner(), content];
+    if (me?.person && page !== "enrol" && page !== "setup") content = [page !== "history" && brokenBanner(), stoppedBanner(), content];
   } catch (error) {
     if (turn !== render) return;
     if (error.code === "signed-out") { me = null; return show(); }
@@ -1281,7 +1392,7 @@ async function load({ quiet = false } = {}) {
   const focused = document.activeElement !== document.body;
   const update = () => {
     put(content);
-    document.title = `${me?.person || page === "enrol" ? TITLES[page] ?? "Waiting" : "Sign in"} · Human Review`;
+    document.title = `${me?.setup ? "Setup" : me?.person || page === "enrol" ? TITLES[page] ?? "Waiting" : "Sign in"} · Human Review`;
     frame();
     // What was said about a stop can be out of date now.
     document.querySelector("#notice .hide")?.remove();
