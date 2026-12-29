@@ -61,6 +61,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: v
 fieldset fieldset, form > fieldset:not(:only-child) { gap: 0; }
 legend { font-weight: 600; padding: 0; }
 form.inline { grid-template-columns: 1fr auto; align-items: end; gap: var(--hr-space-2); }
+form.inline > .wrong { grid-area: 2 / 1 / auto / -1; }
 
 main { padding: var(--hr-space-4); max-width: 1200px; margin: 0 auto; }
 main > .meta[role="status"] { font-size: var(--hr-text-base); }
@@ -95,8 +96,12 @@ body:has(.actions) #notice:not(:has(.bad)) { position: static; }
 .empty > p { max-width: 36ch; color: var(--hr-muted); }
 .empty > button { min-width: 160px; min-height: 48px; margin-top: var(--hr-space-3); }
 .empty > .card { display: grid; gap: 4px; width: 100%; max-width: 420px; margin-top: 36px; padding-top: var(--hr-space-6); border-top: 1px solid var(--hr-hairline); text-align: left; }
-.empty > .card ul { list-style: none; padding: 0; }
-.empty > .card li { padding: 10px 0; }
+.setup { list-style: none; padding: var(--hr-space-3) 0 0; display: grid; gap: var(--hr-space-4); }
+.setup li { position: relative; min-height: 28px; padding: 2px 0 0 40px; font-weight: 600; }
+.setup li::before { content: "" / "Not done yet: "; position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; box-sizing: border-box; border: 2px solid var(--hr-border); border-radius: var(--hr-radius-full); }
+.setup li.done::before { content: "✓" / "Done: "; border-color: var(--hr-approved); background: var(--hr-approved-bg); color: var(--hr-approved); font-weight: 700; }
+.setup li > * { display: block; width: fit-content; margin-top: var(--hr-space-1); font-weight: 400; font-size: var(--hr-text-base); }
+.setup button.small { margin: var(--hr-space-1) 0 0; font-weight: 600; }
 
 .rail { display: none; }
 .step { display: flex; justify-content: space-between; align-items: center; margin: -8px 0 4px; color: var(--hr-muted); font-size: var(--hr-text-sm); font-variant-numeric: tabular-nums; }
@@ -121,12 +126,12 @@ dd .body { border-top: 0; padding-top: 0; font-size: inherit; }
 .request > .card dd { font-size: var(--hr-text-lg); }
 .request > .card[aria-label] dd { font-size: var(--hr-text-base); }
 code.exact { display: block; white-space: pre-wrap; }
-.changes { border-top: 1px solid var(--hr-border); padding-top: var(--hr-space-4); }
-.changes h3 { font-size: var(--hr-text-base); margin: var(--hr-space-4) 0 var(--hr-space-2); }
+.patches { border-top: 1px solid var(--hr-border); padding-top: var(--hr-space-4); }
+.patches h3 { font-size: var(--hr-text-base); margin: var(--hr-space-4) 0 var(--hr-space-2); }
 .diff { font: var(--hr-text-sm) var(--hr-font-mono); border: 1px solid var(--hr-border); border-radius: var(--hr-radius-sm); }
 .diff > div { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 var(--hr-space-2); min-height: 1.4em; }
 .diff .added { background: var(--hr-approved-bg); }
-.diff .removed { background: var(--hr-rejected-bg); }
+.diff .removed { background: var(--hr-refused-bg); }
 .diff .hunk, .diff .note { color: var(--hr-muted); }
 .one { display: block; width: fit-content; max-width: 100%; padding: 0 8px; border: 1px solid var(--hr-border); border-radius: var(--hr-radius-sm); }
 .one + .one { margin-top: 4px; }

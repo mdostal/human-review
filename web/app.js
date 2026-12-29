@@ -105,14 +105,15 @@ function notice(message, kind = "") {
   if (kind === "hide") setTimeout(() => line.remove(), 5000);
 }
 
+let wrongs = 0;
 /** Says what went wrong in a form right under the field it is about, or above its buttons. */
 function wrongIn(form, { message, field }) {
   const input = field && form.elements[field];
-  const line = h("p", { className: "wrong", id: "wrong", role: "alert" }, message);
+  const line = h("p", { className: "wrong", id: `wrong-${wrongs += 1}`, role: "alert" }, message);
   if (input instanceof HTMLInputElement) {
     input.closest("label").after(line);
     input.setAttribute("aria-invalid", "true");
-    input.setAttribute("aria-describedby", "wrong");
+    input.setAttribute("aria-describedby", line.id);
     input.focus();
   } else [...form.querySelectorAll("button:not([type=button])")].at(-1).before(line);
 }
@@ -334,7 +335,6 @@ async function queuePage(id) {
   news = JSON.stringify([queue, me]);
   const all = itemsOf(queue);
   const items = all.filter(matches);
-  document.title = all.length ? `(${all.length}) Human Review` : "Human Review";
   const problem = queue.votum.problem && h("p", { className: "banner wait" }, `Requests from Votum are missing here. ${queue.votum.problem}`);
   const filters = all.length > 1 && filtersOf(all, items.length);
   listed = items.map((item) => item.id);
@@ -354,10 +354,7 @@ async function queuePage(id) {
     return [problem, h("section", { className: "empty" },
       h("img", { src: "/icon.svg", alt: "", width: 56, height: 56 }),
       h("h1", {}, "Nothing is waiting"),
-      h("p", {}, "When an agent wants to send something, it shows up here."),
-      (!me.push || (me.owner && !me.apps)) && h("section", { className: "card" }, h("h2", {}, "To finish setting up"), h("ul", {},
-        me.owner && !me.apps && h("li", {}, h("a", { href: "/settings" }, "Add the app that wants to send"), ", then ", h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/api.md", target: "_blank", rel: "noopener noreferrer" }, "connect it")),
-        !me.push && h("li", {}, h("a", { href: "/settings" }, "Turn on notifications on this device")))))];
+      firstSteps(queue.setup) ?? h("p", {}, "When an agent wants to send something, it shows up here."))];
   }
   const filtered = items.length < all.length;
   // Outside the filter, "Next" goes to its first request and "Previous" to its last.
@@ -377,6 +374,21 @@ async function queuePage(id) {
         h("a", { href: items[0].href, rel: "first", hidden: true }, "First"), h("a", { href: previous.href, rel: "prev" }, "Previous"), h("span", {}, index < 0 ? "Not in the filter" : `${index + 1} of ${items.length}`),
         h("a", { href: next.href, rel: "next" }, "Next")),
       current.votum ? votumRequest(current.votum) : request(current.entry)))];
+}
+
+/** Until everything is set up. Each step that isn't done says how to do it, here if it can. With Votum, Votum files the requests. */
+function firstSteps({ push, apps, asked }) {
+  const steps = [
+    ["A passkey on this device", true],
+    ["Notifications on this device", push, "PushManager" in window
+      ? h("button", { className: "small", type: "button", onclick: press(async () => { await turnOnPush(); await show(); }) }, "Turn on")
+      : h("small", {}, "This browser can't show them here. On an iPhone, add this page to the Home Screen first and open it from there.")],
+    !me.votum && ["An app that wants to send", apps > 0, me.owner ? h("a", { href: "/settings" }, "Add it in Settings") : h("small", {}, "The owner adds it.")],
+    !me.votum && ["A first request", asked, h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/api.md", target: "_blank", rel: "noopener noreferrer" }, "How an app asks")],
+  ].filter(Boolean);
+  if (steps.every(([, done]) => done)) return null;
+  return h("section", { className: "card", "aria-labelledby": "first-steps" }, h("h2", { id: "first-steps" }, "First steps"),
+    h("ol", { className: "setup" }, steps.map(([what, done, how]) => h("li", { className: done ? "done" : "" }, what, !done && how))));
 }
 
 async function requestPage(id) {
@@ -465,7 +477,7 @@ const diffLine = (text) => {
 function changesOf({ changes, revision }) {
   const lines = changes.flatMap(({ patch }) => patch.split("\n"));
   const count = (sign) => lines.filter((text) => text[0] === sign).length;
-  return h("section", { className: "changes", "aria-label": "The changed lines" }, h("h2", {}, "The changed lines"),
+  return h("section", { className: "patches", "aria-label": "The changed lines" }, h("h2", {}, "The changed lines"),
     h("p", { className: "meta" }, `${changes.length} ${changes.length === 1 ? "file" : "files"}, ${count("+")} added and ${count("-")} removed lines, in `, h("code", {}, plain(revision)),
       ". You approve exactly these lines and this commit."),
     changes.map(({ file, previousFile, patch }) => h("section", { className: "file" },
@@ -590,8 +602,6 @@ function approveButton(parts, bar, approve, label = "Approve") {
   };
   const status = h("p", { className: "hide", role: "status" }, "There is more to read.");
   const button = h("button", { className: "primary", type: "button",
-    // Holding Enter would press it again and again. Other keys still move the page.
-    onkeydown: (event) => { if (event.repeat && event.key === "Enter") event.preventDefault(); },
     onclick: press((event) => {
       // A press from before the button said "Approve", or right after, was meant for "Read on".
       if (button.readyAt) return event.timeStamp >= button.readyAt + 300 ? approve(event) : undefined;
@@ -1112,20 +1122,22 @@ function kindSettings(kind, rule, settings, save, readOnly, channels) {
 const keysOff = () => localStorage.getItem("keys") === "off";
 
 function deviceSettings() {
-  const keys = h("label", { className: "check" }, h("input", { type: "checkbox", checked: !keysOff(), onchange: (event) => localStorage.setItem("keys", event.target.checked ? "on" : "off") }), "Move between requests with the keys j and k");
+  const keys = h("label", { className: "check" }, h("input", { type: "checkbox", checked: !keysOff(), onchange: (event) => localStorage.setItem("keys", event.target.checked ? "on" : "off") }), "Move between requests with the keys j, k, g and /");
   const out = h("button", { type: "button", onclick: press(async () => { await post("/api/sign-out"); me = null; go("/"); await show(); }) }, "Sign out");
   const who = h("p", {}, `Signed in as ${me.person}.`);
   if (!("PushManager" in window)) return [who, h("p", {}, "This browser can't show notifications here. On an iPhone, add this page to the Home Screen first and open it from there."), keys, out];
   return [who, h("div", { className: "buttons" },
-    h("button", { type: "button", onclick: press(async () => {
-      if (await Notification.requestPermission() !== "granted") throw new Error("Notifications are blocked for this page in the browser.");
-      const worker = await navigator.serviceWorker.ready;
-      const subscription = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(me.pushKey) });
-      await post("/api/push", { endpoint: subscription.endpoint });
-      const { delivered } = await post("/api/push/test");
-      me.push = true;
-      notice(delivered ? "Notifications are on. A test is on its way." : "This device is saved, but the test could not be sent.", delivered ? "" : "bad");
-    }) }, me.push ? "Notify this device too" : "Turn on notifications"), out), keys];
+    h("button", { type: "button", onclick: press(turnOnPush) }, me.push ? "Notify this device too" : "Turn on notifications"), out), keys];
+}
+
+async function turnOnPush() {
+  if (await Notification.requestPermission() !== "granted") throw new Error("Notifications are blocked for this page in the browser.");
+  const worker = await navigator.serviceWorker.ready;
+  const subscription = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(me.pushKey) });
+  await post("/api/push", { endpoint: subscription.endpoint });
+  const { delivered } = await post("/api/push/test");
+  me.push = true;
+  notice(delivered ? "Notifications are on. A test is on its way." : "This device is saved, but the test could not be sent.", delivered ? "" : "bad");
 }
 
 // ---- routes
@@ -1158,7 +1170,8 @@ async function load({ quiet = false } = {}) {
   // Votum can take long. "Stop all" and what came of it don't wait for it.
   if (!quiet) frame();
   const slow = !quiet && me?.person && page !== "enrol" && setTimeout(() => {
-    if (turn === render && me?.person) put(stoppedBanner(), h("p", { className: "meta" }, "Loading…"));
+    if (turn !== render || !me?.person) return;
+    put(stoppedBanner(), h("p", { className: "meta" }, "Loading…"));
     $("say").textContent = "Loading…";
   }, 300);
   let content;
@@ -1221,6 +1234,9 @@ document.addEventListener("click", (event) => {
 });
 navigator.serviceWorker?.register("/sw.js").catch(() => {});
 navigator.serviceWorker?.addEventListener("message", () => go("/"));
+
+/** A held Enter presses one button only, and not the next one that gets the focus. */
+document.addEventListener("keydown", (event) => { if (event.repeat && event.key === "Enter" && event.target.matches?.("button")) event.preventDefault(); });
 
 /** Keys only move: to the next request, back, to the first, and to the filters. None answers, because a stray key or a spoken word could press it. */
 document.addEventListener("keydown", (event) => {

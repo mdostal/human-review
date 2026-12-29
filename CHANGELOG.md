@@ -1,14 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-29)
 
 - **Read on:** a press that comes too early, such as while the page fades in, reads on as soon as the lines on the screen count. **Approve** doesn't count in its first 0.3 seconds, so a press meant for **Read on** can't approve. While the button has the focus, only a held Enter is ignored; other keys move the page again.
-- **For screen readers and keyboards** ([#27](https://github.com/mdostal/human-review/issues/27)): each page has its own title, without what a request says. Every **Remove** button says what it removes. An error in a form stands at its field. "Loading" and "Copied" are announced. **Back** puts the focus where it was. The keys `j` and `k` can be switched off in the settings, for each device.
+- **For screen readers and keyboards** ([#27](https://github.com/mdostal/human-review/issues/27)): each page has its own title, without what a request says. Every **Remove** button says what it removes. An error in a form stands at its field. "Loading" and "Copied" are announced. **Back** puts the focus where it was. The keys can be switched off in the settings, for each device.
 - **Channels:** when a proof check can't run, the answer says how many seconds to wait.
 - **The changed lines of a pull request** ([#29](https://github.com/mdostal/human-review/issues/29)): an action can send them in `changes`, file by file, and the page shows each line, added, removed or unchanged, with the commit they belong to. They need `revision`, and the approval covers exactly those lines and that commit. They count as part of what has to be read before **Approve**. All patches together may have 100,000 characters; a longer change is refused with `too-many-changes` and its length. Hidden characters in the lines and file names are found and written out, and a carriage return at the end of a line shows as CR. Channels get the lines quoted. The API version is now `1.2.0`.
 - **The waiting list filters** by app, kind and warning ([#28](https://github.com/mdostal/human-review/issues/28)). The filter stays folded until you use it, the list says how many it leaves out, and **Show all** brings them back. A request opened by its address is shown even when the filter leaves it out.
 - **Keys:** `g` goes to the first request and `/` to the filter, besides `j` and `k`. Still no key approves or refuses.
 - **After an answer** the page shows the request that came after it in the list, under the same filter, instead of the first one. Each one still has to be read to its end before Approve works.
+- **First steps** ([#30](https://github.com/mdostal/human-review/issues/30)): until everything is set up, the empty page lists the passkey, notifications, the first app and the first request, each marked done or not, with a way to do it. Notifications turn on right there. The list goes away when all is done. With Votum, only the passkey and notifications are listed.
+- **The site** shows how it works in a diagram: your app, Human Review, your phone, and back to the app.
 
 ## 0.2.0 (2026-12-29)
 

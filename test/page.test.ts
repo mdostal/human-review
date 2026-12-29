@@ -169,7 +169,7 @@ test("a merge shows its changed lines with the commit, hidden characters written
   assert.deepEqual(await browser.run(`[...document.querySelectorAll(".diff")][0].querySelectorAll("div").length`), 5, "one row for each line");
   assert.deepEqual(await browser.run(`["hunk", "same", "removed", "added", "same"].map((name, index) => document.querySelector(".diff").children[index].className === name)`), [true, true, true, true, true]);
   assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
-  assert.equal(await browser.run(`document.querySelector(".actions .primary").innerText`), "Read on", "the lines count as part of what has to be read");
+  assert.equal(await browser.run(`document.querySelector(".actions .primary").innerText`), "Read on to approve", "the lines count as part of what has to be read");
   await browser.approve();
   await browser.sees("Approved.");
   assert.equal(state(asked), "approved");
@@ -886,6 +886,10 @@ test("#27: titles, names, errors at their field, focus after Back, and the keys 
   const title = (text: string) => browser.until(`document.title === ${JSON.stringify(`${text} · Human Review`)}`);
   const focused = (text: string) => browser.until(`document.activeElement.innerText === ${JSON.stringify(text)}`, `the focus on "${text}"`);
   await title("Waiting");
+  // Looking for news without any, as every few seconds, leaves the title alone.
+  await browser.run(`document.dispatchEvent(new Event("visibilitychange"))`);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await title("Waiting");
   await ask(message({ thread: { ...message().thread, unanswered: true } }));
   await ask(message({ content: { to: ["ben@example.com"] } }));
   await load();
@@ -895,6 +899,7 @@ test("#27: titles, names, errors at their field, focus after Back, and the keys 
   await browser.click("Edit");
   await browser.click("Back");
   await focused("Edit");
+  assert.equal(await browser.run(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true }))`), false, "an Enter still held from Back doesn't press Edit");
 
   await browser.click("Settings");
   await title("Settings");
@@ -906,9 +911,10 @@ test("#27: titles, names, errors at their field, focus after Back, and the keys 
   await browser.type("[name=kind]", "message.send");
   await browser.until(`((form) => (form.requestSubmit(), true))(document.querySelector("[name=kind]").form)`);
   await browser.until(`((input) => input.getAttribute("aria-invalid") === "true" && document.getElementById(input.getAttribute("aria-describedby")).innerText.includes("already listed") && document.activeElement === input)(document.querySelector("[name=kind]"))`);
+  assert.equal(await browser.run(`document.querySelector(".inline .wrong").getBoundingClientRect().top >= document.querySelector("[name=kind]").getBoundingClientRect().bottom`), true, "the error stands under its field");
 
   await browser.run(`document.querySelector('[aria-label="Remove ${SAM}"]').scrollIntoView()`);
-  await browser.run(`[...document.querySelectorAll("label")].find((label) => label.innerText.includes("keys j and k")).querySelector("input").click()`);
+  await browser.run(`[...document.querySelectorAll("label")].find((label) => label.innerText.includes("keys j, k, g and /")).querySelector("input").click()`);
   await browser.click("Waiting");
   await browser.sees("1 of 2");
   const before = await browser.run(`document.querySelector("main h1").innerText`);
@@ -977,4 +983,31 @@ test("Back can't be pressed while the passkey is asked for Approve anyway", { sk
   await browser.run("window.goOn()");
   await browser.sees("Approved.");
   assert.equal(state(asked), "approved");
+});
+
+test("First steps: the list stays until every step is done, then it goes away", { skip }, async (t) => {
+  const { browser, load, core, push, call } = await signedIn(t, { mobile: true });
+  const steps = () => browser.run(`[...document.querySelectorAll(".setup li")].map((step) => [step.firstChild.textContent, step.classList.contains("done")])`);
+  for (const id of [...core.apps.keys()]) core.removeApp(OWNER, id, "test");
+  await load();
+  await browser.sees("First steps");
+  assert.deepEqual(await steps(), [["A passkey on this device", true], ["Notifications on this device", false], ["An app that wants to send", false], ["A first request", false]]);
+  await browser.sees("Add it in Settings");
+  assert.equal(await browser.run(`!!document.querySelector(".setup button")`), true, "notifications turn on right here");
+
+  const { token } = core.addApp(OWNER, { name: "Mailer", kinds: ["message.send"] }, "test");
+  push.subscribe(OWNER, "https://fcm.googleapis.com/fcm/send/a-phone");
+  await load();
+  await browser.until(`document.querySelectorAll(".setup .done").length === 3`);
+  assert.equal(await browser.run(`document.body.innerText.includes("When an agent wants to send something")`), false);
+
+  await call("POST", "/v1/requests", message(), { Authorization: `Bearer ${token}` });
+  await load();
+  await browser.click("Refuse");
+  await browser.type("[name=reason]", "Not yet");
+  await browser.click("Refuse");
+  await browser.sees("When an agent wants to send something, it shows up here.");
+  assert.equal(await browser.run(`!!document.querySelector(".setup")`), false);
+  assert.equal(await browser.run("document.documentElement.scrollWidth <= innerWidth"), true, "nothing sticks out sideways");
+  assert.deepEqual(browser.errors, []);
 });
