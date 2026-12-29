@@ -44,11 +44,11 @@
 <li>Install <a href="https://tailscale.com/download">Tailscale</a> on this computer and sign in.</li>
 <li>Run <code>tailscale serve --bg 7806</code>. It prints the address, such as <code>https://computer.example.ts.net</code>. If it says that HTTPS isn't on for your tailnet, follow the link it prints to turn it on.</li>
 <li>Check that Funnel is off for it: <code>tailscale funnel status</code> must not list this address. Funnel would share the page with the whole internet.</li>
-<li>Tell Portunus the address in <code>~/.portunus/passkey-config.json</code>: <code>{&quot;rp_id&quot;: &quot;computer.example.ts.net&quot;, &quot;origins&quot;: [&quot;https://computer.example.ts.net&quot;]}</code>.</li>
+<li>If you use Portunus, tell it the address in <code>~/.portunus/passkey-config.json</code>: <code>{&quot;rp_id&quot;: &quot;computer.example.ts.net&quot;, &quot;origins&quot;: [&quot;https://computer.example.ts.net&quot;]}</code>. With Human Review's own passkey check, the default, skip this.</li>
 <li>Give Human Review the address: <code>human-review init --origin https://computer.example.ts.net ...</code> the first time, or <code>human-review move --origin https://computer.example.ts.net</code> if it ran on localhost before. Then restart <code>human-review serve</code>.</li>
 <li>Install Tailscale on the phone or the other computer and sign in with the same account.</li>
 <li>On that device, open the address with <code>/reach</code> at the end. The page says whether passkeys and notifications work there.</li>
-<li>Set up a passkey there: open the address, choose <strong>Set up a passkey on this device</strong>, and type the code from <code>portunus passkey enroll-code --person you@example.com</code>.</li>
+<li>Set up a passkey there. With Human Review's own check: after a move, first run <code>human-review start</code> on this computer and make your passkey for the new address; then, on the new address, make a link for the device in <strong>Settings</strong> and open it there. With Portunus: open the address, choose <strong>Set up a passkey on this device</strong>, and type the code from <code>portunus passkey enroll-code --person you@example.com</code>.</li>
 </ol>
 <p>No port is opened. Tailscale carries the traffic between your own devices.</p>
 <h2 id="office-network">Office network</h2>
@@ -95,8 +95,8 @@ review.office.example.com {
 <ol>
 <li>Set up the new way, as above.</li>
 <li>Run <code>human-review move --origin https://computer.example.ts.net</code>. It changes the address and prints what comes next.</li>
-<li>Change <code>rp_id</code> and <code>origins</code> in Portunus to the new name, and restart <code>human-review serve</code>.</li>
-<li>Set up a passkey at the new address on each device, and turn notifications on again there. Passkeys for the old address don't work at the new one.</li>
+<li>With Portunus, change <code>rp_id</code> and <code>origins</code> to the new name. Restart <code>human-review serve</code>.</li>
+<li>Set up a passkey at the new address on each device, and turn notifications on again there. Passkeys for the old address don't work at the new one. With Human Review's own check, <code>human-review start</code> opens the page for the owner's new passkey, once; the owner then makes a link for everyone else in <strong>Settings</strong>.</li>
 <li>On each linked computer, run <code>human-review link &lt;new address&gt;</code>. It keeps its token.</li>
 </ol>
 <p>The log stays as it was. The history shows the move as <strong>Address changed</strong>, with the old and new address.</p>

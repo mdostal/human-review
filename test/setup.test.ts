@@ -5,7 +5,8 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { promisify } from "node:util";
-import { Passkeys, makeCode } from "../src/passkeys.ts";
+import { writeConfig } from "../src/config.ts";
+import { Passkeys, makeCode, readPasskeys } from "../src/passkeys.ts";
 import { setupHandler } from "../src/setup.ts";
 import { AGENT_MARKERS, agentTerminal } from "../src/start.ts";
 import { authenticator } from "./authenticator.ts";
@@ -154,4 +155,37 @@ test("start: the code goes only to the browser, and finishing setup signs the ow
   for (const [where, text] of [["start's output", started.stdout + started.stderr + again.stdout + again.stderr], ...["service.log", "log.jsonl", "enrol-codes.json", "config.json"].map((file) => [file, readFileSync(join(home, file), "utf8")])]) {
     assert.ok(!text.includes(code), `the code is in ${where}`);
   }
+});
+
+test("after a move with the built-in check, start opens the owner's passkey page at the new address", { skip: process.platform === "win32" }, async (t) => {
+  const home = tempDir(t);
+  const port = await freePort();
+  const local = `http://localhost:${port}`;
+  const tailnet = "https://cafe.example-tailnet.ts.net";
+  writeConfig({ owner: OWNER, origin: local, port, verifier: {} }, home);
+  const passkeys = new Passkeys({ home, origins: [local] });
+  const code = makeCode(home, { purpose: "setup", person: null, origin: local });
+  const begun = await passkeys.registerBegin({ person: OWNER, code });
+  await passkeys.registerFinish({ person: OWNER, code, registrationId: begun.registrationId, credential: authenticator().create(begun.publicKey, { origin: local }) });
+  const tools = tempDir(t);
+  const browser = join(tools, "browser.sh");
+  const opened = join(tools, "opened.txt");
+  writeFileSync(browser, `#!/bin/sh\nprintf '%s\\n' "$1" >> '${opened}'\n`);
+  chmodSync(browser, 0o755);
+  t.after(() => {
+    const pid = existsSync(join(home, "service.pid")) && Number(readFileSync(join(home, "service.pid"), "utf8"));
+    if (pid) try { process.kill(pid); } catch {}
+  });
+  const env = personEnv(home, { HUMAN_REVIEW_BROWSER: browser, HUMAN_REVIEW_LOGIN_FILE: join(tools, "login-entry") });
+
+  const moved = await run(process.execPath, [CLI, "move", "--origin", tailnet], { env });
+  assert.match(moved.stdout, /Run human-review start/);
+  assert.doesNotMatch(moved.stdout, /portunus/i, "the built-in check needs no Portunus steps");
+
+  await run(process.execPath, [CLI, "start"], { env });
+  const link = new URL((await lastOpened(opened)).trim());
+  assert.equal(link.origin + link.pathname, `${tailnet}/enrol`);
+  const fragment = new URLSearchParams(link.hash.slice(1));
+  assert.equal(fragment.get("person"), OWNER, "the link is for the owner, nobody new");
+  assert.deepEqual(readPasskeys(home).map((key) => key.origin), [local]);
 });
