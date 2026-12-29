@@ -208,6 +208,7 @@ section.wide > button { justify-self: center; }
 .tag.public { background: var(--hr-waiting-bg); border-color: var(--hr-waiting); color: var(--hr-waiting); }
 
 .plain > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 56px; overflow-wrap: anywhere; }
+.plain .kinds { flex-basis: 100%; padding-bottom: 8px; }
 .kind { border-bottom: 1px solid var(--hr-hairline); }
 .kind summary { position: relative; padding: var(--hr-space-3) 0 var(--hr-space-3) 28px; list-style: none; cursor: pointer; min-height: 48px; }
 .kind summary::-webkit-details-marker { display: none; }

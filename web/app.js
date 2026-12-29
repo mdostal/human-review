@@ -865,8 +865,9 @@ async function settingsPage() {
         h("label", {}, "New person", h("input", { name: "person", required: true, autocapitalize: "none", spellcheck: false, placeholder: "sam@example.com" })), h("button", {}, "Add")))),
     h("section", {}, h("h2", {}, "Apps"), h("p", {}, "An app files the requests. It can ask only for the kinds you give it."),
       !apps.length && h("p", { className: "meta" }, "No app is connected yet."),
-      h("ul", { className: "plain" }, apps.map((app) => h("li", {}, h("strong", {}, app.name), " ", h("span", { className: "meta" }, app.kinds.map(kindText).join(", ")),
-        !readOnly && h("button", { className: "small", type: "button", onclick: press(async () => { await post(`/api/apps/${app.id}/remove`, { proof: await sign(await post(`/api/apps/${app.id}/remove/challenge`)) }); notice(`${app.name} is removed.`); await show(); }) }, "Remove")))),
+      h("ul", { className: "plain" }, apps.map((app) => h("li", {}, h("strong", {}, app.name),
+        !readOnly && h("button", { className: "small", type: "button", onclick: press(async () => { await post(`/api/apps/${app.id}/remove`, { proof: await sign(await post(`/api/apps/${app.id}/remove/challenge`)) }); notice(`${app.name} is removed.`); await show(); }) }, "Remove"),
+        h("span", { className: "meta kinds" }, app.kinds.map((kind) => nameOf(KINDS, kind)).join(", "))))),
       !readOnly && fold("Add an app", addApp(settings))),
     channelSettings(channels, proofCheck, readOnly),
     h("p", {}, h("a", { href: "https://github.com/mdostal/human-review/tree/main/guide", target: "_blank", rel: "noopener noreferrer" }, "Help: setup, apps and the agent guard")));
