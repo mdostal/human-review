@@ -410,15 +410,17 @@ const settingsPayload = (core: Engine, person: string, body: any) => {
   return payloads.settings(person, settings, body.replaces);
 };
 
-/** A line in the history. The text itself comes with the request's own page. */
-const headOf = ({ type, channel, to, title }: any) => ({ type, channel, to, title });
+/** A line in the history. The text itself comes with the request's own page. A comment has no recipient, only the author of the post it goes under. */
+const headOf = ({ type, channel, to, author, title }: any) => ({ type, channel, to, author, title });
 const ownRow = ({ request, state, result, automatic, answers }: Entry, app: string) => ({
   href: `/r/${request.requestId}`, app, kind: request.kind, at: request.createdAt, content: headOf(request.content),
   state, result, automatic, people: answers.map(({ person }) => person),
 });
 const votumRow = ({ requestHash, request, state, result, decision, problem }: VotumPast) => ({
   href: `/votum/${requestHash}`, app: "Votum", votum: true, kind: request.subject?.action ?? "unknown", at: Date.parse(request.createdAt),
-  content: request.message && !problem ? headOf({ type: "message", ...request.message }) : headOf({ title: request.title || request.what || problem }),
+  content: problem ? headOf({ title: request.title || request.what || problem })
+    : request.comment ? headOf({ type: "comment", channel: request.comment.channel, author: request.comment.post.author })
+    : request.message ? headOf({ type: "message", ...request.message }) : headOf({ title: request.title || request.what }),
   state, result, people: decision ? [decision.person] : [],
 });
 
