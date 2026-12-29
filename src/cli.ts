@@ -70,7 +70,12 @@ async function run(): Promise<number> {
       return print({ requestId: latest.requestId, ...await client().use(latest, values["thread-state"]) });
     }
     case "result": return print(await client().result(args[0], args[1] as "sent"));
-    case "stop": return print(await client().stop());
+    case "stop": {
+      const { votum, ...own } = await client().stop();
+      print({ ...own, votum });
+      if (votum && !votum.stopped) console.error(`human-review: Votum is NOT stopped. ${votum.problem}`);
+      return votum && !votum.stopped ? 1 : 0;
+    }
     default:
       console.log(HELP);
       return command === undefined || values.help ? 0 : 2;
@@ -99,7 +104,7 @@ async function serve(): Promise<number> {
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject).listen(config.port, "127.0.0.1", resolve);
   }).catch((error) => { log.close(); throw error; });
-  votum?.watch(({ request }) => void push.notify([request.person]));
+  votum?.watch(join(homeDir(), "votum-seen.json"), ({ request }) => void push.notify([request.person]));
   console.log(`Human Review is on 127.0.0.1:${config.port}. Open ${config.origin}`);
   return new Promise((resolve) => {
     for (const signal of ["SIGINT", "SIGTERM"] as const) {

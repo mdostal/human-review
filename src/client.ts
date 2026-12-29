@@ -73,7 +73,8 @@ export class HumanReview {
     return this.#call("POST", `/v1/requests/${encodeURIComponent(requestId)}/result`, { outcome });
   }
 
-  stop(): Promise<{ stopped: true }> {
+  /** `votum` says whether Votum stopped too, if it is connected. */
+  stop(): Promise<{ stopped: true; votum?: { stopped: boolean; problem?: string } }> {
     return this.#call("POST", "/v1/stop", {});
   }
 

@@ -124,8 +124,11 @@ const OFFER = new RegExp([
   String.raw`\b(?:discount|quote|quotation|proposal|flat fee|fixed price|half price|hourly rate|day rate|my rate|our rate|retainer|free of charge|no charge|at no cost|for free|free trial|pro bono|money.back|refund|guarantee|per hour|per month)\b`,
 ].join("|"), "iu");
 
-/** Characters that show nothing or turn text around. Those inside an emoji are fine. */
-const HIDDEN = /(?![\n\r\t])\p{Cc}|[\u00ad\u034f\u061c\u115f\u1160\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0e\ufeff\uffa0\ufff9-\ufffb]|(?<!\p{Emoji})\ufe0f|[\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]|(?<!\p{Extended_Pictographic}️?|\p{Emoji_Modifier})‍/u;
+/**
+ * Characters that show nothing or turn text around. Not line breaks, visible signs of other scripts or the parts of a normal emoji.
+ * Votum and web/app.js use the same pattern; test/hidden-characters.json has the cases.
+ */
+export const HIDDEN = /(?![\n\r\t\u0600-\u0605\u06DD\u070F\u0890\u0891\u08E2\u{110BD}\u{110CD}]|(?<=\p{Extended_Pictographic})[\uFE0E\uFE0F]|(?<=[0-9#*])\uFE0F\u20E3|(?<=\p{Extended_Pictographic}\uFE0F?|\p{Emoji_Modifier})\u200D\p{Extended_Pictographic})[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\u{16FE4}\u{1D159}]/u;
 
 export function warningsFor(ask: Ask): Warning[] {
   const warnings: Warning[] = [];
@@ -140,7 +143,7 @@ export function warningsFor(ask: Ask): Warning[] {
   return warnings;
 }
 
-function everyText(value: unknown): string[] {
+export function everyText(value: unknown): string[] {
   if (typeof value === "string") return [value];
   return value && typeof value === "object" ? Object.values(value).flatMap(everyText) : [];
 }

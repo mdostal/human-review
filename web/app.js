@@ -13,7 +13,8 @@ function h(tag, props = {}, ...children) {
   return node;
 }
 
-const HIDDEN = /(?![\n\r\t])\p{Cc}|[\u00ad\u034f\u061c\u115f\u1160\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0e\ufeff\uffa0\ufff9-\ufffb]|(?<!\p{Emoji})\ufe0f|[\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
+/** The same pattern as in src/content.ts. */
+const HIDDEN = /(?![\n\r\t\u0600-\u0605\u06DD\u070F\u0890\u0891\u08E2\u{110BD}\u{110CD}]|(?<=\p{Extended_Pictographic})[\uFE0E\uFE0F]|(?<=[0-9#*])\uFE0F\u20E3|(?<=\p{Extended_Pictographic}\uFE0F?|\p{Emoji_Modifier})\u200D\p{Extended_Pictographic})[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\u{16FE4}\u{1D159}]/gu;
 
 /** Text as it is, with characters that would show nothing or turn the text around written out. */
 function plain(text) {
@@ -29,14 +30,21 @@ function plain(text) {
 
 async function api(method, path, body) {
   let response;
+  let answer;
   try {
     response = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
+    answer = await response.json();
   } catch {
-    throw Object.assign(new Error("Human Review can't be reached. Nothing was approved."), { code: "offline" });
+    throw Object.assign(new Error(lost(method, path)), { code: "offline" });
   }
-  const answer = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(answer.error?.message ?? `The server answered ${response.status}.`), { code: answer.error?.code });
+  if (!response.ok) throw Object.assign(new Error(answer.error?.message ?? lost(method, path)), { code: answer.error?.code });
   return answer;
+}
+/** What to say without an answer: a change may have been made all the same. */
+function lost(method, path) {
+  if (method === "GET" || /\/(challenge|begin)$/.test(path)) return "Human Review can't be reached. Nothing was approved.";
+  const next = path.endsWith("/answer") ? "Look in History before you answer again." : "Load the page again to see.";
+  return `Human Review didn't confirm this, so it isn't known whether it was done. ${next}`;
 }
 const post = (path, body = {}) => api("POST", path, body);
 
@@ -113,6 +121,8 @@ const press = (work) => async (event) => {
 
 const when = (time) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(time));
 const time = (at) => h("time", { dateTime: new Date(at).toISOString(), title: when(at) }, ago(at));
+/** The exact time as well, for a record. */
+const moment = (at) => [time(at), ` (${when(at)})`];
 setInterval(() => document.querySelectorAll("time").forEach((node) => { node.textContent = ago(Date.parse(node.dateTime)); }), 10_000);
 function ago(at) {
   const seconds = Math.round((at - Date.now()) / 1000);
@@ -127,35 +137,59 @@ const duration = (seconds) => {
 const STATES = {
   pending: "Waiting", approved: "Approved", denied: "Refused", expired: "Expired", cancelled: "Cancelled", replaced: "Edited", used: "Used",
 };
+const VOTUM_STATES = { ...STATES, abstained: "Abstained", overruled: "Overruled", replaced: "Replaced" };
 const pill = (entry) => {
-  const text = entry.result ? { sent: "Sent", failed: "Failed", unknown: "Result unknown" }[entry.result.outcome] : STATES[entry.state];
-  const tone = entry.result?.outcome === "sent" || ["approved", "used"].includes(entry.state) && !entry.result ? "good" : entry.state === "pending" ? "wait" : "bad";
-  return h("span", { className: `pill ${entry.state === "replaced" ? "" : tone}` }, h("span", { ariaHidden: "true" }, { good: "✓", wait: "●", bad: "✕" }[entry.state === "replaced" ? "" : tone] ?? "→"), ` ${text}`);
+  const text = entry.result ? { sent: "Sent", failed: "Failed", unknown: "Result unknown" }[entry.result.outcome] : (entry.votum ? VOTUM_STATES : STATES)[entry.state] ?? entry.state;
+  const tone = entry.result?.outcome === "sent" || ["approved", "used", "overruled"].includes(entry.state) && !entry.result ? "good" : entry.state === "pending" ? "wait" : ["replaced", "abstained"].includes(entry.state) ? "" : "bad";
+  return h("span", { className: `pill ${tone}` }, h("span", { ariaHidden: "true" }, { good: "✓", wait: "●", bad: "✕" }[tone] ?? "→"), ` ${text}`);
 };
 const CHANNELS = { email: "Email", linkedin: "LinkedIn message" };
 const titleOf = ({ content }) => content.type === "message"
-  ? `${CHANNELS[content.channel] ?? content.channel} to ${content.to.join(", ")}` : content.title;
+  ? `${CHANNELS[content.channel] ?? content.channel} to ${content.to[0]}${content.to.length > 1 ? ` and ${content.to.length - 1} more` : ""}` : content.title;
 const field = (label, ...value) => h("div", { className: "field" }, h("dt", {}, label), h("dd", {}, value));
 
 // ---- frame
 
-function frame(route) {
+function frame() {
+  const route = shown.split("/")[1];
   if (!me?.person) return $("top").replaceChildren(h("a", { className: "brand", href: "/" }, h("img", { src: "/icon.svg", alt: "", width: 28, height: 28 }), "Human Review"));
   const link = (href, text) => h("a", { href, ...(route === href.slice(1) && { "aria-current": "page" }) }, text);
   $("top").replaceChildren(
     h("a", { className: "brand", href: "/" }, h("img", { src: "/icon.svg", alt: "", width: 28, height: 28 }), h("span", {}, "Human Review")),
     h("nav", { "aria-label": "Main" }, link("/", "Waiting"), link("/history", "History"), link("/settings", "Settings")),
-    me.stopped ? null : h("button", { className: "stop", type: "button", onclick: press(async () => { me.stopped = (await post("/api/stop")).stopped; notice("Stopped. Nothing can be sent until you resume."); await show(); }), title: "Blocks every send at once, even what you approved" }, "Stop all"),
+    me.stopped ? "" : h("button", { className: "stop", type: "button", onclick: press(stopAll), title: "Blocks every send at once, even what you approved" }, "Stop all"),
   );
 }
 
+async function stopAll() {
+  notice("Stopping…");
+  setStops(await post("/api/stop"));
+  notice(votumRuns() ? "" : "Stopped. Nothing can be sent until you resume.");
+  await show();
+}
+
+const setStops = ({ stopped, votumStop }) => Object.assign(me, { stopped, votumStop });
+/** Not from a page that has been left: what it says may be from before a stop. */
+const stopsFrom = async (answer, turn = render) => {
+  const state = await answer;
+  if (turn === render) setStops(state);
+  return state;
+};
+/** Also if nobody knows. */
+const votumRuns = () => me.votumStop && !me.votumStop.stopped;
+
 const stoppedBanner = () => me.stopped && h("section", { className: "banner bad", "aria-label": "Stopped" },
-  h("p", {}, h("strong", {}, "Everything is stopped. "), `By ${me.stopped.by}, `, time(me.stopped.at), ". Nothing can be sent, not even what you approved."),
+  votumRuns()
+    ? h("p", {}, h("strong", {}, me.votumStop.stopped === false ? "Votum is NOT stopped. " : "Votum may not be stopped. "),
+      `Messages approved through Votum may still be sent. ${me.votumStop.problem ? `${me.votumStop.problem} ` : ""}Human Review itself is stopped: by ${me.stopped.by}, `, time(me.stopped.at), ".")
+    : h("p", {}, h("strong", {}, "Everything is stopped. "), `By ${me.stopped.by}, `, time(me.stopped.at), ". Nothing can be sent, not even what you approved.",
+      me.votumStop && " Votum is stopped too. Only the command votum resume starts it again."),
+  votumRuns() && h("button", { className: "danger", type: "button", onclick: press(stopAll) }, "Stop Votum again"),
   me.owner ? h("button", { type: "button", onclick: press(async () => {
     const proof = await sign(await post("/api/resume/challenge"));
     await post("/api/resume", { proof });
+    notice(!me.votumStop ? "Resumed." : votumRuns() ? "Resumed." : "Human Review is resumed. Votum stays stopped until you run votum resume on its computer.");
     me.stopped = null;
-    notice("Resumed.");
     await show();
   }) }, "Resume with passkey") : h("p", {}, "Only the owner can resume."));
 
@@ -202,20 +236,19 @@ function enrolPage() {
 
 const itemsOf = ({ waiting, votum }) => [
   ...waiting.map((entry) => ({ href: `/r/${entry.request.requestId}`, id: entry.request.requestId, title: titleOf(entry.request), kind: entry.request.kind, at: entry.request.createdAt, flagged: entry.request.warnings.length > 0, entry })),
-  ...votum.requests.map((item) => ({ href: `/votum/${item.requestHash}`, id: item.requestHash, title: item.request.title || item.request.what, kind: item.request.subject.action, at: Date.parse(item.request.createdAt), flagged: false, votum: item })),
+  ...votum.requests.map((item) => ({ href: `/votum/${item.requestHash}`, id: item.requestHash, title: votumTitle(item), kind: `Votum · ${item.request.subject?.action ?? "unknown format"}`, at: Date.parse(item.request.createdAt), flagged: !!item.problem || item.request.warnings?.length > 0, votum: item })),
 ];
 
 async function queuePage(id) {
-  const queue = await api("GET", "/api/queue");
-  me.stopped = queue.stopped;
+  const queue = await stopsFrom(api("GET", "/api/queue"));
   const items = itemsOf(queue);
   document.title = items.length ? `(${items.length}) Human Review` : "Human Review";
   const problem = queue.votum.problem && h("p", { className: "banner wait" }, `Requests from Votum are missing here. ${queue.votum.problem}`);
   const index = id ? items.findIndex((item) => item.id === id) : 0;
   const current = items[index];
   if (!current) {
-    if (id && !location.pathname.startsWith("/votum/")) return requestPage(id);
-    return [stoppedBanner(), problem, h("section", { className: "empty" },
+    if (id) return location.pathname.startsWith("/votum/") ? votumPage(id) : requestPage(id);
+    return [problem, h("section", { className: "empty" },
       h("img", { src: "/icon.svg", alt: "", width: 56, height: 56 }),
       h("h1", {}, "Nothing is waiting"),
       h("p", {}, "When an agent wants to send something, it shows up here."),
@@ -223,7 +256,7 @@ async function queuePage(id) {
         me.owner && !me.apps && h("li", {}, h("a", { href: "/settings" }, "Add the app that wants to send"), ", then ", h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/api.md", target: "_blank", rel: "noopener noreferrer" }, "connect it")),
         !me.push && h("li", {}, h("a", { href: "/settings" }, "Turn on notifications on this device")))))];
   }
-  return [stoppedBanner(), problem, h("div", { className: "queue" },
+  return [problem, h("div", { className: "queue" },
     h("nav", { className: "rail", "aria-label": "Waiting requests" },
       h("h2", {}, `${items.length} waiting`),
       h("ol", {}, items.map((item) => h("li", {}, h("a", { href: item.href, ...(item === current && { "aria-current": "true" }) },
@@ -248,11 +281,20 @@ const WARNINGS = {
   "failed-check": "The app's own check failed. See below.",
 };
 
+const warningsOf = (warnings = [], words = WARNINGS) => warnings.length > 0
+  && h("ul", { className: "warnings", "aria-label": "Warnings" }, warnings.map((warning) => h("li", {}, words[warning] ?? plain(warning))));
+
+/** Votum's own policy says who may approve an offer. */
+const VOTUM_WARNINGS = { ...WARNINGS, offer: "This looks like an offer or names a price." };
+
 const ACCEPT = {
   unanswered: "Send anyway, although my last message is unanswered",
   placeholder: "The words in brackets are meant that way",
   "failed-check": "Approve although a check failed",
 };
+
+/** Each on its own line, because one odd entry could look like two. */
+const people = (list) => list.map((person) => h("span", { className: "one" }, plain(person)));
 
 function contentOf(content) {
   if (content.type === "action") {
@@ -260,12 +302,12 @@ function contentOf(content) {
       content.text && h("div", { className: "body" }, plain(content.text)));
   }
   return h("section", { className: "card", "aria-label": "Message" },
-    h("dl", {}, field("From", plain(content.account)), field("To", plain(content.to.join(", "))), content.subject !== undefined && field("Subject", h("strong", {}, plain(content.subject)))),
+    h("dl", {}, field("From", plain(content.account)), field("To", people(content.to)), content.cc?.length > 0 && field("Copy to", people(content.cc)), content.subject !== undefined && field("Subject", h("strong", {}, plain(content.subject)))),
     h("div", { className: "body" }, plain(content.body)),
-    content.attachments?.length > 0 && h("ul", { className: "files" }, content.attachments.map((file) => h("li", {}, plain(file.name), ` (${Math.max(1, Math.round(file.bytes / 1024))} KB) `, h("code", { title: file.sha256 }, file.sha256.slice(0, 12))))));
+    content.attachments?.length > 0 && h("ul", { className: "files" }, content.attachments.map((file) => h("li", {}, plain(file.name), ` (${Math.max(1, Math.round((file.bytes ?? file.size) / 1024))} KB) `, h("code", { className: "address" }, file.sha256)))));
 }
 
-const threadOf = (thread) => thread && h("section", { className: "thread" }, h("h2", {}, "Conversation so far"),
+const threadOf = (thread) => thread && h("section", { className: "thread" }, h("h2", {}, "Conversation so far"), h("p", { className: "meta" }, "The message goes into ", h("code", {}, plain(thread.id))),
   thread.messages.length ? h("ol", {}, thread.messages.map((message) => h("li", { className: message.mine ? "mine" : "" },
     h("p", { className: "meta" }, h("strong", {}, message.mine ? "You" : plain(message.from)), " · ", plain(message.at)), h("div", {}, plain(message.text)))))
     : h("p", {}, "The app sent no earlier messages."));
@@ -274,23 +316,65 @@ const linksOf = (links = []) => links.length
   ? h("ul", { className: "links" }, links.map(({ label, url }) => h("li", {}, h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, plain(label)), " ", h("span", { className: "host" }, new URL(url).host), h("span", { className: "address" }, url))))
   : h("p", { className: "meta" }, "No source linked.");
 
-/** An "Approve" button that first takes you to the end of the text, unless that has been on the screen. */
-function approveButton(content, bar, approve, label = "Approve") {
-  let seen = false;
-  let mounted = false;
+/** Runs `work` now and whenever something may have moved, for as long as the node is on the page. */
+function whileShown(node, work) {
+  let shown = false;
+  const run = () => {
+    if (node.isConnected) {
+      shown = true;
+      work();
+    } else if (shown) {
+      sizes.disconnect();
+      for (const target of [window, window.visualViewport]) for (const type of ["scroll", "resize"]) target.removeEventListener(type, run);
+    }
+  };
+  const sizes = new ResizeObserver(run);
+  sizes.observe(node);
+  sizes.observe(document.body);
+  for (const target of [window, window.visualViewport]) for (const type of ["scroll", "resize"]) target.addEventListener(type, run, { passive: true });
+}
+
+/** The answers. They stay on the screen, unless that would leave less than half of it for the text. */
+function actionBar() {
+  const bar = h("div", { className: "actions" });
+  whileShown(bar, () => bar.classList.toggle("after-text", bar.offsetHeight > innerHeight / 2));
+  return bar;
+}
+
+/** An "Approve" button that says "Read on", and goes to what is still unread, until every line of these parts has been on the screen. */
+function approveButton(parts, bar, approve, label = "Approve") {
+  parts = parts.filter(Boolean);
+  const unread = new Map();
+  let done = false;
   const look = () => {
-    if (seen || !button.isConnected) return;
-    mounted = true;
-    seen = content.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top + 2;
-    button.textContent = seen ? label : "Read on";
+    if (done || !parts.every((part) => part.isConnected)) return;
+    const { offsetTop, height, scale } = window.visualViewport;
+    // Lines can stick out at the sides then.
+    button.textContent = scale > 1.01 ? "Zoom out to approve" : "Read on";
+    if (scale > 1.01) return;
+    const top = Math.max(offsetTop, $("notice").getBoundingClientRect().bottom);
+    const bottom = Math.min(offsetTop + height, bar.getBoundingClientRect().top);
+    for (const part of parts) {
+      const box = part.getBoundingClientRect();
+      const before = unread.get(part);
+      // Its lines are elsewhere now, for example because the phone was turned.
+      const gaps = before && Math.abs(before.height - box.height) < 1 ? before.gaps : [[0, box.height]];
+      unread.set(part, { height: box.height, gaps: gaps
+        .flatMap(([from, to]) => [[from, Math.min(to, top - box.top)], [Math.max(from, bottom - box.top), to]])
+        .filter(([from, to]) => to - from > 2) });
+    }
+    done = parts.every((part) => !unread.get(part).gaps.length);
+    if (done) button.textContent = label;
   };
   const button = h("button", { className: "primary", type: "button", onclick: press((event) => {
+    if (done) return approve(event);
     look();
-    return seen ? approve(event) : content.scrollIntoView({ block: "end" });
+    if (done || window.visualViewport.scale > 1.01) return;
+    const part = parts.find((part) => unread.get(part).gaps.length);
+    const line = part.getBoundingClientRect().top + unread.get(part).gaps[0][0];
+    window.scrollBy(0, line - $("notice").offsetHeight - 40);
   }) }, "Read on");
-  new ResizeObserver(look).observe(button);
-  const onScroll = () => (seen || (mounted && !button.isConnected) ? document.removeEventListener("scroll", onScroll) : look());
-  document.addEventListener("scroll", onScroll, { passive: true });
+  whileShown(bar, look);
   return button;
 }
 
@@ -316,34 +400,38 @@ function request(entry) {
   const accepted = () => entry.mustAccept.filter((warning, index) => accepts[index].querySelector("input").checked);
   const thread = threadOf(r.thread);
   const content = contentOf(r.content);
+  const warnings = warningsOf(r.warnings);
+  const checks = r.checks?.length > 0 && h("section", {}, h("h2", {}, r.editedBy ? "The app's checks, from before the edit" : "The app's checks"), h("ul", { className: "checks" }, r.checks.map((check) =>
+    h("li", { className: check.passed ? "good" : "bad" }, h("strong", {}, check.passed ? "Passed: " : "Failed: "), plain(check.name), check.note && [" · ", plain(check.note)]))));
   const main = h("article", { className: "request" },
     h("header", {},
       h("p", { className: "meta" }, `${entry.app} · ${r.kind} · `, time(r.createdAt)),
       h("h1", {}, plain(titleOf(r))),
       entry.state !== "pending" && h("p", {}, pill(entry), entry.replacedBy && [" ", h("a", { href: `/r/${entry.replacedBy}` }, "See the edited version")])),
-    r.warnings.length > 0 && h("ul", { className: "warnings", "aria-label": "Warnings" }, r.warnings.map((warning) => h("li", {}, WARNINGS[warning]))),
+    warnings,
     // The owner should see an unanswered message before the new one.
     unanswered && thread,
     content,
+    !unanswered && thread,
     h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why)),
       h("dl", {}, r.askedBy && field("Asked by", plain(r.askedBy), h("span", { className: "meta" }, " (the app says so)")), r.contactType && field("Contact", r.contactType.replace("-", " ")),
         r.newConversation && field("Conversation", "The app says there is none yet"), r.ifRefused && field("If you refuse", plain(r.ifRefused)),
         r.editedBy && field("Edited by", r.editedBy),
         entry.needed > 1 && field("Approvals", `${entry.given} of ${entry.needed}`))),
     h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links)),
-    r.checks?.length > 0 && h("section", {}, h("h2", {}, r.editedBy ? "The app's checks, from before the edit" : "The app's checks"), h("ul", { className: "checks" }, r.checks.map((check) =>
-      h("li", { className: check.passed ? "good" : "bad" }, h("strong", {}, check.passed ? "Passed: " : "Failed: "), plain(check.name), check.note && [" · ", plain(check.note)])))),
-    !unanswered && thread,
+    checks,
     decisions(entry));
   if (!entry.canApprove && !entry.canReject) {
     return h("div", {}, main, entry.state === "pending" && h("p", { className: "banner wait" }, h("span", {}, `Waiting for ${entry.approvers.join(", ")}. `, noAnswerText(r, entry.automaticAt))));
   }
 
-  const actions = h("div", { className: "actions" });
+  const actions = actionBar();
+  const yes = entry.canApprove && !me.stopped
+    && approveButton([warnings, ...(unanswered ? [thread, content] : [content, thread]), r.warnings.includes("failed-check") && checks], actions, () => answer("approve", entry.mustAccept.length ? { acknowledged: accepted() } : {}));
   const buttons = () => actions.replaceChildren(
-    ...(entry.canApprove && !me.stopped ? accepts : []),
+    ...(yes ? accepts : []),
     h("div", { className: "buttons" },
-      entry.canApprove && !me.stopped && approveButton(content, actions, () => answer("approve", entry.mustAccept.length ? { acknowledged: accepted() } : {})),
+      yes,
       r.content.type === "message" && h("button", { type: "button", onclick: edit }, "Edit"),
       h("button", { className: "danger", type: "button", onclick: refuse }, "Refuse")),
     h("p", { className: "meta" }, me.stopped ? "Everything is stopped, so you can only refuse. " : "Your passkey confirms either answer. ", noAnswerText(r, entry.automaticAt),
@@ -387,36 +475,96 @@ function decisions(entry) {
   return lines.length > 0 && h("section", {}, h("h2", {}, "What happened"), h("ul", {}, lines));
 }
 
-/** Votum's own request. Its text is shown whole, and its answer goes back to Votum. */
-function votumRequest({ requestHash, request: r }) {
-  const reason = h("textarea", { rows: 2, maxLength: 2000 });
+const votumTitle = ({ request: r, problem }) => !problem && r.message ? titleOf({ content: { type: "message", ...r.message } }) : r.title || r.what || "A request that can't be shown";
+
+/** Votum's own request, with its text shown whole. Returns the parts to read before an approval as well. */
+function votumArticle(item, about, ...more) {
+  const { request: r } = item;
+  const head = h("header", {}, h("p", { className: "meta" }, about, " · ", time(Date.parse(r.createdAt) || Date.now())), h("h1", {}, plain(votumTitle(item))), item.state && item.state !== "pending" && h("p", {}, pill({ ...item, votum: true })));
+  if (item.problem) return { article: h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here.`), more) };
+
+  const record = [r.message && field("Title", plain(r.title)), field("What", plain(r.what ?? "")), field("Action", h("code", {}, plain(r.subject.action))), field("Target", h("code", {}, plain(r.subject.id))),
+    field("Exact version", h("code", {}, plain(r.subject.revision))), Object.keys(r.subject.attributes ?? {}).length > 0 && field("Details", h("code", {}, plain(JSON.stringify(r.subject.attributes))))];
+  const content = r.message ? contentOf({ type: "message", ...r.message })
+    : h("section", { className: "card" }, h("dl", {}, record), r.body && h("div", { className: "body" }, plain(r.body)));
+  const warnings = warningsOf(r.warnings, VOTUM_WARNINGS);
+  const says = r.message && r.body && h("section", { className: "says" }, h("h2", {}, "What Votum says"), h("p", { className: "lines" }, plain(r.body)));
+  const thread = threadOf(r.thread);
+  const unanswered = r.warnings?.includes("unanswered") || r.thread?.unanswered;
+  const findings = r.findings.length > 0 && h("section", {}, h("h2", {}, "Findings"), h("ul", {}, r.findings.map((f) => h("li", {}, h("strong", {}, plain(f.title)), " · ", plain(`${f.seat} (${f.voter})`), `, score ${f.score}`, f.location && [" · ", h("code", {}, plain(f.location))], f.detail && h("p", {}, plain(f.detail))))));
+  const article = h("article", { className: "request" }, head,
+    r.rules?.mode === "shadow" && h("p", { className: "banner wait" }, "This is a trial run in Votum. Nothing acts on the result."),
+    warnings,
+    // Before the message, because it can say that this may have been sent already.
+    says,
+    unanswered && thread,
+    content,
+    !unanswered && thread,
+    findings,
+    h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why ?? "Not explained")), h("dl", {},
+      r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, r.askedBy.verified ? " (checked by Votum)" : " (not checked)")),
+      r.contactType && field("Contact", plain(r.contactType.replace("-", " "))),
+      r.newConversation && field("Conversation", "The app says there is none yet"),
+      r.ifRefused && field("If you refuse", plain(r.ifRefused)), field("Answer until", when(r.expiresAt)),
+      r.rules.deadlineAt !== undefined && field("The vote ends", r.rules.deadlineAt === null ? "No deadline" : when(r.rules.deadlineAt)))),
+    h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links)),
+    r.message && h("section", {}, h("h2", {}, "What Votum records"), h("dl", {}, record)),
+    more);
+  return { article, parts: [warnings, says, ...(unanswered ? [thread, content] : [content, thread]), findings] };
+}
+
+/** A request that waits for this person. The answer goes back to Votum. */
+function votumRequest(item) {
+  const { requestHash, request: r, mustAccept } = item;
+  const overrule = r.asks === "overrule";
+  if (item.problem) return h("div", {}, votumArticle(item, "Votum").article);
+  const reason = h("textarea", { rows: 1, maxLength: 2000 });
+  const accepts = mustAccept.map((warning) => h("label", { className: "accept" }, h("input", { type: "checkbox", name: warning }), ACCEPT[warning] ?? ["Approve although Votum warns: ", plain(warning)]));
   const send = async (choice) => {
-    const body = { choice, ...(reason.value.trim() && { reason: reason.value.trim() }) };
+    const acknowledged = ["approve", "overrule"].includes(choice) ? mustAccept.filter((warning, index) => accepts[index].querySelector("input").checked) : [];
+    const body = { choice, ...(reason.value.trim() && { reason: reason.value.trim() }), ...(acknowledged.length && { acknowledged }) };
     const proof = await sign(await post(`/api/votum/${requestHash}/challenge`, body));
     await post(`/api/votum/${requestHash}/answer`, { ...body, proof });
     go("/");
     notice("Votum has your answer.");
   };
   const answer = (choice) => press(() => send(choice));
-  const actions = h("div", { className: "actions" });
-  const overrule = r.asks === "overrule";
-  const content = h("section", { className: "card" }, h("dl", {}, field("What", plain(r.what ?? "")), field("Action", h("code", {}, plain(r.subject.action))), field("Target", h("code", {}, plain(r.subject.id))),
-    field("Exact version", h("code", {}, plain(r.subject.revision))), Object.keys(r.subject.attributes ?? {}).length > 0 && field("Details", h("code", {}, plain(JSON.stringify(r.subject.attributes))))),
-    r.body && h("div", { className: "body" }, plain(r.body)));
-  const yes = me.stopped ? "" : approveButton(content, actions, () => send(overrule ? "overrule" : "approve"), overrule ? "Overrule" : "Approve");
-  actions.append(h("label", {}, overrule ? "Reason (needed)" : "Reason (needed to refuse or abstain)", reason),
+  const actions = actionBar();
+  const { article, parts } = votumArticle(item, `Votum · ${overrule ? "overrule a decision" : "your vote"}`);
+  const yes = me.stopped ? "" : approveButton(parts, actions, () => send(overrule ? "overrule" : "approve"), overrule ? "Overrule" : "Approve");
+  actions.append(...(me.stopped ? [] : accepts), h("label", {}, overrule ? "Reason (needed)" : "Reason (needed to refuse or abstain)", reason),
     h("div", { className: "buttons" }, yes, overrule ? "" : [
       h("button", { type: "button", onclick: answer("abstain") }, "Abstain"),
-      h("button", { className: "danger", type: "button", onclick: answer("reject") }, "Refuse")]));
-  return h("div", {}, h("article", { className: "request" },
-    h("header", {}, h("p", { className: "meta" }, `Votum · ${overrule ? "overrule a decision" : "your vote"} · `, time(Date.parse(r.createdAt))), h("h1", {}, plain(r.title || r.what))),
-    r.rules?.mode === "shadow" && h("p", { className: "banner wait" }, "This is a trial run in Votum. Nothing acts on the result."),
-    content,
-    h("section", {}, h("h2", {}, "Why"), h("p", {}, plain(r.why ?? "Not explained")), h("dl", {},
-      r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, r.askedBy.verified ? " (checked by Votum)" : " (not checked)")),
-      r.ifRefused && field("If you refuse", plain(r.ifRefused)), field("Answer until", when(r.expiresAt)))),
-    h("section", {}, h("h2", {}, "Where to check"), linksOf(r.links)),
-    r.findings?.length > 0 && h("section", {}, h("h2", {}, "Findings"), h("ul", {}, r.findings.map((f) => h("li", {}, h("strong", {}, plain(f.title)), ` · ${f.seat}, score ${f.score}`, f.location && [" · ", h("code", {}, plain(f.location))], f.detail && h("p", {}, plain(f.detail))))))), actions);
+      h("button", { className: "danger", type: "button", onclick: answer("reject") }, "Refuse")]),
+    r.message ? h("p", { className: "meta" }, "To change the text, refuse and say what to change.") : "");
+  return h("div", { className: "answering" }, article, actions);
+}
+
+/** Why Votum refused to let the app send. */
+const REFUSED_USES = {
+  "shadow-mode": "it was only a trial run", "not-approved": "it was not approved", "already-used": "it was used already", "thread-changed": "the conversation had changed",
+  "approval-expired": "the approval was too old", stopped: "Votum was stopped", "check-failed": "a check failed that nobody accepted",
+};
+const LAPSED = { expired: "it was not used in time", cancelled: "the conversation changed, or Votum decided otherwise", replaced: "there is a newer request" };
+const VOTED = { approve: "Approved", reject: "Refused", abstain: "Abstained", overrule: "Overruled" };
+
+/** Everything Votum knows about one request, also after it was answered. */
+async function votumPage(hash) {
+  const item = await api("GET", `/api/votum/${hash}`);
+  const { request: r, decision, usedAt, result, refusedUses } = item;
+  const lines = [
+    decision ? h("li", {}, `${VOTED[decision.choice] ?? decision.choice} by ${decision.person}, `, moment(decision.at), decision.acknowledged?.length > 0 && ` (accepted: ${decision.acknowledged.join(", ")})`, decision.reason && [": ", plain(decision.reason)])
+      : h("li", {}, item.state === "pending" ? `Waiting for ${r.person}` : `${r.person} was asked and did not answer`),
+    decision?.choice === "approve" && LAPSED[item.state] && h("li", {}, `The approval no longer counts: ${LAPSED[item.state]}.`),
+    usedAt && h("li", {}, "Used by the app, ", moment(usedAt)),
+    result && h("li", {}, `Result: ${result.outcome}, `, moment(result.at), result.note && [": ", plain(result.note)], result.reference && [" · ", h("code", {}, plain(result.reference))]),
+    refusedUses.map((refused) => h("li", {}, "The app tried to use it, ", moment(refused.at), `. Refused, because ${REFUSED_USES[refused.code] ?? refused.code}.`)),
+  ];
+  const { policy, mode, round } = r.rules ?? {};
+  return h("div", { className: "single" }, h("p", {}, h("a", { href: "/history" }, "Back to history")), votumArticle(item, "Votum",
+    h("section", {}, h("h2", {}, "What happened"), h("ul", {}, lines)),
+    policy && h("section", {}, h("h2", {}, "Rules"), h("dl", {}, field("Policy", plain(policy.id), ` version ${policy.version}, ${mode === "live" ? "live" : "trial run"}`), round && field("Round", String(round)),
+      field("Ballot", h("code", {}, plain(r.ballotId))), field("Request", h("code", {}, hash))))).article);
 }
 
 // ---- history
@@ -424,28 +572,44 @@ function votumRequest({ requestHash, request: r }) {
 const EVENTS = { settings: "Settings changed", "app-added": "App added", "app-removed": "App removed", stopped: "Stopped", resumed: "Resumed" };
 
 async function historyPage() {
-  const { requests, events } = await api("GET", "/api/history");
-  const search = h("input", { type: "search", placeholder: "Name, text or kind", oninput: () => fill() });
-  const state = h("select", { onchange: () => fill() }, h("option", { value: "" }, "All"), Object.entries(STATES).map(([value, text]) => h("option", { value }, text)));
+  const search = h("input", { type: "search", placeholder: "Name, text or kind", oninput: () => { clearTimeout(typing); typing = setTimeout(refill, 250); } });
+  const states = { ...STATES, ...(me.votum && { abstained: VOTUM_STATES.abstained, overruled: VOTUM_STATES.overruled, replaced: "Edited or replaced" }) };
+  const state = h("select", { onchange: () => refill() }, h("option", { value: "" }, "All"), Object.entries(states).map(([value, text]) => h("option", { value }, text)));
   const rows = h("ul", { className: "history" });
-  const fill = () => {
-    const words = search.value.toLowerCase();
-    const found = requests.filter((entry) => (!state.value || entry.state === state.value) && (!words || JSON.stringify(entry.request).toLowerCase().includes(words)));
-    rows.replaceChildren(...found.map((entry) => h("li", {}, h("a", { href: `/r/${entry.request.requestId}` },
-      h("span", { className: "what" }, plain(titleOf(entry.request))), pill(entry),
-      h("span", { className: "meta" }, `${entry.app} · ${entry.request.kind} · `, time(entry.request.createdAt), entry.automatic ? " · automatic" : entry.answers.length ? ` · ${entry.answers.map((a) => a.person).join(", ")}` : "")))));
-    if (!found.length) rows.append(h("li", { className: "none" }, requests.length ? "Nothing matches." : "Nothing has been asked yet."));
+  const missing = h("p", { className: "banner wait" });
+  const more = h("button", { type: "button", onclick: press(() => fill(next)) }, "Show older");
+  let typing;
+  let turn = 0;
+  let next = null;
+  const fill = async (before) => {
+    const mine = ++turn;
+    const page = await api("GET", `/api/history?${new URLSearchParams({ search: search.value, state: state.value, ...(before && { before }) })}`);
+    // A slower answer to an earlier search must not replace this one.
+    if (mine !== turn) return page;
+    next = page.next;
+    more.hidden = !next;
+    missing.hidden = !page.problem;
+    missing.textContent = `Items from Votum are missing here. ${page.problem}`;
+    const lines = page.rows.map((row) => h("li", {}, h("a", { href: row.href },
+      h("span", { className: "what" }, plain(titleOf(row))), pill(row),
+      h("span", { className: "meta" }, row.votum ? h("span", { className: "tag" }, "Votum") : `${row.app} · `, `${row.kind} · `, time(row.at), row.automatic ? " · automatic" : row.people.length ? ` · ${row.people.join(", ")}` : ""))));
+    if (before) rows.append(...lines);
+    else rows.replaceChildren(...lines);
+    if (!rows.children.length) rows.append(h("li", { className: "none" }, search.value || state.value ? "Nothing matches." : "Nothing has been asked yet."));
+    return page;
   };
-  fill();
+  const refill = () => fill().catch((error) => notice(error.message, "bad"));
+  const [{ events, votumStoppedAt }] = await Promise.all([fill(), stopsFrom(api("GET", "/api/stops"))]);
   return h("section", { className: "wide" }, h("h1", {}, "History"),
-    h("div", { className: "filters" }, h("label", {}, "Search", search), h("label", {}, "State", state)), rows,
+    h("div", { className: "filters" }, h("label", {}, "Search", search), h("label", {}, "State", state)),
+    votumStoppedAt && !me.stopped && h("p", { className: "banner bad" }, h("span", {}, "Votum has been stopped since ", moment(votumStoppedAt), ". No message approved through it can be sent until you run ", h("code", {}, "votum resume"), " on its computer.")), missing, rows, more,
     events.length > 0 && [h("h2", {}, "Settings, apps and stops"), h("ul", { className: "events" }, events.map((event) => h("li", {}, h("span", { className: "what" }, `${EVENTS[event.type]}${event.app ? `: ${event.app}` : ""}`), h("span", { className: "meta" }, `${event.by} · `, time(event.at)))))]);
 }
 
 // ---- settings
 
 async function settingsPage() {
-  const { settings, hash, apps } = await api("GET", "/api/settings");
+  const [{ settings, hash, apps }] = await Promise.all([api("GET", "/api/settings"), stopsFrom(api("GET", "/api/stops"))]);
   const save = async (change) => {
     const next = structuredClone(settings);
     change(next);
@@ -552,11 +716,28 @@ function deviceSettings() {
 let shown = "";
 const go = (path) => { if (location.pathname !== path) history.pushState(null, "", path); void show(); };
 
-async function show({ quiet = false } = {}) {
+let loading = 0;
+
+async function show(options) {
+  loading += 1;
+  try {
+    await load(options);
+  } finally {
+    loading -= 1;
+  }
+}
+
+async function load({ quiet = false } = {}) {
   const turn = ++render;
   shown = location.pathname;
   const route = shown.slice(1);
   const [page, id] = route.split("/");
+  const put = (...content) => $("main").replaceChildren(...content.flat(Infinity).filter(Boolean));
+  // Votum can take long. "Stop all" and what came of it don't wait for it.
+  if (!quiet) frame();
+  const slow = !quiet && me?.person && page !== "enrol" && setTimeout(() => {
+    if (turn === render && me?.person) put(stoppedBanner(), h("p", { className: "meta", role: "status" }, "Loading…"));
+  }, 300);
   let content;
   try {
     if (page === "enrol") content = enrolPage();
@@ -564,16 +745,19 @@ async function show({ quiet = false } = {}) {
     else if (page === "history") content = await historyPage();
     else if (page === "settings") content = await settingsPage();
     else content = await queuePage(id);
+    if (me?.person && page !== "enrol") content = [stoppedBanner(), content];
   } catch (error) {
     if (turn !== render) return;
     if (error.code === "signed-out") { me = null; return show(); }
     if (quiet) return notice(error.message, "bad");
     content = h("section", { className: "empty" }, h("h1", {}, "This didn't load"), h("p", {}, error.message), h("button", { type: "button", onclick: press(() => show()) }, "Try again"));
+  } finally {
+    clearTimeout(slow);
   }
   if (turn !== render) return;
   const update = () => {
-    frame(page === "r" || page === "votum" ? "" : page);
-    $("main").replaceChildren(...[content].flat().filter(Boolean));
+    frame();
+    put(content);
   };
   if (quiet || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) update();
   else await document.startViewTransition(update).updateCallbackDone;
@@ -610,8 +794,31 @@ document.addEventListener("keydown", (event) => {
 
 /** Looks for news, but never while someone is reading a request or typing: what you approve must not change under your finger. */
 async function refresh() {
-  if (document.hidden || !me?.person || location.pathname !== "/" || document.querySelector(".actions, dialog, form")) return;
+  if (loading || document.hidden || !me?.person || shown === "/enrol") return;
+  if (location.pathname !== "/" || document.querySelector(".actions, dialog, form")) return refreshStops();
   await show({ quiet: true });
+}
+
+let asking = false;
+/** Changes nothing but the banner and the button at the top. */
+async function refreshStops() {
+  if (asking) return;
+  asking = true;
+  const state = () => JSON.stringify([me?.stopped, me?.votumStop]);
+  const before = state();
+  const turn = render;
+  try {
+    await stopsFrom(api("GET", "/api/stops"));
+  } catch {
+    return;
+  } finally {
+    asking = false;
+  }
+  const old = document.querySelector("main > [aria-label=Stopped]");
+  if (turn !== render || state() === before || old?.querySelector("[aria-busy]")) return;
+  old?.remove();
+  $("main").prepend(stoppedBanner() || "");
+  frame();
 }
 setInterval(refresh, 5000);
 document.addEventListener("visibilitychange", refresh);

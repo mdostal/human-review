@@ -58,7 +58,8 @@ export async function openBrowser(t: TestContext, { mobile = false, passkey = tr
     return result.value;
   };
   const until = async (expression: string, what = expression) => {
-    for (let tries = 0; tries < 100; tries += 1) {
+    // Long, because the real Portunus starts a program for each step. Only a failure waits this long.
+    for (const end = Date.now() + 20_000; Date.now() < end;) {
       if (await run(expression).catch(() => false)) return;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -69,13 +70,14 @@ export async function openBrowser(t: TestContext, { mobile = false, passkey = tr
     call, run, until, errors,
     /** The person's finger: with false, the device asks and gets no answer. */
     verified: (yes: boolean) => call("WebAuthn.setUserVerified", { authenticatorId: device, isUserVerified: yes }),
+    resize: (width: number, height: number, mobile = false) => call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile }),
     open: (url: string) => call("Page.navigate", { url }),
     sees: (text: string) => until(`document.body.innerText.includes(${JSON.stringify(text)})`, `seeing "${text}"`),
-    async click(text: string) { await until(`!!${button(text)}`, `a button "${text}"`); await run(`${button(text)}.click()`); },
+    /** Finds and clicks in one step, because the page can change in between. */
+    click: (text: string) => until(`((found) => found && (found.click(), true))(${button(text)})`, `a button "${text}"`),
     /** Approves like a person: first to the end of the text, if the page asks for that. */
     async approve() {
-      await until(`/^(Approve|Read on)$/.test(document.querySelector(".actions .primary")?.innerText)`);
-      if (await run(`document.querySelector(".actions .primary").innerText !== "Approve"`)) await this.click("Read on");
+      await until(`((next) => { if (next?.innerText === "Read on") next.click(); return next?.innerText === "Approve"; })(document.querySelector(".actions .primary"))`);
       await this.click("Approve");
     },
     async type(name: string, value: string) {
