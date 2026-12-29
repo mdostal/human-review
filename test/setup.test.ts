@@ -201,7 +201,11 @@ test("start: a port in use by another program is named, and nothing is set up on
 
   const tools = tempDir(t);
   const opened = join(tools, "opened.txt");
-  const env = personEnv(home, { HUMAN_REVIEW_BROWSER: join(tools, "no-browser"), HUMAN_REVIEW_LOGIN_FILE: join(tools, "login-entry") });
+  // A browser that writes down what it was asked to open, so that "no browser" is a real check. Windows has no sh.
+  const browser = join(tools, "browser.sh");
+  writeFileSync(browser, `#!/bin/sh\nprintf '%s\\n' "$1" >> '${opened}'\n`);
+  chmodSync(browser, 0o755);
+  const env = personEnv(home, { HUMAN_REVIEW_BROWSER: process.platform === "win32" ? join(tools, "no-browser") : browser, HUMAN_REVIEW_LOGIN_FILE: join(tools, "login-entry") });
   const failed = await run(process.execPath, [CLI, "start", "--port", String(port)], { env }).catch((error) => error);
   assert.equal(failed.code, 1);
   assert.match(failed.stderr, new RegExp(`Port ${port} is in use by another program\\. Run human-review start --port ${port + 1}\\.`));

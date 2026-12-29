@@ -162,7 +162,7 @@ async function run(): Promise<number> {
       if (typed.trim() !== "reset") return 1;
       // The service keeps its files open, so it stops first. Only the one serve noted in service.pid is stopped.
       if (await running(port)) {
-        if (!await stopService(homeDir(), port)) throw new Error(`Human Review is running on port ${port}, and it isn't the one human-review start started. Stop it where it runs (Ctrl+C), then run human-review reset again.`);
+        if (!await stopService(homeDir(), port)) throw new Error(`Human Review is running on port ${port}, and it isn't one that reset can stop. Stop it yourself: press Ctrl+C where it runs, or end the program that listens on port ${port}. Then run human-review reset again.`);
         console.log(`Stopped Human Review on port ${port}.`);
       }
       const folder = join(homeDir(), `reset-${new Date().toISOString().replace(/[:.]/g, "-")}`);
