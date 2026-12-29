@@ -2,8 +2,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { hashOf, sha256 } from "./canonical.ts";
 import { type Ask, type Content, type Warning, parseContent, parseRequest, refusePlaceholders, warningsFor } from "./content.ts";
 import { Refusal, invalid } from "./errors.ts";
-import type { Log, LogEvent } from "./log.ts";
-import { type Rule, type Settings, firstSettings, kindName, parseSettings, ruleFor } from "./settings.ts";
+import type { Log, LogCheck, LogEvent } from "./log.ts";
+import { DEFAULT_KIND, type Rule, type Settings, firstSettings, kindName, parseSettings, ruleFor } from "./settings.ts";
 import { integer, line, list, object, oneOf, optional, text } from "./validate.ts";
 
 /** What the person signs. It never changes after it is made. */
@@ -19,7 +19,8 @@ export type Request = Ask & {
 };
 /** How an answer came in. Missing: with a passkey on the page. */
 export type Via = { channel: string; channelId: string; method: string; checkedBy: string; proofHash: string };
-export type Answer = { person: string; choice: "approve" | "reject"; reason?: string; acknowledged?: Warning[]; via?: Via; at: number };
+/** `checkedBy` is the check that took a passkey on the page. Answers from before it was kept have neither. */
+export type Answer = { person: string; choice: "approve" | "reject"; reason?: string; acknowledged?: Warning[]; via?: Via; checkedBy?: string; at: number };
 export type State = "pending" | "approved" | "denied" | "expired" | "cancelled" | "replaced" | "used";
 export type Entry = {
   request: Request;
@@ -28,11 +29,18 @@ export type Entry = {
   answers: Answer[];
   /** Set when a setting decided, not a person. */
   automatic?: "approve" | "deny";
+  /** Which setting decided, and after how long. Missing in logs from before it was kept. */
+  automaticRule?: { setting: string; afterSeconds: number };
   decidedAt?: number;
   expiresAt?: number;
   replacedBy?: string;
+  /** When it expired, was cancelled or was replaced. */
+  endedAt?: number;
+  cancelReason?: string;
   usedAt?: number;
-  result?: { outcome: "sent" | "failed" | "unknown"; note?: string; at: number };
+  /** The app that used the approval, by the name it had then. */
+  usedBy?: string;
+  result?: { outcome: "sent" | "failed" | "unknown"; note?: string; app?: string; at: number };
 };
 export type App = { id: string; name: string; kinds: string[]; tokenHash: string };
 /** Carries requests to a person and their answers back. It can never approve by itself. */
@@ -117,6 +125,15 @@ export class Engine {
     return this.#log.healthy;
   }
 
+  /** Reads the log file again. Damage stops all writing, so nothing more is approved or used. */
+  checkLog(): LogCheck {
+    return this.#log.check(this.#now());
+  }
+
+  get logFile(): string {
+    return this.#log.path;
+  }
+
   get history(): readonly LogEvent[] {
     return this.#events;
   }
@@ -170,10 +187,10 @@ export class Engine {
     }
     if (before === undefined && threadState !== undefined) throw invalid("Only a message has a threadState.");
     if (threadState !== before) {
-      this.#write("cancelled", { requestId: id, reason: "thread-changed" });
+      this.#write("cancelled", { requestId: id, reason: "thread-changed", app: app.name });
       throw new Refusal("thread-changed", "The conversation changed after the request was made.");
     }
-    this.#write("used", { requestId: id });
+    this.#write("used", { requestId: id, app: app.name });
     return { content, requestHash };
   }
 
@@ -183,7 +200,7 @@ export class Engine {
     if (entry.state !== "used") throw new Refusal("not-used", "Only a used approval has a result.");
     // "unknown" may be settled later. Anything else is final.
     if (entry.result && entry.result.outcome !== "unknown") throw new Refusal("has-result", "The result is already recorded.");
-    this.#write("result", { requestId: id, ...result });
+    this.#write("result", { requestId: id, ...result, app: app.name });
     return this.get(id, app);
   }
 
@@ -212,8 +229,8 @@ export class Engine {
     return payloads.answer({ ...answer, person });
   }
 
-  /** Through a channel, only a hash of the proof is kept. */
-  answer(id: string, person: string, input: unknown, proof: unknown, via?: Via): Entry {
+  /** Through a channel, only a hash of the proof is kept. On the page, `checkedBy` names the check that took the passkey. */
+  answer(id: string, person: string, input: unknown, proof: unknown, via?: Via, checkedBy?: string): Entry {
     const answer = this.checkAnswer(id, person, input);
     if (via) {
       const channel = this.channels.get(via.channelId);
@@ -221,7 +238,7 @@ export class Engine {
       if (this.isBlocked(via.channelId, person)) throw new Refusal("blocked", "This channel is blocked for this person.", 403);
       this.#write("answer", { requestId: id, ...answer, via });
     } else {
-      this.#write("answer", { requestId: id, ...answer, proof });
+      this.#write("answer", { requestId: id, ...answer, proof, ...checkedBy && { checkedBy } });
     }
     return this.get(id);
   }
@@ -374,7 +391,11 @@ export class Engine {
     const now = this.#look();
     const due = this.automaticAt(entry);
     if (due !== null && due <= now) {
-      this.#write("automatic", { requestId: entry.request.requestId, choice: entry.request.rule.noAnswer });
+      const { kind, rule } = entry.request;
+      // An approval also needs today's setting to allow it, so that is the one that decided.
+      const setting = kindOf(rule.noAnswer === "approve" ? this.settings : this.#settingsAt(entry.request.createdAt), kind);
+      const afterSeconds = rule.noAnswer === "approve" ? Math.max(rule.afterSeconds!, ruleFor(this.settings, kind).afterSeconds ?? 0) : rule.afterSeconds!;
+      this.#write("automatic", { requestId: entry.request.requestId, choice: rule.noAnswer, rule: { setting, afterSeconds } });
     }
     if (entry.state === "approved" && now >= entry.expiresAt!) this.#write("expired", { requestId: entry.request.requestId });
     return entry;
@@ -403,6 +424,12 @@ export class Engine {
     };
     this.#write("request", { request });
     return this.get(request.requestId);
+  }
+
+  /** The settings a request was made under. */
+  #settingsAt(at: number): Pick<Settings, "kinds"> {
+    const event = this.#events.findLast((event) => event.type === "settings" && event.at <= at);
+    return event?.settings ?? firstSettings(this.settings.owner);
   }
 
   #write(type: string, fields: object) {
@@ -451,12 +478,12 @@ export class Engine {
         const { request } = event;
         this.entries.set(request.requestId, { request, requestHash: hashOf(request), state: "pending", answers: [] });
         const old = this.entries.get(request.replaces);
-        if (old) Object.assign(old, { state: "replaced", replacedBy: request.requestId });
+        if (old) Object.assign(old, { state: "replaced", replacedBy: request.requestId, endedAt: event.at });
         break;
       }
       case "answer": {
-        const { person, choice, reason, acknowledged, via, at } = event;
-        entry!.answers.push({ person, choice, reason, acknowledged, via, at });
+        const { person, choice, reason, acknowledged, via, checkedBy, at } = event;
+        entry!.answers.push({ person, choice, reason, acknowledged, via, checkedBy, at });
         if (via) this.failedProofs.delete(pair(via.channelId, person));
         if (choice === "reject") decide("denied");
         else if (approvalsOf(entry!, this.settings) >= neededFor(entry!.request)) approve();
@@ -464,16 +491,20 @@ export class Engine {
       }
       case "automatic":
         entry!.automatic = event.choice;
+        if (event.rule) entry!.automaticRule = event.rule;
         if (event.choice === "approve") approve(); else decide("denied");
         break;
-      case "expired": entry!.state = "expired"; break;
-      case "cancelled": entry!.state = "cancelled"; break;
-      case "used": Object.assign(entry!, { state: "used", usedAt: event.at }); break;
-      case "result": entry!.result = { outcome: event.outcome, note: event.note, at: event.at }; break;
+      case "expired": Object.assign(entry!, { state: "expired", endedAt: event.at }); break;
+      case "cancelled": Object.assign(entry!, { state: "cancelled", endedAt: event.at, cancelReason: event.reason }); break;
+      case "used": Object.assign(entry!, { state: "used", usedAt: event.at, usedBy: event.app }); break;
+      case "result": entry!.result = { outcome: event.outcome, note: event.note, app: event.app, at: event.at }; break;
       default: throw new Error(`The log has an unknown event "${event.type}". It may be from a newer version.`);
     }
   }
 }
+
+/** The name of the setting that holds the rule for a kind. */
+const kindOf = (settings: Pick<Settings, "kinds">, kind: string) => Object.hasOwn(settings.kinds, kind) ? kind : DEFAULT_KIND;
 
 /** Only the owner can approve an offer, so there is nobody else to add a second approval. */
 export const neededFor = (request: Request): number => (request.warnings.includes("offer") ? 1 : request.rule.approvals);
