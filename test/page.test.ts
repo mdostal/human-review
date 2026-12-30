@@ -531,7 +531,7 @@ test("Read on: Why and everything else on a request has to be read too, for Huma
   const label = `document.querySelector(".actions .primary").innerText`;
   // The lines of the reason that were whole above the answers in any frame, and how many there are.
   const watchWhy = `(() => {
-    const text = [...document.querySelectorAll("main .request h2")].find((title) => title.innerText === "Why").nextElementSibling;
+    const text = [...document.querySelectorAll("main .request h2")].find((title) => /^Why(, says who asks)?$/.test(title.innerText)).nextElementSibling;
     const range = document.createRange();
     range.selectNodeContents(text);
     window.seen = new Set();
