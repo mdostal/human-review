@@ -20,7 +20,14 @@ import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "
 
 export type Parts = { core: Engine; verifier: Verifier; push: Push; mailer?: Mailer; votum?: Votum; portunus?: Portunus; proofs?: ProofVerifier; origin: string; now?: () => number; proofCheckLasts?: number;
   /** Only for tests on http://localhost. Browsers send a localhost cookie to every port, so anything listening on another one could answer with it. */
-  pressWithoutHttps?: boolean; presses?: SignedInPresses; reach?: ReachTools };
+  pressWithoutHttps?: boolean; presses?: SignedInPresses; reach?: ReachTools;
+  /** A server that is listening already, such as the one setup ran on. The service takes over its requests. */
+  server?: Server;
+  /** The person who just finished setup with a passkey, so that the page is signed in already. */
+  welcome?: Session & { token: string };
+};
+/** A signed-in browser. `provedAt` is when the person last proved who they are with a passkey. */
+export type Session = { person: string; until: number; provedAt: number };
 
 const DAY = 24 * 60 * 60 * 1000;
 /** How long a sign-in with the passkey lasts. Within it, one press answers the kinds that allow that. */
@@ -38,8 +45,8 @@ const WEB = join(import.meta.dirname, "../web");
 const DOCS = join(import.meta.dirname, "../docs");
 
 /** Addresses inside the page. The page itself decides what to show. */
-const PAGES = /^\/(history|settings|enrol|reach|(r|votum|portunus)\/[\w-]{1,100})?$/;
-const FILES: Record<string, [string, string]> = {
+export const PAGES = /^\/(history|settings|enrol|setup|reach|(r|votum|portunus)\/[\w-]{1,100})?$/;
+export const FILES: Record<string, [string, string]> = {
   "/index.html": [join(WEB, "index.html"), "text/html"],
   "/app.js": [join(WEB, "app.js"), "text/javascript"],
   "/style.css": [join(WEB, "style.css"), "text/css"],
@@ -55,7 +62,7 @@ const FILES: Record<string, [string, string]> = {
     return [`/fonts/${file}`, [join(DOCS, "fonts", file), "font/woff2"]];
   }))),
 };
-const HEADERS = {
+export const HEADERS = {
   "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; " +
     "manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -68,13 +75,14 @@ const HEADERS = {
 type Call = { id: string; body: any; query: URLSearchParams; person: string; app: App; channel: Channel; response: ServerResponse; request: IncomingMessage };
 type Route = { method: string; path: string; who: "anyone" | "person" | "app" | "channel"; run: (call: Call) => unknown };
 
-export function createService({ core, verifier, push, mailer, votum, portunus, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS, pressWithoutHttps = false, presses = new SignedInPresses(now), reach }: Parts): Server {
+export function createService({ core, verifier, push, mailer, votum, portunus, proofs, origin, now = Date.now, proofCheckLasts = PROOF_CHECK_LASTS, pressWithoutHttps = false, presses = new SignedInPresses(now), reach, server = createServer(), welcome }: Parts): Server {
   const host = new URL(origin).host;
   const secure = origin.startsWith("https:");
   // One press only where the cookie belongs to this page alone.
   const pressWorks = secure || pressWithoutHttps;
-  const cookieName = secure ? "__Host-human-review" : "human-review";
-  const sessions = new Map<string, { person: string; until: number }>();
+  const cookieName = cookieNameFor(origin);
+  const sessions = new Map<string, Session>();
+  if (welcome) sessions.set(sha256(welcome.token), { person: welcome.person, until: welcome.until, provedAt: welcome.provedAt });
   const nonces = new Map<string, { person: string; until: number }>();
   const appNonces: typeof nonces = new Map();
   const waiters = new Set<() => void>();
@@ -432,7 +440,7 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
       const person = personOf(request);
       return person
         ? { person, owner: person === core.settings.owner, logBroken: !core.healthy, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), votum: !!votum, portunus: !!portunus, mail: mailer?.statusOf(person) ?? null }
-        : { person: null };
+        : { person: null, passkeys: verifier.invite ? "built-in" : "other" };
     } },
     { method: "POST", path: "/api/enrol/begin", who: "anyone", run: ({ body }) => {
       const input = object({ person: line(200), code: line(100) })(body, "enrolment");
@@ -457,9 +465,17 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
       await asStranger(() => prove(payload, person, proof));
       const token = randomBytes(32).toString("base64url");
       for (const [hash, { until }] of sessions) if (until < now()) sessions.delete(hash);
-      sessions.set(sha256(token), { person, until: now() + SESSION_LASTS });
+      sessions.set(sha256(token), { person, until: now() + SESSION_LASTS, provedAt: now() });
       setCookie(response, token, SESSION_LASTS / 1000);
       return { person };
+    } },
+    { method: "POST", path: "/api/sample/challenge", who: "person", run: async ({ person }) => {
+      const nonce = newNonce(person, appNonces);
+      return { nonce, ...await challengeFor(payloads.sample(person, nonce), person) };
+    } },
+    { method: "POST", path: "/api/sample", who: "person", run: async ({ person, body }) => {
+      await prove(payloads.sample(person, takeNonce(String(body?.nonce), person, appNonces)), person, body?.proof);
+      return { approved: true };
     } },
     { method: "POST", path: "/api/sign-out", who: "anyone", run: ({ request, response }) => {
       sessions.delete(sha256(cookieOf(request) ?? ""));
@@ -672,8 +688,7 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
 
   const cookieOf = (request: IncomingMessage) =>
     request.headers.cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
-  const setCookie = (response: ServerResponse, value: string, seconds: number) =>
-    response.setHeader("Set-Cookie", `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secure ? "; Secure" : ""}`);
+  const setCookie = (response: ServerResponse, value: string, seconds: number) => setSessionCookie(response, origin, value, seconds);
   const personOf = (request: IncomingMessage): string | null => {
     const session = sessions.get(sha256(cookieOf(request) ?? ""));
     return session && session.until > now() && core.settings.people.includes(session.person) ? session.person : null;
@@ -729,7 +744,7 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
     if (!response.headersSent) send(response, route.path === "/v1/requests" ? 201 : 200, result);
   }
 
-  const server = createServer((request, response) => {
+  server.on("request", (request, response) => {
     for (const [name, value] of Object.entries(HEADERS)) response.setHeader(name, value);
     answer(request, response).catch((error) => {
       if (response.headersSent) return response.destroy();
@@ -853,12 +868,16 @@ function match(pattern: string, path: string): string | null {
   return /^[\w-]{1,100}$/.test(id) ? id : null;
 }
 
-function send(response: ServerResponse, status: number, value: unknown) {
+const cookieNameFor = (origin: string) => origin.startsWith("https:") ? "__Host-human-review" : "human-review";
+export const setSessionCookie = (response: ServerResponse, origin: string, value: string, seconds: number) =>
+  response.setHeader("Set-Cookie", `${cookieNameFor(origin)}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${origin.startsWith("https:") ? "; Secure" : ""}`);
+
+export function send(response: ServerResponse, status: number, value: unknown) {
   response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
   response.end(JSON.stringify(value));
 }
 
-async function readBody(request: IncomingMessage): Promise<any> {
+export async function readBody(request: IncomingMessage): Promise<any> {
   if (!/^application\/json\s*(;|$)/.test(request.headers["content-type"] ?? "")) throw new Refusal("wrong-type", "Send application/json.", 415);
   const chunks: Buffer[] = [];
   let size = 0;

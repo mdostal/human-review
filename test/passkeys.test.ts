@@ -51,6 +51,20 @@ test("a setup code is good for 10 minutes, at its own address, and a new one rep
   await assert.rejects(passkeys.registerBegin({ person: OWNER, code, origin: LOCAL }), refused("code is wrong"));
 });
 
+test("after a move, a setup code at the new address is only for someone who has a passkey, and only once", async (t) => {
+  const { home, passkeys } = setUp(t, [LOCAL, TAILNET]);
+  await enrol(passkeys, makeCode(home, { purpose: "setup", person: null, origin: LOCAL }));
+  // Nobody new becomes somebody through a move, and the old address stays set up.
+  assert.throws(() => makeCode(home, { purpose: "setup", person: null, origin: TAILNET }), { code: "set-up-already" });
+  assert.throws(() => makeCode(home, { purpose: "setup", person: SAM, origin: TAILNET }), { code: "set-up-already" });
+  assert.throws(() => makeCode(home, { purpose: "setup", person: OWNER, origin: LOCAL }), { code: "set-up-already" });
+  const code = makeCode(home, { purpose: "setup", person: OWNER, origin: TAILNET });
+  await assert.rejects(passkeys.registerBegin({ person: SAM, code, origin: TAILNET }), refused("code is wrong"));
+  await enrol(passkeys, code, OWNER, TAILNET);
+  assert.deepEqual(readPasskeys(home).map((key) => key.origin), [LOCAL, TAILNET]);
+  assert.throws(() => makeCode(home, { purpose: "setup", person: OWNER, origin: TAILNET }), { code: "set-up-already" });
+});
+
 test("two setups racing: only the first finishes", async (t) => {
   const { home, passkeys } = setUp(t);
   const code = makeCode(home, { purpose: "setup", person: null, origin: LOCAL });

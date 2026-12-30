@@ -1,6 +1,38 @@
 # Set it up
 
-You need a computer that stays on, Node 22.18 or later, and Python 3 for Portunus.
+## The short way
+
+On a Mac or Linux, in your own Terminal (not in an agent's):
+
+```bash
+curl -fsSL https://mdostal.github.io/human-review/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://mdostal.github.io/human-review/install.ps1 | iex
+```
+
+It installs Human Review for you alone, with no administrator password, and opens the setup page in your browser. There you type your name, make a passkey and approve a sample request. That's all: nothing else is switched on until you choose it in **Settings**.
+
+- **To read the script first,** download it, open it, then run it: `curl -fsSLo install.sh https://mdostal.github.io/human-review/install.sh`, then `less install.sh`, then `sh install.sh`. On Windows: `irm https://mdostal.github.io/human-review/install.ps1 -OutFile install.ps1`, read it in Notepad, then `powershell -ExecutionPolicy Bypass -File install.ps1`. The script checks what it downloads against SHA-256 sums written in it, and installs nothing if one is wrong. It needs Node 22.18 or later and downloads Node from nodejs.org if you have none.
+- **It starts when you log in,** so agents always find it. `human-review login off` stops that.
+- **Later:** `human-review start` opens the page again. Your passkey works on this computer, at `localhost`. For your phone, see [Your phone and other computers](#your-phone-and-other-computers).
+- **Run it yourself.** Setup makes you the owner. In a terminal that looks like a coding agent's, `start` explains this and does nothing.
+- **To start over,** run `human-review reset`. It stops the service that `start` started, moves the old files to a folder and deletes nothing.
+
+The scripts work from the first release after 0.3.0. Until then, use the long way.
+
+## Your phone and other computers
+
+The short way starts with **this computer only**: the page is at `http://localhost:7806`, and nothing else can open it. To approve from your phone or another computer, the page needs an address with HTTPS that those devices can reach, and a passkey made at that address. A plain `http://` address or a bare IP doesn't work for passkeys.
+
+[Other devices](devices.md) shows how, step by step: your own devices through Tailscale, or an office network. In short, give the page its new address with `human-review move --origin`, restart `human-review serve`, run `human-review start` to make your passkey there, and then add the phone with a link from **Settings**.
+
+## The long way
+
+You need a computer that stays on and Node 22.18 or later. Portunus, and Python 3 for it, are optional.
 
 ## 1. Get Human Review
 
@@ -27,9 +59,9 @@ It prints an address such as `https://computer.example.ts.net`. Another reverse 
 
 To try it on the same computer, use `http://localhost:7806` instead. For an office network, and for agents on other computers, see [Other devices](devices.md).
 
-## 3. Set up Portunus
+## 3. Set up Portunus, if you want it
 
-Portunus checks the passkeys. The commands for that are merged ([pull request 346](https://github.com/mdostal/portunus/pull/346)) but not in a release yet, so install the version that Human Review is tested with:
+Without it, Human Review checks passkeys itself; skip to the next step. With Portunus, Portunus checks the passkeys. The commands for that are merged ([pull request 346](https://github.com/mdostal/portunus/pull/346)) but not in a release yet, so install the version that Human Review is tested with:
 
 ```bash
 pipx install 'pantheon-portunus[passkey] @ git+https://github.com/mdostal/portunus@021bbbea4765d39118179d16266b124e449f4725'
@@ -48,9 +80,11 @@ Then run `portunus approval enroll` to add an authenticator app. Without it, any
 ## 4. Start Human Review
 
 ```bash
-human-review init --owner you@example.com --origin https://computer.example.ts.net --portunus "$(which portunus)"
+human-review init --owner you@example.com --origin https://computer.example.ts.net
 human-review serve
 ```
+
+With Portunus, add `--portunus "$(which portunus)"` to `init`.
 
 To keep it running on Linux, save this as `~/.config/systemd/user/human-review.service` and run `systemctl --user enable --now human-review`:
 
