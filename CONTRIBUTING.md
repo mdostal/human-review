@@ -20,3 +20,5 @@ Two tests use the real Portunus and Votum. Votum isn't public yet, so most peopl
 There is no CI. Say in the pull request what you ran and what it printed.
 
 GitHub Pages serves `docs/` from main. Edit the guides in `guide/` or the design story in `scripts/design.html`, then run `node scripts/guides.mjs` and commit the generated HTML with your changes. `npm run check` flags stale pages.
+
+**A release** with the install scripts: after the version is tagged, run `node scripts/release.mjs <version> v<version>`. It writes `dist/human-review-<version>.tar.gz` and puts the version and its SHA-256 into `docs/install.sh` and `docs/install.ps1`. Attach the file to the GitHub release and commit the two scripts. Until then the scripts refuse, so nobody installs a file they can't check. To move to a newer Node, copy its sums from `https://nodejs.org/dist/v<node>/SHASUMS256.txt` into both scripts.

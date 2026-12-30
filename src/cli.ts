@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { type Server, createServer } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -15,7 +15,7 @@ import { Passkeys, makeCode, readPasskeys } from "./passkeys.ts";
 import { Push } from "./push.ts";
 import { setupHandler } from "./setup.ts";
 import { SignedInPresses, askService, serveChecks } from "./signedin.ts";
-import { AGENT_ADVICE, agentTerminal, openBrowser, running, startService } from "./start.ts";
+import { AGENT_ADVICE, agentTerminal, openBrowser, portTaken, running, startService, stopService } from "./start.ts";
 import { loginOff, loginOn } from "./login.ts";
 import { type Verifier, loadProofVerifier, loadVerifier } from "./verifier.ts";
 import { Portunus } from "./portunus.ts";
@@ -104,6 +104,7 @@ async function run(): Promise<number> {
       const port = config?.port ?? Number(values.port ?? DEFAULT_PORT);
       const origin = config?.origin ?? `http://localhost:${port}`;
       if (!await running(port)) {
+        if (await portTaken(port)) throw new Error(`Port ${port} is in use by another program. Run human-review start --port ${port + 1}.`);
         await startService(homeDir(), port);
         console.log(`Started Human Review on ${origin}. It writes what it does to ${join(homeDir(), "service.log")}.`);
       }
@@ -155,11 +156,15 @@ async function run(): Promise<number> {
         return 3;
       }
       const port = existsSync(configPath) ? readConfig().port : Number(values.port ?? DEFAULT_PORT);
-      if (await running(port)) throw new Error(`Human Review is running on port ${port}. Stop it first.`);
       const asked = createInterface({ input: process.stdin, output: process.stdout });
       const typed = await asked.question("This starts over: a new owner, new passkeys, a new log. The old files move to a folder. Type reset to go on: ");
       asked.close();
       if (typed.trim() !== "reset") return 1;
+      // The service keeps its files open, so it stops first. Only the one serve noted in service.pid is stopped.
+      if (await running(port)) {
+        if (!await stopService(homeDir(), port)) throw new Error(`Human Review is running on port ${port}, and it isn't one that reset can stop. Stop it yourself: press Ctrl+C where it runs, or end the program that listens on port ${port}. Then run human-review reset again.`);
+        console.log(`Stopped Human Review on port ${port}.`);
+      }
       const folder = join(homeDir(), `reset-${new Date().toISOString().replace(/[:.]/g, "-")}`);
       mkdirSync(folder, { mode: 0o700 });
       for (const file of ["config.json", "passkeys.json", "enrol-codes.json", "log.jsonl"]) {
@@ -334,6 +339,15 @@ async function serve(): Promise<number> {
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject).listen(port, "127.0.0.1", resolve);
   }).catch((error) => { for (const close of closing) close(); throw error; });
+  // So that reset can stop this service. Only this process writes it, also when it starts at login.
+  const pidFile = join(homeDir(), "service.pid");
+  mkdirSync(homeDir(), { recursive: true, mode: 0o700 });
+  writeFileSync(pidFile, `${process.pid}\n`, { mode: 0o600 });
+  closing.push(() => {
+    try {
+      if (readFileSync(pidFile, "utf8").trim() === String(process.pid)) rmSync(pidFile);
+    } catch {}
+  });
   console.log(config ? `Human Review is on 127.0.0.1:${port}. Open ${config.origin}` : `Human Review isn't set up yet. Run human-review start, or open http://localhost:${port}/setup with the setup link.`);
   return new Promise((resolve) => {
     for (const signal of ["SIGINT", "SIGTERM"] as const) {

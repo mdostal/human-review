@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { Refusal, invalid } from "./errors.ts";
 import { FILES, HEADERS, PAGES, SESSION_LASTS, type Session, readBody, send, setSessionCookie } from "./http.ts";
 import type { Passkeys } from "./passkeys.ts";
+import { API_VERSION } from "./openapi.ts";
 import { line, object, optional } from "./validate.ts";
 
 export type SetupParts = {
@@ -69,6 +70,8 @@ export function setupHandler({ origin, passkeys, finished, now = Date.now }: Set
       throw new Refusal("bad-host", `Open ${origin} instead.`, 403);
     }
     if (url.pathname.startsWith("/v1/") || url.pathname === "/health") {
+      // The header says this is Human Review, so that start doesn't take another program on the port for it.
+      response.setHeader("Human-Review-API", API_VERSION);
       throw new Refusal("not-set-up", `Human Review isn't set up yet. Open ${origin}/setup on this computer.`, 503);
     }
     const name = PAGES.test(url.pathname) ? "/index.html" : url.pathname;
