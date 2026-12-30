@@ -164,7 +164,7 @@ const duration = (seconds) => {
 const STATES = {
   pending: "Waiting", approved: "Approved", denied: "Refused", expired: "Expired", cancelled: "Cancelled", replaced: "Edited", used: "Used",
 };
-const VOTUM_STATES = { ...STATES, abstained: "Abstained", overruled: "Let through", replaced: "Replaced" };
+const VOTUM_STATES = { ...STATES, abstained: "Abstained", overruled: "Let through", replaced: "Replaced", altered: "Altered" };
 /** The other answer to "let it go ahead anyway?". */
 const saidNo = (person) => `${person === me.person ? "You" : person} kept it blocked`;
 const pill = (entry) => {
@@ -384,14 +384,14 @@ async function signedIn() {
 
 // ---- queue
 
-const SHORT_WARNINGS = { unanswered: "No answer yet", offer: "Offer or money", placeholder: "Placeholder", "hidden-characters": "Hidden characters", "failed-check": "Check failed" };
+const SHORT_WARNINGS = { unanswered: "No answer yet", offer: "Offer or money", placeholder: "Placeholder", "hidden-characters": "Hidden characters", "failed-check": "Check failed", altered: "Altered" };
 const shortWarnings = (warnings = []) => warnings.map((warning) => SHORT_WARNINGS[warning] ?? "Warning").filter((word, index, all) => all.indexOf(word) === index).join(", ");
 
 const itemsOf = ({ waiting, votum, portunus = { requests: [] } }) => [
   ...waiting.map((entry) => ({ href: `/r/${entry.request.requestId}`, id: entry.request.requestId, title: titleOf(entry.request), kind: entry.request.content.subject || nameOf(KINDS, entry.request.kind), at: entry.request.createdAt, warned: shortWarnings(entry.request.warnings),
     app: entry.app, kindOf: entry.request.kind, warnings: entry.request.warnings ?? [], entry })),
-  ...votum.requests.map((item) => ({ href: `/votum/${item.requestHash}`, id: item.requestHash, title: votumTitle(item), kind: `Votum · ${item.request.message?.subject || nameOf(KINDS, item.request.subject?.action ?? "Unknown format")}`, at: Date.parse(item.request.createdAt), warned: item.problem ? "Can't be shown" : shortWarnings(item.request.warnings), isPublic: !item.problem && !!item.request.comment,
-    app: "Votum", kindOf: item.request.subject?.action ?? "", warnings: item.problem ? ["cant-show"] : item.request.warnings ?? [], votum: item })),
+  ...votum.requests.map((item) => ({ href: `/votum/${item.requestHash}`, id: item.requestHash, title: votumTitle(item), kind: `Votum · ${item.altered ? "changed in the log" : item.request.message?.subject || nameOf(KINDS, item.request.subject?.action ?? "Unknown format")}`, at: Date.parse(item.request.createdAt), warned: item.altered ? "Altered" : item.problem ? "Can't be shown" : shortWarnings(item.request.warnings), isPublic: !item.problem && !!item.request.comment,
+    app: "Votum", kindOf: item.request.subject?.action ?? "", warnings: item.altered ? ["altered"] : item.problem ? ["cant-show"] : item.request.warnings ?? [], votum: item })),
   ...portunus.requests.map((item) => ({ href: `/portunus/${item.requestHash}`, id: item.requestHash, title: portunusTitle(item), kind: `Portunus · ${item.problem ? "Unknown format" : item.request.item.reference}`, at: item.request.createdAt * 1000, warned: item.problem && "Can't be shown",
     app: "Portunus", kindOf: item.request.kind, warnings: item.problem ? ["cant-show"] : [], portunus: item })),
 ];
@@ -491,7 +491,7 @@ async function queuePage(id) {
       moves && h("nav", { className: "step", "aria-label": "Requests one by one" },
         h("a", { href: items[0].href, rel: "first", hidden: true }, "First"), h("a", { href: previous.href, rel: "prev" }, "Previous"), h("span", {}, index < 0 ? "Not in the filter" : `${index + 1} of ${items.length}`),
         h("a", { href: next.href, rel: "next" }, "Next")),
-      current.portunus ? portunusRequest(current.portunus) : current.votum ? votumRequest(current.votum) : request(current.entry)))];
+      current.portunus ? portunusRequest(current.portunus) : current.votum ? (current.votum.altered ? votumAltered(current.votum) : votumRequest(current.votum)) : request(current.entry)))];
 }
 
 /** Until everything is set up. Each step that isn't done says how to do it, here if it can. With Votum, Votum files the requests. */
@@ -637,8 +637,8 @@ const postOf = (post) => {
     h("div", { className: "body" }, plain(post.text)));
 };
 
-const linksOf = (links) => links?.length > 0
-  && h("section", {}, h("h2", {}, "Where to check"), h("ul", { className: "links" }, links.map(({ label, url }) => h("li", {}, h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, plain(label)), " ", h("span", { className: "host" }, new URL(url).host), h("span", { className: "address" }, url)))));
+const linksOf = (links, heading = "Where to check") => links?.length > 0
+  && h("section", {}, h("h2", {}, heading), h("ul", { className: "links" }, links.map(({ label, url }) => h("li", {}, h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, plain(label)), " ", h("span", { className: "host" }, new URL(url).host), h("span", { className: "address" }, url)))));
 const noLinks = (links) => !links?.length && field("Source", "None linked");
 
 /** Runs `work` now and whenever something may have moved, for as long as the node is on the page. */
@@ -886,7 +886,8 @@ function decisions(entry) {
     ended?.length > 0 && [h("h3", {}, "After that"), h("ul", {}, ended)]);
 }
 
-const votumTitle = ({ request: r, problem }) => problem ? r.title || r.what || "A request that can't be shown"
+const votumTitle = ({ request: r, problem, altered }) => altered && !r.subject ? "A request that was changed in the log"
+  : problem ? r.title || r.what || "A request that can't be shown"
   : r.comment ? titleOf({ content: { type: "comment", channel: r.comment.channel, author: r.comment.post.author } })
   : r.message ? titleOf({ content: { type: "message", ...r.message } }) : r.title || r.what || "A request that can't be shown";
 
@@ -896,26 +897,30 @@ function votumArticle(item, about, ...more) {
   const title = h("h1", {}, plain(votumTitle(item)));
   const head = h("header", {}, h("p", { className: "meta" }, about, " · ", time(Date.parse(r.createdAt) || Date.now())), title, item.state && item.state !== "pending" && h("p", {}, pill({ ...item, votum: true })));
   if (item.problem) return h("article", { className: "request" }, head, h("p", { className: "banner bad" }, `${item.problem} It can't be answered here.`), more);
+  // What it says about its rule and its time may be what was changed, so it isn't repeated as a fact.
+  const altered = item.altered?.length > 0;
+  const asker = askersWordsOf(item);
 
   const overrule = r.asks === "overrule";
   // A message or a comment shows its text; what Votum records about it comes further down.
   const text = r.message || r.comment;
-  const record = [text && field("Title", plain(r.title)), field("What", plain(r.what ?? "")), field("Action", h("code", {}, plain(r.subject.action))), field("Target", h("code", {}, plain(r.subject.id))),
+  const record = [text && field("Title", plain(r.title)), field(asker("What", "what"), plain(r.what ?? "")), field("Action", h("code", {}, plain(r.subject.action))), field("Target", h("code", {}, plain(r.subject.id))),
     field("Exact version", h("code", {}, plain(r.subject.revision))), Object.keys(r.subject.attributes ?? {}).length > 0 && field("Details", h("code", {}, plain(JSON.stringify(r.subject.attributes))))];
   const content = r.comment ? commentOf(r.comment) : r.message ? contentOf({ type: "message", ...r.message })
     : h("section", { className: "card" }, h("dl", {}, record), !overrule && r.body && h("div", { className: "body" }, plain(r.body)));
   const warnings = warningsOf(r.warnings, VOTUM_WARNINGS, r.thread);
-  const says = (text || overrule) && r.body && h("section", { className: "says" }, h("h2", {}, "What Votum says"), h("p", { className: "lines" }, plain(r.body)));
+  const says = (text || overrule) && r.body && h("section", { className: "says" }, h("h2", {}, item.altered?.includes("body") ? "What this request says for Votum" : "What Votum says"), h("p", { className: "lines" }, plain(r.body)));
   const thread = threadOf(r.thread);
   const order = inOrder(r, content, thread);
   // The post comes before the comment under it.
   const post = r.comment && postOf(r.comment.post);
   const findings = r.findings.length > 0 && h("section", {}, h("h2", {}, "Findings"), h("ul", {}, r.findings.map((f) => h("li", {}, h("strong", {}, plain(f.title)), " · ", plain(`${f.seat} (${f.voter})`), `, score ${f.score}`, f.location && [" · ", h("code", {}, plain(f.location))], f.detail && h("p", {}, plain(f.detail))))));
-  const where = linksOf(r.links);
+  const where = linksOf(r.links, asker("Where to check", "links"));
   const article = h("article", { className: "request" }, head,
+    altered && alteredNotice(item.altered),
     overrule && h("p", { className: "banner wait" }, "The vote didn't let this through. The last word is yours: let it through anyway, or keep it blocked. Then this version can't go ahead without a person's approval, even if reviewers vote again."),
     r.comment && h("p", { className: "banner public" }, h("span", {}, h("strong", {}, "Public comment."), " It goes under somebody's post, where everyone can read it.")),
-    r.rules?.mode === "shadow" && h("p", { className: "banner wait" }, "This is a trial run in Votum. Nothing acts on the result."),
+    !altered && r.rules?.mode === "shadow" && h("p", { className: "banner wait" }, "This is a trial run in Votum. Nothing acts on the result."),
     warnings,
     // Before the message, because it can say that this may have been sent already.
     says,
@@ -923,16 +928,55 @@ function votumArticle(item, about, ...more) {
     post,
     order,
     !overrule && findings,
-    h("section", {}, h("h2", {}, "Why"), h("p", { className: "lines" }, plain(r.why ?? "Not explained")), h("dl", {},
-      r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, r.askedBy.verified ? " (checked by Votum)" : " (not checked)")),
+    h("section", {}, h("h2", {}, asker("Why", "why")), h("p", { className: "lines" }, plain(r.why ?? "Not explained")), h("dl", {},
+      r.askedBy && field("Asked by", plain(r.askedBy.name), h("span", { className: "meta" }, askedByNote(item))),
       r.contactType && field("Contact", plain(r.contactType.replace("-", " "))),
       r.newConversation && field("Conversation", "The app says there is none yet"),
-      r.ifRefused && field("If you refuse", plain(r.ifRefused)), field("Answer until", when(r.expiresAt)),
-      r.rules.deadlineAt !== undefined && field("The vote ends", r.rules.deadlineAt === null ? "No deadline" : when(r.rules.deadlineAt)), noLinks(r.links))),
+      r.ifRefused && field(asker("If you refuse", "ifRefused"), plain(r.ifRefused)), !altered && field("Answer until", when(r.expiresAt)),
+      !altered && r.rules.deadlineAt !== undefined && field("The vote ends", r.rules.deadlineAt === null ? "No deadline" : when(r.rules.deadlineAt)), noLinks(r.links))),
     !overrule && where,
     text && h("section", { className: "record" }, h("h2", {}, "What Votum records"), h("dl", {}, record)),
     more);
   return article;
+}
+
+/** What only whoever asks says. Nothing in Votum's log can confirm it. An older Votum doesn't name these fields. */
+const ASKERS_WORDS = ["why", "what", "ifRefused", "links", "askedBy"];
+const askersWordsOf = (item) => (label, name) => (item.askersWords ?? ASKERS_WORDS).includes(name) ? `${label}, says who asks` : label;
+/** Votum names the token that asked. If the request was changed, that may have been changed too. */
+const askedByNote = ({ request: { askedBy }, altered = [], askersWords = ASKERS_WORDS }) =>
+  askedBy.verified && !altered.includes("askedBy") ? " (the token that asked)" : askersWords.includes("askedBy") ? " (says who asks, not checked)" : " (not checked)";
+
+const ALTERED_WORDS = "This request was changed in the log. A yes to it doesn't count. Ask again, and check who can write the log.";
+const alteredNotice = (fields) => h("p", { className: "banner bad", role: "alert" },
+  h("span", {}, h("strong", {}, "Altered. "), `${ALTERED_WORDS} Changed: ${fields.join(", ")}.`));
+
+/** A request that says otherwise than its ballot. Votum sends only whom it asks, and takes only a no. */
+function votumAltered(item) {
+  const { requestHash, request: r, altered } = item;
+  const overrule = r.asks === "overrule";
+  const article = h("article", { className: "request" },
+    h("header", {}, h("p", { className: "meta" }, "Votum · changed in the log", " · ", time(Date.parse(r.createdAt) || Date.now())), h("h1", {}, votumTitle(item))),
+    alteredNotice(altered),
+    h("section", { className: "record" }, h("dl", {},
+      field("Asks", plain(r.person ?? "")), field("For", overrule ? "The last word: let it through or keep it blocked" : `A vote for the seat ${plain(r.seat ?? "")}`),
+      field("Ballot", h("code", {}, plain(r.ballotId ?? ""))), field("Changed", plain(altered.join(", "))), field("Request", h("code", {}, requestHash)))),
+    h("p", {}, "What it says isn't shown, because it can't be trusted. You can't approve it. You can refuse it."));
+  const reason = h("textarea", { name: "reason", rows: 2, maxLength: 2000, required: !overrule });
+  const refuse = press(async () => {
+    const body = { choice: "reject", ...(reason.value.trim() && { reason: reason.value.trim() }) };
+    const proof = await sign(await post(`/api/votum/${requestHash}/challenge`, body));
+    await post(`/api/votum/${requestHash}/answer`, { ...body, proof });
+    answered(requestHash);
+    go("/");
+    notice("Votum has your no.");
+  });
+  const actions = actionBar();
+  actions.append(h("form", { onsubmit: refuse },
+    h("label", {}, overrule ? "Why? Votum gets this answer. You may leave it empty." : "Why? Votum gets this answer.", reason),
+    h("div", { className: "buttons" }, h("button", { className: "danger" }, overrule ? "Keep it blocked" : "Refuse")),
+    h("p", { className: "meta" }, "Votum checks the answer itself, so your passkey is needed.")));
+  return h("div", { className: "answering" }, article, actions);
 }
 
 /** A request that waits for this person. The answer goes back to Votum. */
@@ -983,10 +1027,12 @@ const VOTED = { approve: "Approved", reject: "Refused", abstain: "Abstained", ov
 async function votumPage(hash) {
   const item = await api("GET", `/api/votum/${hash}`);
   const { request: r, decision, usedAt, result, refusedUses } = item;
+  const yes = decision && decision.choice !== "reject";
   const lines = [
     decision ? h("li", {}, r.asks === "overrule" && decision.choice === "reject" ? saidNo(decision.person) : `${VOTED[decision.choice] ?? decision.choice} by ${decision.person}`, ", ", moment(decision.at), decision.acknowledged?.length > 0 && ` (accepted: ${decision.acknowledged.join(", ")})`, decision.reason && [": ", plain(decision.reason)])
       : h("li", {}, item.state === "pending" ? `Waiting for ${r.person}` : `${r.person} was asked and did not answer`),
-    decision?.choice === "approve" && (r.comment ? LAPSED_COMMENT : LAPSED)[item.state] && h("li", {}, `The approval no longer counts: ${(r.comment ? LAPSED_COMMENT : LAPSED)[item.state]}.`),
+    yes && item.altered ? h("li", {}, "This answer doesn't count, because the request was altered.")
+      : decision?.choice === "approve" && (r.comment ? LAPSED_COMMENT : LAPSED)[item.state] && h("li", {}, `The approval no longer counts: ${(r.comment ? LAPSED_COMMENT : LAPSED)[item.state]}.`),
     usedAt && h("li", {}, "Used by the app, ", moment(usedAt)),
     result && h("li", {}, `Result: ${result.outcome}, `, moment(result.at), result.note && [": ", plain(result.note)], result.reference && [" · ", h("code", {}, plain(result.reference))]),
     refusedUses.map((refused) => h("li", {}, "The app tried to use it, ", moment(refused.at), `. Refused, because ${REFUSED_USES[refused.code] ?? refused.code}.`)),
@@ -994,7 +1040,7 @@ async function votumPage(hash) {
   const { policy, mode, round } = r.rules ?? {};
   return h("div", { className: "single" }, h("p", {}, h("a", { href: "/history" }, "Back to history")), votumArticle(item, "Votum",
     h("section", { className: "record" }, h("h2", {}, "What happened"), h("ul", {}, lines)),
-    policy && h("section", { className: "record" }, h("h2", {}, "Rules"), h("dl", {}, field("Policy", plain(policy.id), ` version ${policy.version}, ${mode === "live" ? "live" : "trial run"}`), round && field("Round", String(round)),
+    policy && h("section", { className: "record" }, h("h2", {}, "Rules"), h("dl", {}, !item.altered && [field("Policy", plain(policy.id), ` version ${policy.version}, ${mode === "live" ? "live" : "trial run"}`), round && field("Round", String(round))],
       field("Ballot", h("code", {}, plain(r.ballotId))), field("Request", h("code", {}, hash))))));
 }
 
@@ -1112,7 +1158,7 @@ const dayEnd = (value) => { if (!value) return; const day = new Date(`${value}T0
 async function historyPage() {
   const changed = () => { clearTimeout(typing); typing = setTimeout(refill, 250); };
   const search = h("input", { type: "search", name: "search", placeholder: "Name, text or kind", oninput: changed });
-  const states = { ...STATES, ...(me.votum && { abstained: VOTUM_STATES.abstained, overruled: VOTUM_STATES.overruled, replaced: "Edited or replaced" }) };
+  const states = { ...STATES, ...(me.votum && { abstained: VOTUM_STATES.abstained, overruled: VOTUM_STATES.overruled, replaced: "Edited or replaced", altered: VOTUM_STATES.altered }) };
   const choose = (name, all, values) => h("select", { name, onchange: () => refill() }, h("option", { value: "" }, all), values.map(([value, text]) => h("option", { value }, text)));
   const state = choose("state", "All", Object.entries(states));
   const from = h("input", { type: "date", name: "from", onchange: () => refill() });
@@ -1142,6 +1188,7 @@ async function historyPage() {
     return h("li", {}, h("a", { href: row.href },
       h("span", { className: "what" }, plain(titleOf(row))), pill(row),
       h("span", { className: "meta" }, row.content.type === "comment" && publicTag(), row.votum ? h("span", { className: "tag" }, "Votum") : `${row.app} · `, `${nameOf(KINDS, row.kind)} · `, time(row.at), how,
+        row.altered && ` · altered: ${row.altered.join(", ")}`,
         row.usedBy && row.usedBy !== row.app && ` · used by ${row.usedBy}`)));
   };
   const fill = async (before) => {
