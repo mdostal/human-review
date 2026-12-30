@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process";
-import { mkdirSync, openSync, writeFileSync } from "node:fs";
+import { execFile, spawn } from "node:child_process";
+import { existsSync, mkdirSync, openSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -37,31 +37,75 @@ export function openBrowser(url: string, env: NodeJS.ProcessEnv = process.env): 
   });
 }
 
-/** Whether a Human Review answers on this port, and whether it is set up. */
+/**
+ * Whether Human Review answers on this port, and whether it is set up. It is recognised by the Human-Review-API header
+ * on /health, which both the set-up service and the setup page send; any other program on the port is not Human Review.
+ * A program that copies the header on purpose can't be told apart this way (see SECURITY.md).
+ */
 export async function running(port: number): Promise<{ setup: "needed" | "done" } | null> {
   try {
-    const response = await fetch(`http://localhost:${port}/api/setup`, { signal: AbortSignal.timeout(2000) });
-    if (response.status === 404 || response.status === 403) return { setup: "done" };
-    const body = await response.json() as { setup?: string };
-    return { setup: body.setup === "needed" ? "needed" : "done" };
+    const response = await fetch(`http://localhost:${port}/health`, { signal: AbortSignal.timeout(2000) });
+    if (!response.headers.get("Human-Review-API")) return null;
+    const body = await response.json().catch(() => null) as { error?: { code?: string } } | null;
+    return { setup: body?.error?.code === "not-set-up" ? "needed" : "done" };
   } catch {
     return null;
   }
 }
 
+/** Whether a program answers on this port at all, Human Review or not. */
+export async function portTaken(port: number): Promise<boolean> {
+  try {
+    await fetch(`http://localhost:${port}/`, { signal: AbortSignal.timeout(2000) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Stops the service that answers on this port, if it is the one `serve` noted in service.pid. Returns false when there
+ * is no such note, or the process it names isn't a human-review serve, so that nothing else is ever stopped.
+ */
+export async function stopService(home: string, port: number): Promise<boolean> {
+  const file = join(home, "service.pid");
+  const pid = existsSync(file) ? Number(readFileSync(file, "utf8").trim()) : NaN;
+  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
+  if (process.platform !== "win32") {
+    const command = await new Promise<string>((resolve) => {
+      execFile("ps", ["-o", "command=", "-p", String(pid)], (error, stdout) => resolve(error ? "" : stdout));
+    });
+    if (!/\bcli\.ts serve\b/.test(command)) return false;
+  }
+  try {
+    process.kill(pid, "SIGTERM");
+  } catch {
+    return false;
+  }
+  for (let tries = 0; tries < 50; tries += 1) {
+    if (!await running(port)) return true;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return false;
+}
+
 /** Starts `human-review serve` on its own, so that it keeps running after this terminal closes. Its output goes to service.log. */
 export async function startService(home: string, port: number): Promise<number> {
   mkdirSync(home, { recursive: true, mode: 0o700 });
-  const out = openSync(join(home, "service.log"), "a", 0o600);
+  const log = join(home, "service.log");
+  const out = openSync(log, "a", 0o600);
+  const from = statSync(log).size;
   const child = spawn(process.execPath, [join(import.meta.dirname, "cli.ts"), "serve", "--port", String(port)], {
     stdio: ["ignore", out, out], detached: true, cwd: home, env: { ...process.env, HUMAN_REVIEW_HOME: home },
   });
   child.unref();
-  writeFileSync(join(home, "service.pid"), `${child.pid}\n`, { mode: 0o600 });
   for (let tries = 0; tries < 50; tries += 1) {
     if (await running(port)) return child.pid!;
     if (child.exitCode !== null) break;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  throw new Error(`The service didn't start. See ${join(home, "service.log")}.`);
+  if (readFileSync(log).subarray(from).toString().includes("EADDRINUSE")) {
+    throw new Error(`Port ${port} is in use by another program. Run human-review start --port ${port + 1}.`);
+  }
+  throw new Error(`The service didn't start. See ${log}.`);
 }

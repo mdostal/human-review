@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -8,7 +8,8 @@ import { promisify } from "node:util";
 import { writeConfig } from "../src/config.ts";
 import { Passkeys, makeCode, readPasskeys } from "../src/passkeys.ts";
 import { setupHandler } from "../src/setup.ts";
-import { AGENT_MARKERS, agentTerminal } from "../src/start.ts";
+import { loginEntry, loginFile, loginOff, loginOn } from "../src/login.ts";
+import { AGENT_MARKERS, agentTerminal, running, startService, stopService } from "../src/start.ts";
 import { authenticator } from "./authenticator.ts";
 import { MINUTE, OWNER, tempDir } from "./helpers.ts";
 import { freePort } from "./service.ts";
@@ -123,8 +124,12 @@ test("start: the code goes only to the browser, and finishing setup signs the ow
     if (pid) try { process.kill(pid); } catch {}
   });
 
-  const started = await run(process.execPath, [CLI, "start", "--port", String(port)], { env: personEnv(home, { HUMAN_REVIEW_BROWSER: browser }) });
+  const loginFile = join(tools, "login-entry");
+  const started = await run(process.execPath, [CLI, "start", "--port", String(port)], { env: personEnv(home, { HUMAN_REVIEW_BROWSER: browser, HUMAN_REVIEW_LOGIN_FILE: loginFile }) });
   assert.match(started.stdout, /browser opened the setup page/);
+  assert.match(started.stdout, /^It starts when you log in\. To stop that: human-review login off$/m);
+  // Each system writes its own format (a plist, a desktop entry, a .cmd); all of them run serve on this port.
+  assert.match(readFileSync(loginFile, "utf8").replace(/<[^>]+>/g, " "), new RegExp(`serve\\W+--port\\W+${port}\\b`));
   const link = new URL((await lastOpened(opened)).trim());
   assert.equal(link.origin + link.pathname + link.search, `${origin}/setup`, "the code is only after #");
   const code = new URLSearchParams(link.hash.slice(1)).get("code")!;
@@ -148,13 +153,86 @@ test("start: the code goes only to the browser, and finishing setup signs the ow
   assert.equal(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).owner, OWNER);
 
   // Running start again opens the page and makes no new code.
-  const again = await run(process.execPath, [CLI, "start", "--port", String(port)], { env: personEnv(home, { HUMAN_REVIEW_BROWSER: browser }) });
+  const again = await run(process.execPath, [CLI, "start", "--port", String(port)], { env: personEnv(home, { HUMAN_REVIEW_BROWSER: browser, HUMAN_REVIEW_LOGIN_FILE: loginFile }) });
   assert.match(again.stdout, /is set up/);
   assert.equal((await lastOpened(opened, 2)).trim(), origin);
 
   for (const [where, text] of [["start's output", started.stdout + started.stderr + again.stdout + again.stderr], ...["service.log", "log.jsonl", "enrol-codes.json", "config.json"].map((file) => [file, readFileSync(join(home, file), "utf8")])]) {
     assert.ok(!text.includes(code), `the code is in ${where}`);
   }
+});
+
+test("start at login: an entry for each system that runs serve with these files, and off stays off", (t) => {
+  const home = tempDir(t);
+  const user = "/Users/ann";
+  assert.equal(loginFile({ platform: "darwin", home, user, env: {} }), "/Users/ann/Library/LaunchAgents/io.github.mdostal.human-review.plist");
+  assert.equal(loginFile({ platform: "linux", home, user, env: {} }), "/Users/ann/.config/autostart/human-review.desktop");
+  assert.match(loginFile({ platform: "win32", home, user, env: { APPDATA: "C:\\Users\\ann\\AppData\\Roaming" } }), /Startup.human-review\.cmd$/);
+
+  const mac = loginEntry({ platform: "darwin", home: "/Users/ann/R&D" }, 7806, "/usr/local/bin/node", "/opt/hr/src/cli.ts");
+  assert.match(mac, /<string>\/usr\/local\/bin\/node<\/string>\s*<string>\/opt\/hr\/src\/cli\.ts<\/string>\s*<string>serve<\/string>\s*<string>--port<\/string>\s*<string>7806<\/string>/);
+  assert.match(mac, /<key>HUMAN_REVIEW_HOME<\/key><string>\/Users\/ann\/R&amp;D<\/string>/);
+  const linux = loginEntry({ platform: "linux", home: "/home/ann/a b" }, 7806, "/usr/bin/node", "/opt/h$r/cli.ts");
+  assert.match(linux, /^Exec=env "HUMAN_REVIEW_HOME=\/home\/ann\/a b" "\/usr\/bin\/node" "\/opt\/h\\\$r\/cli\.ts" "serve" "--port" "7806"$/m);
+  const windows = loginEntry({ platform: "win32", home: "C:\\hr" }, 7806, "C:\\node\\node.exe", "C:\\hr\\cli.ts");
+  assert.equal(windows, '@echo off\r\nset "HUMAN_REVIEW_HOME=C:\\hr"\r\nstart "Human Review" /min "C:\\node\\node.exe" "C:\\hr\\cli.ts" "serve" "--port" "7806"\r\n');
+  assert.throws(() => loginEntry({ platform: "win32", home: "C:\\100%" }, 7806, "node.exe", "cli.ts"), /can't start at login/);
+
+  const file = join(tempDir(t), "entry");
+  const login = { home, env: { HUMAN_REVIEW_LOGIN_FILE: file } };
+  assert.equal(loginOn(login, 7806), file);
+  assert.ok(existsSync(file));
+  loginOff(login);
+  assert.ok(!existsSync(file));
+  assert.equal(loginOn(login, 7806), null, "start doesn't turn it on again");
+  assert.ok(!existsSync(file));
+  assert.equal(loginOn(login, 7806, { force: true }), file, "login on does");
+});
+
+test("start: a port in use by another program is named, and nothing is set up on it", async (t) => {
+  const home = tempDir(t);
+  const port = await freePort();
+  // Another program that answers 404 and JSON, as many do. It is not Human Review.
+  const other = createServer((_, response) => { response.writeHead(404, { "Content-Type": "application/json" }).end('{"setup":"done"}'); });
+  await new Promise<void>((resolve) => { other.listen(port, "127.0.0.1", resolve); });
+  t.after(() => { other.closeAllConnections(); other.close(); });
+  assert.equal(await running(port), null);
+  await assert.rejects(startService(home, port), { message: `Port ${port} is in use by another program. Run human-review start --port ${port + 1}.` });
+
+  const tools = tempDir(t);
+  const opened = join(tools, "opened.txt");
+  // A browser that writes down what it was asked to open, so that "no browser" is a real check. Windows has no sh.
+  const browser = join(tools, "browser.sh");
+  writeFileSync(browser, `#!/bin/sh\nprintf '%s\\n' "$1" >> '${opened}'\n`);
+  chmodSync(browser, 0o755);
+  const env = personEnv(home, { HUMAN_REVIEW_BROWSER: process.platform === "win32" ? join(tools, "no-browser") : browser, HUMAN_REVIEW_LOGIN_FILE: join(tools, "login-entry") });
+  const failed = await run(process.execPath, [CLI, "start", "--port", String(port)], { env }).catch((error) => error);
+  assert.equal(failed.code, 1);
+  assert.match(failed.stderr, new RegExp(`Port ${port} is in use by another program\\. Run human-review start --port ${port + 1}\\.`));
+  assert.doesNotMatch(failed.stdout, /setup page/);
+  assert.ok(!existsSync(join(tools, "login-entry")), "no start at login");
+  assert.ok(!existsSync(join(home, "enrol-codes.json")), "no setup code");
+  assert.ok(!existsSync(opened), "no browser");
+});
+
+test("stopping: only the serve noted in service.pid is stopped, and its note goes with it", { skip: process.platform === "win32" }, async (t) => {
+  const home = tempDir(t);
+  const port = await freePort();
+  // A note that names another program stops nothing.
+  const sleeper = spawn("sleep", ["30"], { stdio: "ignore" });
+  t.after(() => sleeper.kill());
+  writeFileSync(join(home, "service.pid"), `${sleeper.pid}\n`);
+  assert.equal(await stopService(home, port), false);
+  assert.equal(sleeper.exitCode, null, "the other program still runs");
+
+  const pid = await startService(home, port);
+  t.after(() => { try { process.kill(pid); } catch {} });
+  assert.deepEqual(await running(port), { setup: "needed" });
+  assert.equal(readFileSync(join(home, "service.pid"), "utf8").trim(), String(pid), "serve notes itself");
+  assert.equal(await stopService(home, port), true);
+  assert.equal(await running(port), null);
+  for (let tries = 0; tries < 50 && existsSync(join(home, "service.pid")); tries += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(!existsSync(join(home, "service.pid")), "the note is removed when it stops");
 });
 
 test("after a move with the built-in check, start opens the owner's passkey page at the new address", { skip: process.platform === "win32" }, async (t) => {
