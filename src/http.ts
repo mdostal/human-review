@@ -440,7 +440,7 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
       const person = personOf(request);
       return person
         ? { person, owner: person === core.settings.owner, logBroken: !core.healthy, ...stops(unknownStop()), pushKey: push.publicKey, push: push.has(person), votum: !!votum, portunus: !!portunus, mail: mailer?.statusOf(person) ?? null }
-        : { person: null };
+        : { person: null, passkeys: verifier.invite ? "built-in" : "other" };
     } },
     { method: "POST", path: "/api/enrol/begin", who: "anyone", run: ({ body }) => {
       const input = object({ person: line(200), code: line(100) })(body, "enrolment");
@@ -468,6 +468,14 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
       sessions.set(sha256(token), { person, until: now() + SESSION_LASTS, provedAt: now() });
       setCookie(response, token, SESSION_LASTS / 1000);
       return { person };
+    } },
+    { method: "POST", path: "/api/sample/challenge", who: "person", run: async ({ person }) => {
+      const nonce = newNonce(person, appNonces);
+      return { nonce, ...await challengeFor(payloads.sample(person, nonce), person) };
+    } },
+    { method: "POST", path: "/api/sample", who: "person", run: async ({ person, body }) => {
+      await prove(payloads.sample(person, takeNonce(String(body?.nonce), person, appNonces)), person, body?.proof);
+      return { approved: true };
     } },
     { method: "POST", path: "/api/sign-out", who: "anyone", run: ({ request, response }) => {
       sessions.delete(sha256(cookieOf(request) ?? ""));

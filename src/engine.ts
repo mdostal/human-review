@@ -62,6 +62,8 @@ export const payloads = {
     acknowledged: p.acknowledged?.length ? [...p.acknowledged].sort() : undefined,
   }),
   signIn: (person: string, nonce: string) => ({ purpose: "human-review.sign-in/1", person, nonce }),
+  /** The practice approval at the end of setup. Nothing is sent and nothing goes into the log. */
+  sample: (person: string, nonce: string) => ({ purpose: "human-review.sample/1", person, nonce }),
   settings: (person: string, settings: Settings, replaces: string) => ({ purpose: "human-review.settings/1", person, settings, replaces }),
   app: (person: string, name: string, kinds: string[], nonce: string, computer?: string) => ({ purpose: "human-review.app/1", person, name, kinds, nonce, computer }),
   removeApp: (person: string, appId: string) => ({ purpose: "human-review.remove-app/1", person, appId }),
