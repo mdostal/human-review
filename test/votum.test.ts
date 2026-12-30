@@ -179,6 +179,45 @@ const all = async (person: any, query: Record<string, string> = {}) => {
   return rows;
 };
 
+test("Votum: an altered request is listed with whom it asks and what was changed, and takes only a no", async (t) => {
+  const fake = await fakeVotum(t);
+  const { signIn } = await service(t, { votum: fake.votum });
+  const kept = fake.add(votumRequest());
+  const altered = fake.alter(votumRequest({ title: "Changed in the log" }), ["rules", "title"]);
+  const olive = await signIn();
+  const { requests } = (await olive.call("GET", "/api/queue")).body.votum;
+  assert.deepEqual(requests.map(({ requestHash, altered }: any) => [requestHash, altered]), [[kept.requestHash, undefined], [altered.requestHash, ["rules", "title"]]]);
+  const [, notice] = requests;
+  assert.deepEqual([notice.request.person, notice.request.ballotId, notice.request.seat, notice.request.title, notice.mustAccept], [OWNER, "b1", "owner", undefined, []], "only whom it asks, never what it says");
+  assert.deepEqual(requests[0].askersWords, ["why", "what", "ifRefused", "links", "askedBy"]);
+  const path = `/api/votum/${altered.requestHash}`;
+  for (const choice of ["approve", "abstain"]) {
+    const refused = await olive.call("POST", `${path}/challenge`, { choice, reason: "x" });
+    assert.deepEqual(code(refused), [409, "request-altered"]);
+    assert.equal(refused.body.error.message, "This request was changed in the log. A yes to it doesn't count. Ask again, and check who can write the log.");
+  }
+  const body = { choice: "reject", reason: "Somebody changed it" };
+  const { proof } = await olive.proofFor(`${path}/challenge`, body);
+  assert.equal((await olive.call("POST", `${path}/answer`, { ...body, proof })).body.recorded, true);
+  assert.equal(fake.calls.filter(({ path }) => path === "POST /v1/human-decisions").at(-1)!.body.choice, "reject");
+  const page = (await olive.call("GET", path)).body;
+  assert.deepEqual(page.altered, ["rules", "title"]);
+});
+
+test("Votum: an older one, without altered requests or the asker's words, works as before", async (t) => {
+  const fake = await fakeVotum(t);
+  fake.old = true;
+  const { signIn } = await service(t, { votum: fake.votum });
+  const { requestHash } = fake.add(votumRequest());
+  const olive = await signIn();
+  const { requests } = (await olive.call("GET", "/api/queue")).body.votum;
+  assert.deepEqual(requests.map((item: any) => [item.requestHash, item.altered]), [[requestHash, undefined]]);
+  assert.deepEqual(requests[0].askersWords, ["why", "what", "ifRefused", "links", "askedBy"], "what Votum always meant by them");
+  fake.old = false;
+  fake.askersWords = ["why"];
+  assert.deepEqual((await olive.call("GET", "/api/queue")).body.votum.requests[0].askersWords, ["why"], "a newer Votum says which they are");
+});
+
 test("history: both kinds in time order, page by page, with search, state and a detail page", async (t) => {
   const fake = await fakeVotum(t);
   fake.pageSize = 7;
@@ -322,6 +361,10 @@ test("one push for each request of Votum, also for one that came while Human Rev
   await during();
   assert.deepEqual(pushed, [first, second, whileOff, comment]);
   assert.doesNotMatch(readFileSync(fake.seen, "utf8"), /happy|hiring|sam|example\.com/i, "a push never carries a comment");
+  const altered = fake.alter(votumRequest(), ["body"]).requestHash;
+  await during();
+  await during();
+  assert.deepEqual(pushed, [first, second, whileOff, comment, altered], "an altered request is pushed once, too");
 });
 
 test("hidden characters: the service, the page and Votum find the same ones", () => {

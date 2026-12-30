@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { hashOf } from "../src/canonical.ts";
-import { Votum } from "../src/votum.ts";
+import { ASKERS_WORDS, Votum } from "../src/votum.ts";
 import { OWNER, tempDir } from "./helpers.ts";
 
 /** Votum's calls with made-up answers, on a real private socket. `calls` holds what Human Review sent. */
@@ -17,7 +17,13 @@ export async function fakeVotum(t: TestContext) {
   const items: any[] = [];
   const kit = {
     items, calls: [] as { path: string; body: any }[], old: false, down: false, slow: 0, loses: false, cantRefuse: false, checkFailed: false, stopped: null as { at: string; by: string } | null, pageSize: 50,
+    /** What Votum says only the asker says. An older Votum sends neither this nor `altered`. */
+    askersWords: ASKERS_WORDS as string[],
     config: { socket, tokenFile }, votum: new Votum({ socket, tokenFile }), seen: join(dir, "votum-seen.json"),
+    /** Files a request that says otherwise than its ballot, as somebody who can write the log might. */
+    alter(request: any, altered: string[], past: object = {}) {
+      return kit.add(request, { state: "altered", altered, ...past });
+    },
     /** Files a request, newest last. */
     add(request: any, past: object = {}) {
       const item = { requestHash: hashOf(request), request, state: "pending", refusedUses: [], ...past };
@@ -27,13 +33,21 @@ export async function fakeVotum(t: TestContext) {
   };
   const answer = (method: string, url: URL, body: any): any => {
     if (method === "GET" && url.pathname === "/v1/human-requests") {
-      return { requests: items.filter(({ state }) => state === "pending").map(({ requestHash, request }) => ({ requestHash, person: request.person, title: request.title, createdAt: request.createdAt })) };
+      const requests = items.filter(({ state }) => state === "pending").map(({ requestHash, request }) => ({ requestHash, person: request.person, title: request.title, createdAt: request.createdAt }));
+      if (kit.old) return { requests };
+      const altered = items.filter(({ state }) => state === "altered").map(({ requestHash, request: r, altered, createdAt }) =>
+        ({ requestHash, asks: r.asks, ballotId: r.ballotId, seat: r.seat, person: r.person, createdAt: createdAt ?? r.createdAt, altered, message: ALTERED_MESSAGE }));
+      return { requests, altered, askersWords: kit.askersWords };
     }
     const hash = /^\/v1\/human-requests\/(\w+)$/.exec(url.pathname)?.[1];
-    if (hash) return items.find((item) => item.requestHash === hash);
+    if (hash) {
+      const item = items.find((item) => item.requestHash === hash);
+      return item?.state === "altered" ? { error: { code: "request-altered", message: ALTERED_MESSAGE } } : item && (kit.old ? item : { ...item, askersWords: kit.askersWords });
+    }
     if (url.pathname === "/v1/human-decisions") {
       if (kit.checkFailed && ["approve", "overrule"].includes(body.choice)) return { error: { code: "check-failed", message: "A check fails." } };
       const item = items.find((item) => item.requestHash === body.requestHash);
+      if (item.state === "altered" && body.choice !== "reject") return { error: { code: "request-altered", message: ALTERED_MESSAGE } };
       if (kit.cantRefuse && item.request.asks === "overrule" && body.choice === "reject") return { error: { code: "wrong-choice", message: "This request asks for overrule, not reject." } };
       Object.assign(item, { state: { approve: "approved", reject: "denied", abstain: "abstained", overrule: "overruled" }[body.choice as string],
         decision: { choice: body.choice, person: body.person, at: body.decidedAt, reason: body.reason, acknowledged: body.acknowledged } });
@@ -68,6 +82,7 @@ export async function fakeVotum(t: TestContext) {
   return kit;
 }
 
+const ALTERED_MESSAGE = "This request doesn't say what its ballot does. Only a no to it counts.";
 const HASH = "a".repeat(64);
 export function votumRequest(over: any = {}) {
   const createdAt = over.createdAt ?? new Date(Date.now() - 60_000).toISOString();
