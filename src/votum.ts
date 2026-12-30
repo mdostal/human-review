@@ -7,8 +7,11 @@ import { Refusal, invalid } from "./errors.ts";
 import { watchList } from "./watch.ts";
 import { boolean, integer, line, list, object, oneOf, optional, sha256Hex, text, webLink } from "./validate.ts";
 
-/** `problem` says why this one can't be answered here. It is still shown, so that nobody waits for it in vain. */
-export type VotumRequest = { requestHash: string; request: Record<string, any>; problem?: string };
+/**
+ * `problem` says why this one can't be answered here. It is still shown, so that nobody waits for it in vain.
+ * `altered` names the fields in which it says otherwise than its ballot: Votum then sends only whom it asks, and takes only a no.
+ */
+export type VotumRequest = { requestHash: string; request: Record<string, any>; problem?: string; altered?: string[] };
 
 /** One request and what became of it. Times are in milliseconds, as in Human Review's own requests. */
 export type VotumPast = VotumRequest & {
@@ -18,6 +21,12 @@ export type VotumPast = VotumRequest & {
   result?: { outcome: string; note?: string; reference?: string; at: number };
   refusedUses: { code: string; at: number }[];
 };
+
+/** What only whoever asks says, so nothing in the log can confirm it. An older Votum doesn't name them, and these are its fields. */
+export const ASKERS_WORDS = ["why", "what", "ifRefused", "links", "askedBy"];
+/** Votum's code for a request that says otherwise than its ballot. */
+export const ALTERED = "request-altered";
+export const ALTERED_WORDS = "This request was changed in the log. A yes to it doesn't count. Ask again, and check who can write the log.";
 
 const MESSAGE = "votum.human-request/2";
 const COMMENT = "votum.human-request/3";
@@ -103,20 +112,28 @@ export class Votum {
   #socket: string;
   #tokenFile: string;
   #seen = new Map<string, VotumRequest>();
+  #askersWords = ASKERS_WORDS;
 
   constructor({ socket, tokenFile }: { socket: string; tokenFile: string }) {
     this.#socket = socket;
     this.#tokenFile = tokenFile;
   }
 
+  /** What waits for an answer, the altered ones last. An older Votum sends no `altered`. */
   async list(): Promise<VotumRequest[]> {
-    const { requests } = await this.#call("GET", "/v1/human-requests");
-    if (!Array.isArray(requests)) throw unavailable("gave an unexpected answer");
+    const { requests, altered = [], askersWords } = await this.#call("GET", "/v1/human-requests");
+    if (!Array.isArray(requests) || !Array.isArray(altered)) throw unavailable("gave an unexpected answer");
     const seen = new Map<string, VotumRequest>();
     for (const listed of requests) seen.set(listed.requestHash, this.#seen.get(listed.requestHash) ?? await this.#fetch(listed));
     // A request never changes, so each one is fetched once.
     this.#seen = seen;
-    return [...seen.values()];
+    if (Array.isArray(askersWords) && askersWords.every((name) => typeof name === "string")) this.#askersWords = askersWords;
+    return [...seen.values(), ...altered.map(alteredOf)];
+  }
+
+  /** The fields of a request that only whoever asks fills in, as Votum last named them. */
+  get askersWords(): string[] {
+    return this.#askersWords;
   }
 
   async #fetch({ requestHash, person, title, createdAt }: any): Promise<VotumRequest> {
@@ -153,7 +170,7 @@ export class Votum {
     if (stopped !== true) throw unavailable("gave an unexpected answer");
   }
 
-  /** Calls `found` once for each request, so that the person gets a push. See watchList. */
+  /** Calls `found` once for each request, an altered one too, so that the person gets a push. See watchList. */
   watch(file: string, found: (request: VotumRequest) => void, seconds = 15): () => void {
     return watchList("votum", () => this.list(), file, found, seconds);
   }
@@ -163,6 +180,7 @@ export class Votum {
       if (error.code === "check-failed") {
         throw new Refusal("check-failed", "Not approved. A check failed since you were asked, so the app has to ask again with a new request. You can still refuse this one.");
       }
+      if (error.code === ALTERED) throw new Refusal(ALTERED, ALTERED_WORDS);
       if (error.code === "wrong-choice" && decision.choice === "reject") {
         throw new Refusal("wrong-choice", "This version of Votum can't record a no yet. Your no was not recorded.");
       }
@@ -191,7 +209,7 @@ export class Votum {
           try {
             const json = JSON.parse(text);
             if (answer.statusCode! < 300) resolve(json);
-            else reject(new Refusal(json.error.code, `Votum: ${json.error.message}`, answer.statusCode! < 500 ? answer.statusCode! : 502));
+            else reject(new Refusal(json.error.code, json.error.code === ALTERED ? ALTERED_WORDS : `Votum: ${json.error.message}`, answer.statusCode! < 500 ? answer.statusCode! : 502));
           } catch {
             reject(unavailable("gave an answer that isn't JSON"));
           }
@@ -226,10 +244,26 @@ const tooOld = (what: string) => (error: any): never => {
   throw error.status === 404 ? unavailable(`${what}. It may need an update`) : error;
 };
 
-function pastOf({ requestHash, request = {}, state, decision, use, result, refusedUses = [] }: any): VotumPast {
+/** Votum sends only whom an altered request asks, not its words: they can't be trusted. */
+function alteredOf({ requestHash, asks, ballotId, seat, person, createdAt, altered }: any): VotumRequest {
+  if (!/^[0-9a-f]{64}$/.test(requestHash)) throw unavailable("gave an unexpected answer");
+  const words = (value: unknown) => typeof value === "string" ? value : undefined;
+  return {
+    requestHash, request: { asks: asks === "overrule" ? "overrule" : "vote", ballotId: words(ballotId), seat: words(seat) ?? null, person: words(person), createdAt: words(createdAt) },
+    altered: alteredFields(altered),
+  };
+}
+
+/** The names of the fields that differ. Even if Votum names none, the request stays altered. */
+const alteredFields = (value: unknown): string[] => {
+  const names = Array.isArray(value) ? value.filter((name) => typeof name === "string").map((name) => name.slice(0, 60)) : [];
+  return names.length ? names : ["unknown"];
+};
+
+function pastOf({ requestHash, request = {}, state, altered, decision, use, result, refusedUses = [] }: any): VotumPast {
   const at = (time: string) => Date.parse(time);
   return {
-    requestHash, request, state, problem: problemOf(requestHash, request),
+    requestHash, request, state, problem: problemOf(requestHash, request), ...(altered !== undefined && !(Array.isArray(altered) && !altered.length) && { altered: alteredFields(altered) }),
     decision: decision && { ...decision, at: at(decision.at) },
     usedAt: use && at(use.at),
     result: result && { ...result, at: at(result.at) },
