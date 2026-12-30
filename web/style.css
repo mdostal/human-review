@@ -91,6 +91,12 @@ body:has(.actions) #notice:not(:has(.bad)) { position: static; }
 .narrow > p > a, .single > p > a { display: inline-flex; align-items: center; min-height: 44px; }
 .narrow code { font-size: var(--hr-text-sm); }
 .lead { font-size: var(--hr-text-lg); color: var(--hr-muted); }
+.narrow.wide { max-width: 640px; }
+.narrow > .step { margin-bottom: calc(-1 * var(--hr-space-4)); }
+.next { list-style: none; padding: 0; display: grid; gap: var(--hr-space-3); }
+.next li { padding: var(--hr-space-3) var(--hr-space-4); border: 1px solid var(--hr-border); border-radius: var(--hr-radius-md); background: var(--hr-card); }
+.next a { font-weight: 600; }
+.next small { display: block; color: var(--hr-muted); }
 .empty { display: grid; align-content: start; justify-items: center; gap: var(--hr-space-3); padding: var(--hr-space-16) 0; text-align: center; }
 .empty > img { width: 96px; height: auto; margin-bottom: var(--hr-space-3); }
 .empty > p { max-width: 36ch; color: var(--hr-muted); }

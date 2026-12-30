@@ -22,11 +22,11 @@ Passkeys belong to one address. If you change the way later, everyone sets up a 
 1. Install [Tailscale](https://tailscale.com/download) on this computer and sign in.
 2. Run `tailscale serve --bg 7806`. It prints the address, such as `https://computer.example.ts.net`. If it says that HTTPS isn't on for your tailnet, follow the link it prints to turn it on.
 3. Check that Funnel is off for it: `tailscale funnel status` must not list this address. Funnel would share the page with the whole internet.
-4. Tell Portunus the address in `~/.portunus/passkey-config.json`: `{"rp_id": "computer.example.ts.net", "origins": ["https://computer.example.ts.net"]}`.
+4. If you use Portunus, tell it the address in `~/.portunus/passkey-config.json`: `{"rp_id": "computer.example.ts.net", "origins": ["https://computer.example.ts.net"]}`. With Human Review's own passkey check, the default, skip this.
 5. Give Human Review the address: `human-review init --origin https://computer.example.ts.net ...` the first time, or `human-review move --origin https://computer.example.ts.net` if it ran on localhost before. Then restart `human-review serve`.
 6. Install Tailscale on the phone or the other computer and sign in with the same account.
 7. On that device, open the address with `/reach` at the end. The page says whether passkeys and notifications work there.
-8. Set up a passkey there: open the address, choose **Set up a passkey on this device**, and type the code from `portunus passkey enroll-code --person you@example.com`.
+8. Set up a passkey there. With Human Review's own check: after a move, first run `human-review start` on this computer and make your passkey for the new address; then, on the new address, make a link for the device in **Settings** and open it there. With Portunus: open the address, choose **Set up a passkey on this device**, and type the code from `portunus passkey enroll-code --person you@example.com`.
 
 No port is opened. Tailscale carries the traffic between your own devices.
 
@@ -87,8 +87,8 @@ To move, for example from localhost to Tailscale:
 
 1. Set up the new way, as above.
 2. Run `human-review move --origin https://computer.example.ts.net`. It changes the address and prints what comes next.
-3. Change `rp_id` and `origins` in Portunus to the new name, and restart `human-review serve`.
-4. Set up a passkey at the new address on each device, and turn notifications on again there. Passkeys for the old address don't work at the new one.
+3. With Portunus, change `rp_id` and `origins` to the new name. Restart `human-review serve`.
+4. Set up a passkey at the new address on each device, and turn notifications on again there. Passkeys for the old address don't work at the new one. With Human Review's own check, `human-review start` opens the page for the owner's new passkey, once; the owner then makes a link for everyone else in **Settings**.
 5. On each linked computer, run `human-review link <new address>`. It keeps its token.
 
 The log stays as it was. The history shows the move as **Address changed**, with the old and new address.

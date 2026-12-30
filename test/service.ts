@@ -31,7 +31,7 @@ export const fakeVerifier = (): Verifier & { seen: string[] } => {
 };
 
 /** Below the ports a system gives out by itself, so that nothing else takes it before the service listens. */
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   const port = randomInt(20_000, 32_000);
   const free = await new Promise<boolean>((resolve) => {
     const probe = createServer().once("error", () => resolve(false)).listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
