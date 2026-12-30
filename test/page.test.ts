@@ -305,6 +305,44 @@ test("Votum's request in an unknown format is shown and has no buttons", { skip 
   assert.equal(await browser.run(`document.querySelectorAll(".actions, .primary").length`), 0);
 });
 
+test("Votum's altered request is a notice: whom it asks and what was changed, no approve, and a no counts", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { votum: fake.votum });
+  const item = fake.alter(votumRequest({ title: "Changed in the log" }), ["rules", "title"]);
+  await load();
+  await browser.sees("A request that was changed in the log");
+  for (const text of ["This request was changed in the log. A yes to it doesn't count. Ask again, and check who can write the log.", "Changed: rules, title.", "A vote for the seat owner", "b1", "You can't approve it."]) await browser.sees(text);
+  assert.doesNotMatch(await browser.run("document.body.innerText"), /Changed in the log\b(?!:)|Read the mailbox password/, "nothing of what it says");
+  assert.equal(await browser.run(`[...document.querySelectorAll("button")].some((button) => /approve|let it through|abstain/i.test(button.innerText))`), false);
+  await browser.type("[name=reason]", "Somebody changed it");
+  await browser.click("Refuse");
+  await browser.sees("Votum has your no.");
+  assert.deepEqual([item.state, item.decision.choice, item.decision.reason], ["denied", "reject", "Somebody changed it"]);
+  assert.deepEqual(browser.errors, []);
+});
+
+test("Votum's request marks what only the asker says, on the request and in the history, and an altered yes says why it doesn't count", { skip }, async (t) => {
+  const fake = await fakeVotum(t);
+  const { browser, load } = await signedIn(t, { votum: fake.votum });
+  fake.add(votumRequest({ links: [{ label: "The mail", url: "https://mail.example.com" }], ifRefused: "The menu waits.", askedBy: { name: "menu-agent", verified: true } }));
+  await load();
+  for (const text of ["Why, says who asks", "What, says who asks", "If you refuse, says who asks", "Where to check, says who asks", "menu-agent (the token that asked)"]) await browser.sees(text);
+  assert.doesNotMatch(await browser.run("document.body.innerText"), /checked by Votum/);
+  const at = new Date().toISOString();
+  fake.add(votumRequest({ title: "An old vote", askedBy: { name: "menu-agent", verified: true }, rules: { policy: { id: "access", version: 2, hash: "a".repeat(64) }, mode: "shadow", round: 3 } }),
+    { state: "cancelled", altered: ["rules", "askedBy"], decision: { choice: "approve", person: OWNER, at } });
+  await browser.click("History");
+  await browser.sees("altered: rules, askedBy");
+  await browser.run(`[...document.querySelectorAll(".history a")].find((a) => a.innerText.includes("An old vote")).click()`);
+  for (const text of ["This answer doesn't count, because the request was altered.", "Changed: rules, askedBy.", "Why, says who asks", "menu-agent (says who asks, not checked)"]) await browser.sees(text);
+  const page = await browser.run("document.body.innerText");
+  assert.doesNotMatch(page, /conversation changed|trial run|Round|Answer until/, "neither the wrong reason nor its mode or deadline as facts");
+  assert.equal(await browser.run(`[...document.querySelectorAll("select option")].some((option) => option.innerText === "Altered")`), false, "the filter is on the history page");
+  await browser.click("Back to history");
+  await browser.until(`[...document.querySelectorAll("select option")].some((option) => option.value === "altered" && option.innerText === "Altered")`);
+  assert.deepEqual(browser.errors, []);
+});
+
 test("the history holds Votum's items too: search, filter, older ones and a full page for each", { skip }, async (t) => {
   const fake = await fakeVotum(t);
   const { browser, load, ask } = await signedIn(t, { votum: fake.votum });
@@ -493,7 +531,7 @@ test("Read on: Why and everything else on a request has to be read too, for Huma
   const label = `document.querySelector(".actions .primary").innerText`;
   // The lines of the reason that were whole above the answers in any frame, and how many there are.
   const watchWhy = `(() => {
-    const text = [...document.querySelectorAll("main .request h2")].find((title) => title.innerText === "Why").nextElementSibling;
+    const text = [...document.querySelectorAll("main .request h2")].find((title) => /^Why(, says who asks)?$/.test(title.innerText)).nextElementSibling;
     const range = document.createRange();
     range.selectNodeContents(text);
     window.seen = new Set();

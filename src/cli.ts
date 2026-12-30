@@ -385,7 +385,8 @@ async function runService(server: Server, config: Config, closing: (() => void)[
   };
   if (server.listening) listening();
   else server.once("listening", listening);
-  votum?.watch(join(homeDir(), "votum-seen.json"), (item) => { void push.notify([item.request.person]); mailer?.votum(item); });
+  // An altered request only gets a push: its words can't be trusted, so no email repeats them.
+  votum?.watch(join(homeDir(), "votum-seen.json"), (item) => { void push.notify([item.request.person]); if (!item.altered) mailer?.votum(item); });
   portunus?.watch(join(homeDir(), "portunus-seen.json"), (item) => { void push.notify(item.request.approvers); mailer?.portunus(item); });
 }
 

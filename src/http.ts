@@ -16,7 +16,7 @@ import { type ReachTools, reachOf } from "./reach.ts";
 import { boolean, line, list, object, oneOf, optional, text } from "./validate.ts";
 import type { ProofVerifier, Verifier } from "./verifier.ts";
 import { SignedInPresses } from "./signedin.ts";
-import { type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "./votum.ts";
+import { ALTERED, ALTERED_WORDS, type Votum, type VotumPast, type VotumRequest, votumMustAccept } from "./votum.ts";
 
 export type Parts = { core: Engine; verifier: Verifier; push: Push; mailer?: Mailer; votum?: Votum; portunus?: Portunus; proofs?: ProofVerifier; origin: string; now?: () => number; proofCheckLasts?: number;
   /** Only for tests on http://localhost. Browsers send a localhost cookie to every port, so anything listening on another one could answer with it. */
@@ -180,7 +180,7 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
     return forPerson;
   };
   const votumAnswer = object({ choice: oneOf("approve", "reject", "abstain", "overrule"), reason: optional(text(2000)), acknowledged: optional(list(line(60), 20)) });
-  const viewVotum = (item: VotumRequest) => ({ ...item, mustAccept: item.problem ? [] : votumMustAccept(item.request) });
+  const viewVotum = (item: VotumRequest) => ({ ...item, mustAccept: item.problem || item.altered ? [] : votumMustAccept(item.request), askersWords: votum!.askersWords });
   /** Why Votum couldn't be stopped, until it says itself whether it is. */
   let stopFailed: string | undefined;
   /** Votum is asked even if Human Review's own log fails. */
@@ -206,9 +206,11 @@ export function createService({ core, verifier, push, mailer, votum, portunus, p
   const checkVotum = async (requestHash: string, person: string, input: unknown, press = false) => {
     if (!votum) throw new Refusal("not-found", "Votum isn't connected.", 404);
     const answer = votumAnswer(input, "answer");
-    const { request, problem } = await votum.find(requestHash);
+    const { request, problem, altered } = await votum.find(requestHash);
     if (problem) throw new Refusal("unknown-format", problem);
     if (request.person !== person) throw new Refusal("not-yours", "Votum asks someone else.", 403);
+    // A no only keeps things as they are, so Votum takes it even here.
+    if (altered && answer.choice !== "reject") throw new Refusal(ALTERED, ALTERED_WORDS);
     if (core.stopped && answer.choice !== "reject" && answer.choice !== "abstain") {
       throw new Refusal("stopped", "Everything is stopped. Resume first.");
     }
@@ -790,12 +792,12 @@ const ownRow = ({ request, state, result, automatic, automaticRule, answers, use
 export const howAnswered = ({ person, choice, via, checkedBy, press, email, at }: Entry["answers"][number]) => ({
   person, choice, at, channel: via?.channel ?? PAGE_CHANNEL, proof: proofOf({ via, press }), checkedBy: via?.checkedBy ?? checkedBy, ...email && { email: true },
 });
-const votumRow = ({ requestHash, request, state, result, decision, problem }: VotumPast) => ({
+const votumRow = ({ requestHash, request, state, result, decision, problem, altered }: VotumPast) => ({
   href: `/votum/${requestHash}`, app: "Votum", votum: true, kind: request.subject?.action ?? "unknown", at: Date.parse(request.createdAt),
   content: problem ? headOf({ title: request.title || request.what || problem })
     : request.comment ? headOf({ type: "comment", channel: request.comment.channel, author: request.comment.post.author })
     : request.message ? headOf({ type: "message", ...request.message }) : headOf({ title: request.title || request.what }),
-  state, asks: request.asks, result, people: decision ? [decision.person] : [],
+  state, asks: request.asks, result, people: decision ? [decision.person] : [], ...altered && { altered },
   answers: decision ? [{ person: decision.person, choice: decision.choice, at: decision.at, channel: PAGE_CHANNEL, proof: PASSKEY }] : [],
 });
 
