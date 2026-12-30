@@ -356,7 +356,7 @@ function setupPage() {
   return h("section", { className: "narrow" }, stepOf(4, "Done"),
     h("p", { className: "lead" }, "Human Review is ready. It starts when you log in, and agents wait here for your approval."),
     h("ul", { className: "next" },
-      h("li", {}, h("a", { href: "https://github.com/mdostal/human-review/blob/main/guide/setup.md", target: "_blank", rel: "noopener noreferrer" }, "Add my phone"), h("small", {}, " Approve from anywhere. Later, when you want.")),
+      h("li", {}, h("a", { href: "https://mdostal.github.io/human-review/devices.html", target: "_blank", rel: "noopener noreferrer" }, "Add my phone"), h("small", {}, " For now Human Review works on this computer only. This shows how to reach it from your phone and other computers, when you want.")),
       h("li", {}, h("a", { href: "/settings" }, "Connect an app"), h("small", {}, " Give an agent a token, in Settings.")),
       h("li", {}, h("a", { href: "/settings" }, "Settings"), h("small", {}, " More people, a second passkey, Portunus. All off until you switch them on."))),
     h("p", {}, h("button", { className: "primary", type: "button", onclick: press(async () => { setup.step = "name"; go("/"); }) }, "Go to Waiting")));

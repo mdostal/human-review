@@ -40,11 +40,14 @@
 <ul>
 <li><strong>To read the script first,</strong> download it, open it, then run it: <code>curl -fsSLo install.sh https://mdostal.github.io/human-review/install.sh</code>, then <code>less install.sh</code>, then <code>sh install.sh</code>. On Windows: <code>irm https://mdostal.github.io/human-review/install.ps1 -OutFile install.ps1</code>, read it in Notepad, then <code>powershell -ExecutionPolicy Bypass -File install.ps1</code>. The script checks what it downloads against SHA-256 sums written in it, and installs nothing if one is wrong. It needs Node 22.18 or later and downloads Node from nodejs.org if you have none.</li>
 <li><strong>It starts when you log in,</strong> so agents always find it. <code>human-review login off</code> stops that.</li>
-<li><strong>Later:</strong> <code>human-review start</code> opens the page again. Your passkey works on this computer, at <code>localhost</code>. To approve from your phone, follow <a href="#5-add-your-phone">Add your phone</a>.</li>
+<li><strong>Later:</strong> <code>human-review start</code> opens the page again. Your passkey works on this computer, at <code>localhost</code>. For your phone, see <a href="#your-phone-and-other-computers">Your phone and other computers</a>.</li>
 <li><strong>Run it yourself.</strong> Setup makes you the owner. In a terminal that looks like a coding agent's, <code>start</code> explains this and does nothing.</li>
-<li><strong>To start over,</strong> run <code>human-review reset</code>. It moves the old files to a folder and deletes nothing.</li>
+<li><strong>To start over,</strong> run <code>human-review reset</code>. It stops the service that <code>start</code> started, moves the old files to a folder and deletes nothing.</li>
 </ul>
 <p>The scripts work from the first release after 0.3.0. Until then, use the long way.</p>
+<h2 id="your-phone-and-other-computers">Your phone and other computers</h2>
+<p>The short way starts with <strong>this computer only</strong>: the page is at <code>http://localhost:7806</code>, and nothing else can open it. To approve from your phone or another computer, the page needs an address with HTTPS that those devices can reach, and a passkey made at that address. A plain <code>http://</code> address or a bare IP doesn't work for passkeys.</p>
+<p><a href="devices.html">Other devices</a> shows how, step by step: your own devices through Tailscale, or an office network. In short, give the page its new address with <code>human-review move --origin</code>, restart <code>human-review serve</code>, run <code>human-review start</code> to make your passkey there, and then add the phone with a link from <strong>Settings</strong>.</p>
 <h2 id="the-long-way">The long way</h2>
 <p>You need a computer that stays on and Node 22.18 or later. Portunus, and Python 3 for it, are optional.</p>
 <h2 id="1-get-human-review">1. Get Human Review</h2>
