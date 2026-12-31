@@ -12,7 +12,7 @@ const LATIN_EXT = "U+100-107,U+10A-113,U+116-11B,U+11E-123,U+126-127,U+12A-130,U
 const face = (name, range, letters) => `@font-face {
   font-family: "Atkinson Hyperlegible ${name}";
   font-weight: 200 800;
-  font-display: swap;
+  font-display: optional;
   src: url("fonts/atkinson-hyperlegible-${name.toLowerCase()}-${range}-wght-normal.woff2") format("woff2");
   unicode-range: ${letters};
 }`;

@@ -78,6 +78,8 @@ for (const name of Object.keys(pages)) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${article.match(/<h1>(.+)<\/h1>/)[1]} · Human Review</title>
   <link rel="icon" href="favicon.svg">
+  <link rel="preload" href="fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="guides.css">

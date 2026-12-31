@@ -1,0 +1,6 @@
+{
+  "repo": "human-review",
+  "sites": [
+    { "name": "site", "static": "docs", "mount": "/human-review/" }
+  ]
+}
