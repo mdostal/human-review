@@ -257,14 +257,13 @@
             "details.add summary >> nth=0",
             "details.add summary >> nth=1",
             "details.add summary >> nth=2",
-            "details.add summary >> nth=3",
-            "details.add summary >> nth=4"
+            "details.add summary >> nth=3"
           ]
         },
         {
           "path": "/setup?step=sample",
           "name": "Setup 3: a sample request",
-          "waitFor": ".step"
+          "waitFor": "article.request"
         },
         {
           "path": "/setup?step=done",
@@ -373,12 +372,12 @@
         {
           "path": "/setup#code=made-up",
           "name": "Setup 1: your name",
-          "waitFor": ".step"
+          "waitFor": "main input"
         },
         {
           "path": "/setup?step=passkey#code=made-up",
           "name": "Setup 2: your passkey",
-          "waitFor": ".step"
+          "waitFor": "main .primary:not(:text-is('Next'))"
         },
         {
           "path": "/setup?step=passkey#code=made-up",

@@ -39,6 +39,8 @@ const pages = (names: Map<string, string>, answer: Answer): Answer => (request, 
   const [, page, name] = url.pathname.split("/");
   const real = page !== "app.js" && names.get(name);
   if (real) return void response.writeHead(302, { Location: `/${page}/${real}${url.search}` }).end();
+  // The answer buttons float over the text. In one picture of the whole page they would hide what can be scrolled free, so here they stand after it.
+  if (url.pathname === "/style.css") return void response.writeHead(200, { "Content-Type": "text/css" }).end(`${readFileSync(join(import.meta.dirname, "../../../web/style.css"), "utf8")}\n.actions { position: static; }\n`);
   if (url.pathname !== "/app.js") return answer(request, response);
   const file = readFileSync(join(import.meta.dirname, "../../../web/app.js"), "utf8");
   const start = 'const setup = { step: "name", name: "" };';
@@ -83,6 +85,8 @@ const settingsOf = (core: Engine) => {
   kinds["pull-request.merge"] = { ...kinds.default, approvals: 2, approvers: [OWNER, SAM], answer: "passkey" };
   kinds["invoice.pay"] = { ...kinds.default, answer: "passkey" };
   kinds["message.newsletter"] = { ...kinds.default, noAnswer: "deny", afterSeconds: 7 * 24 * 3600 };
+  // Half an hour is the usual wait, and measuring takes longer.
+  kinds["portunus.password"] = { ...kinds["portunus.password"] ?? kinds.default, noAnswer: "deny", afterSeconds: 24 * 3600 };
   return { owner: OWNER, people: [OWNER, SAM], kinds };
 };
 /** What happened in a full Human Review: every state a request can be in, waiting and past. */
@@ -147,7 +151,7 @@ const portunus = fakePortunus(t);
 const names = new Map<string, string>();
 const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * HOUR).toISOString();
 const vote = (name: string, item: any) => { names.set(name, item.requestHash); };
-vote("vote", votum.add(votumRequest({ findings: [{ check: "budget", passed: false, message: "The month's budget is nearly used." }] })));
+vote("vote", votum.add(votumRequest({ findings: [{ seat: "money", voter: "money-agent", title: "The month's budget is nearly used.", score: 60 }] })));
 vote("trial", votum.add(votumRequest({ title: "Read the calendar password", rules: { policy: { id: "access", version: 2, hash: "a".repeat(64) }, mode: "shadow", round: 1 } })));
 vote("vote-message", votum.add(votumMessage({ warnings: ["offer"] })));
 vote("comment", votum.add(votumComment()));
