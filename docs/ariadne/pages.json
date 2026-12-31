@@ -28,7 +28,7 @@
         {
           "path": "/",
           "name": "Waiting, filter open",
-          "waitFor": ".waiting[open] select",
+          "waitFor": ".waiting summary",
           "click": [
             ".waiting summary"
           ]
@@ -41,7 +41,7 @@
         {
           "path": "/r/message",
           "name": "Message, being edited",
-          "waitFor": ".card.edit",
+          "waitFor": ".actions button:text-is('Edit')",
           "click": [
             ".actions button:text-is('Edit')"
           ]
@@ -49,7 +49,7 @@
         {
           "path": "/r/message",
           "name": "Message, being refused",
-          "waitFor": ".actions form",
+          "waitFor": ".actions .danger",
           "click": [
             ".actions .danger"
           ]
@@ -57,7 +57,7 @@
         {
           "path": "/r/message",
           "name": "Message, details open",
-          "waitFor": "details.add[open] .hash",
+          "waitFor": ".request details summary",
           "click": [
             ".request details summary"
           ]
@@ -70,7 +70,7 @@
         {
           "path": "/r/short",
           "name": "Answer that didn't arrive",
-          "waitFor": "#notice .bad",
+          "waitFor": ".actions .primary",
           "click": [
             ".actions .primary",
             ".actions .primary"
@@ -79,7 +79,7 @@
         {
           "path": "/r/warned",
           "name": "Approve despite a warning",
-          "waitFor": ".accept",
+          "waitFor": ".actions .primary",
           "click": [
             ".actions .primary",
             ".actions .primary"
@@ -163,7 +163,7 @@
         {
           "path": "/votum/vote",
           "name": "Votum: abstaining",
-          "waitFor": ".actions form",
+          "waitFor": ".actions button:text-is('Abstain')",
           "click": [
             ".actions button:text-is('Abstain')"
           ]
@@ -211,7 +211,7 @@
         {
           "path": "/portunus/secret",
           "name": "Portunus: being refused",
-          "waitFor": ".actions form",
+          "waitFor": ".actions .danger",
           "click": [
             ".actions .danger"
           ]
@@ -229,7 +229,7 @@
         {
           "path": "/history",
           "name": "History, filters and export open",
-          "waitFor": "details.add[open] select",
+          "waitFor": "details.add summary >> nth=0",
           "click": [
             "details.add summary >> nth=0",
             "details.add summary >> nth=1"
@@ -243,7 +243,7 @@
         {
           "path": "/settings",
           "name": "Settings, a kind open",
-          "waitFor": "details.kind[open] form",
+          "waitFor": "details.kind summary >> nth=0",
           "click": [
             "details.kind summary >> nth=0",
             "details.kind summary >> nth=1"
@@ -252,7 +252,7 @@
         {
           "path": "/settings",
           "name": "Settings, every form open",
-          "waitFor": "details.add[open] form",
+          "waitFor": "details.add summary >> nth=0",
           "click": [
             "details.add summary >> nth=0",
             "details.add summary >> nth=1",
@@ -298,7 +298,7 @@
         {
           "path": "/",
           "name": "Sign in that failed",
-          "waitFor": ".wrong, #notice .bad",
+          "waitFor": "form button",
           "click": [
             "form button"
           ]
@@ -383,7 +383,7 @@
         {
           "path": "/setup?step=passkey#code=made-up",
           "name": "Setup 2 that failed",
-          "waitFor": ".wrong, #notice .bad",
+          "waitFor": "form .primary",
           "click": [
             "form .primary"
           ]
