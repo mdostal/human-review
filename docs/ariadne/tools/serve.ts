@@ -46,7 +46,7 @@ const pages = (names: Map<string, string>, answer: Answer): Answer => (request, 
   const start = 'const setup = { step: "name", name: "" };';
   if (!file.includes(start)) throw new Error(`web/app.js no longer has: ${start}`);
   response.writeHead(200, { "Content-Type": "text/javascript" })
-    .end(file.replace(start, 'const setup = { step: new URLSearchParams(location.search).get("step") ?? "name", name: "Olive" };'));
+    .end(file.replace(start, 'const setup = { step: new URL(performance.getEntriesByType("navigation")[0].name).searchParams.get("step") ?? "name", name: "Olive" };'));
 };
 async function listen(at: number, names: Map<string, string>, make: (origin: string) => Answer) {
   const answer = pages(names, make(`http://localhost:${first + at}`));

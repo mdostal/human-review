@@ -377,12 +377,12 @@
         {
           "path": "/setup?step=passkey#code=made-up",
           "name": "Setup 2: your passkey",
-          "waitFor": "main .primary:not(:text-is('Next'))"
+          "waitFor": "form .primary:text-is('Make my passkey')"
         },
         {
           "path": "/setup?step=passkey#code=made-up",
           "name": "Setup 2 that failed",
-          "waitFor": "form .primary",
+          "waitFor": "form .primary:text-is('Make my passkey')",
           "click": [
             "form .primary"
           ]
