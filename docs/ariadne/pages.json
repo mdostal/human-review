@@ -1,0 +1,496 @@
+{
+  "repo": "human-review",
+  "sites": [
+    {
+      "name": "site",
+      "static": "docs",
+      "mount": "/human-review/"
+    },
+    {
+      "name": "app",
+      "url": "http://localhost:43920/",
+      "servers": [
+        {
+          "command": [
+            "node",
+            "docs/ariadne/tools/serve.ts",
+            "43920"
+          ],
+          "readyUrl": "http://localhost:43920/"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "name": "Waiting",
+          "waitFor": ".queue .request"
+        },
+        {
+          "path": "/",
+          "name": "Waiting, filter open",
+          "waitFor": ".waiting summary",
+          "click": [
+            ".waiting summary"
+          ]
+        },
+        {
+          "path": "/r/message",
+          "name": "Message with warnings",
+          "waitFor": ".warnings"
+        },
+        {
+          "path": "/r/message",
+          "name": "Message, being edited",
+          "waitFor": ".actions button:text-is('Edit')",
+          "click": [
+            ".actions button:text-is('Edit')"
+          ]
+        },
+        {
+          "path": "/r/message",
+          "name": "Message, being refused",
+          "waitFor": ".actions .danger",
+          "click": [
+            ".actions .danger"
+          ]
+        },
+        {
+          "path": "/r/message",
+          "name": "Message, details open",
+          "waitFor": ".request details summary",
+          "click": [
+            ".request details summary"
+          ]
+        },
+        {
+          "path": "/r/short",
+          "name": "Short message",
+          "waitFor": ".actions .primary"
+        },
+        {
+          "path": "/r/short",
+          "name": "Answer that didn't arrive",
+          "waitFor": ".actions .primary",
+          "click": [
+            ".actions .primary",
+            ".actions .primary"
+          ]
+        },
+        {
+          "path": "/r/warned",
+          "name": "Approve despite a warning",
+          "waitFor": ".actions .primary",
+          "click": [
+            ".actions .primary",
+            ".actions .primary"
+          ]
+        },
+        {
+          "path": "/r/changes",
+          "name": "Pull request with its changed lines",
+          "waitFor": ".patches"
+        },
+        {
+          "path": "/r/fields",
+          "name": "An app's own fields",
+          "waitFor": ".request dl"
+        },
+        {
+          "path": "/r/release",
+          "name": "Action",
+          "waitFor": ".request"
+        },
+        {
+          "path": "/r/newsletter",
+          "name": "Refused by itself later",
+          "waitFor": ".actions"
+        },
+        {
+          "path": "/r/password",
+          "name": "Password use",
+          "waitFor": ".actions"
+        },
+        {
+          "path": "/r/sent",
+          "name": "Past: sent",
+          "waitFor": ".record"
+        },
+        {
+          "path": "/r/failed",
+          "name": "Past: failed",
+          "waitFor": ".record"
+        },
+        {
+          "path": "/r/approved",
+          "name": "Past: approved",
+          "waitFor": ".record"
+        },
+        {
+          "path": "/r/expired",
+          "name": "Past: expired",
+          "waitFor": ".record"
+        },
+        {
+          "path": "/r/refused",
+          "name": "Past: refused",
+          "waitFor": ".record"
+        },
+        {
+          "path": "/r/refused?email=00000000000000000000000000000000",
+          "name": "Past: opened from an old email",
+          "waitFor": ".banner.wait"
+        },
+        {
+          "path": "/r/cancelled",
+          "name": "Past: cancelled",
+          "waitFor": ".record"
+        },
+        {
+          "path": "/r/replaced",
+          "name": "Past: replaced by an edit",
+          "waitFor": ".record"
+        },
+        {
+          "path": "/r/no-such-request",
+          "name": "Not found",
+          "waitFor": ".empty"
+        },
+        {
+          "path": "/votum/vote",
+          "name": "Votum: vote",
+          "waitFor": ".actions"
+        },
+        {
+          "path": "/votum/vote",
+          "name": "Votum: abstaining",
+          "waitFor": ".actions button:text-is('Abstain')",
+          "click": [
+            ".actions button:text-is('Abstain')"
+          ]
+        },
+        {
+          "path": "/votum/trial",
+          "name": "Votum: trial run",
+          "waitFor": ".actions"
+        },
+        {
+          "path": "/votum/vote-message",
+          "name": "Votum: message",
+          "waitFor": ".actions"
+        },
+        {
+          "path": "/votum/comment",
+          "name": "Votum: public comment",
+          "waitFor": ".post"
+        },
+        {
+          "path": "/votum/overrule",
+          "name": "Votum: let through",
+          "waitFor": ".actions"
+        },
+        {
+          "path": "/votum/altered",
+          "name": "Votum: altered in the log",
+          "waitFor": ".actions"
+        },
+        {
+          "path": "/votum/vote-used",
+          "name": "Votum past: used",
+          "waitFor": ".record"
+        },
+        {
+          "path": "/votum/vote-refused",
+          "name": "Votum past: refused",
+          "waitFor": ".record"
+        },
+        {
+          "path": "/portunus/secret",
+          "name": "Portunus: secret",
+          "waitFor": ".actions"
+        },
+        {
+          "path": "/portunus/secret",
+          "name": "Portunus: being refused",
+          "waitFor": ".actions .danger",
+          "click": [
+            ".actions .danger"
+          ]
+        },
+        {
+          "path": "/portunus/gone",
+          "name": "Portunus: no longer waiting",
+          "waitFor": ".empty"
+        },
+        {
+          "path": "/history",
+          "name": "History",
+          "waitFor": ".history li"
+        },
+        {
+          "path": "/history",
+          "name": "History, filters and export open",
+          "waitFor": "details.add summary >> nth=0",
+          "click": [
+            "details.add summary >> nth=0",
+            "details.add summary >> nth=1"
+          ]
+        },
+        {
+          "path": "/settings",
+          "name": "Settings",
+          "waitFor": "details.kind"
+        },
+        {
+          "path": "/settings",
+          "name": "Settings, a kind open",
+          "waitFor": "details.kind summary >> nth=0",
+          "click": [
+            "details.kind summary >> nth=0",
+            "details.kind summary >> nth=1"
+          ]
+        },
+        {
+          "path": "/settings",
+          "name": "Settings, every form open",
+          "waitFor": "details.add summary >> nth=0",
+          "click": [
+            "details.add summary >> nth=0",
+            "details.add summary >> nth=1",
+            "details.add summary >> nth=2",
+            "details.add summary >> nth=3"
+          ]
+        },
+        {
+          "path": "/setup?step=sample",
+          "name": "Setup 3: a sample request",
+          "waitFor": "article.request"
+        },
+        {
+          "path": "/setup?step=done",
+          "name": "Setup 4: done",
+          "waitFor": ".next"
+        }
+      ]
+    },
+    {
+      "name": "app-signed-out",
+      "url": "http://localhost:43921/",
+      "servers": [
+        {
+          "command": [
+            "node",
+            "docs/ariadne/tools/serve.ts",
+            "43920"
+          ],
+          "readyUrl": "http://localhost:43921/"
+        }
+      ],
+      "storage": {
+        "person": "olive@example.com"
+      },
+      "pages": [
+        {
+          "path": "/",
+          "name": "Sign in",
+          "waitFor": "form"
+        },
+        {
+          "path": "/",
+          "name": "Sign in that failed",
+          "waitFor": "form button",
+          "click": [
+            "form button"
+          ]
+        },
+        {
+          "path": "/enrol",
+          "name": "Make a passkey",
+          "waitFor": "form"
+        },
+        {
+          "path": "/enrol#code=DEMO&person=olive@example.com",
+          "name": "Make a passkey, from a link",
+          "waitFor": "main button"
+        },
+        {
+          "path": "/reach",
+          "name": "Does it work on this device",
+          "waitFor": ".checks"
+        }
+      ]
+    },
+    {
+      "name": "app-empty",
+      "url": "http://localhost:43922/",
+      "servers": [
+        {
+          "command": [
+            "node",
+            "docs/ariadne/tools/serve.ts",
+            "43920"
+          ],
+          "readyUrl": "http://localhost:43922/"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "name": "Nothing waiting, first steps",
+          "waitFor": ".setup"
+        },
+        {
+          "path": "/history",
+          "name": "Empty history",
+          "waitFor": ".log"
+        },
+        {
+          "path": "/settings",
+          "name": "Settings of a new page",
+          "waitFor": "details.kind"
+        }
+      ]
+    },
+    {
+      "name": "app-setup",
+      "url": "http://localhost:43923/",
+      "servers": [
+        {
+          "command": [
+            "node",
+            "docs/ariadne/tools/serve.ts",
+            "43920"
+          ],
+          "readyUrl": "http://localhost:43923/"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/setup",
+          "name": "Setup without the link",
+          "waitFor": "pre"
+        },
+        {
+          "path": "/setup#code=made-up",
+          "name": "Setup 1: your name",
+          "waitFor": "main input"
+        },
+        {
+          "path": "/setup?step=passkey#code=made-up",
+          "name": "Setup 2: your passkey",
+          "waitFor": "form .primary:text-is('Make my passkey')"
+        },
+        {
+          "path": "/setup?step=passkey#code=made-up",
+          "name": "Setup 2 that failed",
+          "waitFor": "form .primary:text-is('Make my passkey')",
+          "click": [
+            "form .primary"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "app-stopped",
+      "url": "http://localhost:43924/",
+      "servers": [
+        {
+          "command": [
+            "node",
+            "docs/ariadne/tools/serve.ts",
+            "43920"
+          ],
+          "readyUrl": "http://localhost:43924/"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "name": "Stopped, nothing from Votum and Portunus",
+          "waitFor": ".banner.bad"
+        },
+        {
+          "path": "/r/message",
+          "name": "Stopped, one request",
+          "waitFor": ".actions"
+        },
+        {
+          "path": "/history",
+          "name": "Stopped, history",
+          "waitFor": ".banner.wait"
+        },
+        {
+          "path": "/settings",
+          "name": "Stopped, settings",
+          "waitFor": "details.kind"
+        }
+      ]
+    },
+    {
+      "name": "app-damaged",
+      "url": "http://localhost:43925/",
+      "servers": [
+        {
+          "command": [
+            "node",
+            "docs/ariadne/tools/serve.ts",
+            "43920"
+          ],
+          "readyUrl": "http://localhost:43925/"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "name": "Damaged log",
+          "waitFor": ".banner.bad"
+        },
+        {
+          "path": "/history",
+          "name": "Damaged log, what to do",
+          "waitFor": ".log.bad"
+        },
+        {
+          "path": "/settings",
+          "name": "Damaged log, settings",
+          "waitFor": "details.kind"
+        }
+      ]
+    },
+    {
+      "name": "app-not-owner",
+      "url": "http://localhost:43926/",
+      "servers": [
+        {
+          "command": [
+            "node",
+            "docs/ariadne/tools/serve.ts",
+            "43920"
+          ],
+          "readyUrl": "http://localhost:43926/"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "name": "Waiting, not the owner",
+          "waitFor": ".queue .request"
+        },
+        {
+          "path": "/r/message",
+          "name": "Somebody else has to answer",
+          "waitFor": ".request"
+        },
+        {
+          "path": "/history",
+          "name": "History, not the owner",
+          "waitFor": ".history li"
+        },
+        {
+          "path": "/settings",
+          "name": "Settings, only to read",
+          "waitFor": ".banner.wait"
+        }
+      ]
+    }
+  ]
+}

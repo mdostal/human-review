@@ -2,28 +2,28 @@
 @font-face {
   font-family: "Atkinson Hyperlegible Next";
   font-weight: 200 800;
-  font-display: swap;
+  font-display: optional;
   src: url("fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2");
   unicode-range: U+20-7E,U+A0-FF,U+131,U+152-153,U+2C6,U+2DA,U+2DC,U+2009,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+20AC,U+2122,U+2212;
 }
 @font-face {
   font-family: "Atkinson Hyperlegible Next";
   font-weight: 200 800;
-  font-display: swap;
+  font-display: optional;
   src: url("fonts/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2") format("woff2");
   unicode-range: U+100-107,U+10A-113,U+116-11B,U+11E-123,U+126-127,U+12A-130,U+132-133,U+136-137,U+139-13E,U+141-148,U+150-151,U+154-155,U+158-15B,U+15E-165,U+16A-16B,U+16E-17E,U+192,U+218-21B,U+1E80-1E85,U+1E9E,U+1EF2-1EF3,U+20B9;
 }
 @font-face {
   font-family: "Atkinson Hyperlegible Mono";
   font-weight: 200 800;
-  font-display: swap;
+  font-display: optional;
   src: url("fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2") format("woff2");
   unicode-range: U+20-7E,U+A0-FF,U+131,U+152-153,U+2C6,U+2DA,U+2DC,U+2009,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+20AC,U+2122,U+2212;
 }
 @font-face {
   font-family: "Atkinson Hyperlegible Mono";
   font-weight: 200 800;
-  font-display: swap;
+  font-display: optional;
   src: url("fonts/atkinson-hyperlegible-mono-latin-ext-wght-normal.woff2") format("woff2");
   unicode-range: U+100-107,U+10A-113,U+116-11B,U+11E-123,U+126-127,U+12A-130,U+132-133,U+136-137,U+139-13E,U+141-148,U+150-151,U+154-155,U+158-15B,U+15E-165,U+16A-16B,U+16E-17E,U+192,U+218-21B,U+1E80-1E85,U+1E9E,U+1EF2-1EF3,U+20B9;
 }
