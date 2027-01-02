@@ -28,11 +28,11 @@ test("a listed command is found however it is written, and what isn't listed isn
     "xargs git push", 'git commit -m "push it"',
     // A backslash before a newline joins the lines, as in a shell.
     "npm \\\npublish --dry-run", "npm --registry https://registry.example \\\n  publish --access public", "git -C /some/long/path \\\n  push origin main",
-    "npm publish \\\n --access public", "git push \\\n origin main", "npm \\\r\npublish", "npm $'publish'", 'npm $"publish"',
+    "npm publish \\\n --access public", "git push \\\n origin main", "npm \\\r\npublish", "np\\\nm publish", "npm $'publish'", 'npm $"publish"',
     // npm runs an abbreviation that is unambiguous, such as `npm pub`, as the whole command.
     "npm pub --dry-run", "npm publ", "npm p", "git pu origin main",
   ]) assert.ok(matches(held, LIST), held);
-  for (const fine of ["npm test", "npm run build", "npm pack", "publish npm", "git status", "git pull", "echo npm; echo publish", "pushd dir", "ls publish", "pnpm publish"]) {
+  for (const fine of ["npm test", "npm run build", "npm pack", "publish npm", "git status", "git pull", "echo npm; echo publish", "pushd dir", "ls publish", "pnpm publish", "git -C / status", "git log -p"]) {
     assert.equal(matches(fine, LIST), null, fine);
   }
   assert.deepEqual(listed(' ["npm publish", "cargo  publish"] '), [["npm", "publish"], ["cargo", "publish"]]);

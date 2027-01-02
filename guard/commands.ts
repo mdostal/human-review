@@ -7,7 +7,7 @@
  * in a script, an alias, a variable or an encoded string isn't seen. See guide/guard.md.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -41,9 +41,9 @@ export function listed(value: string | undefined): string[][] {
  * many is the safe side.
  */
 export function matches(command: string, commands: string[][]): string | null {
-  const joined = command.replace(/\\\r?\n/g, " ").replace(/\$(?=['"])/g, "").replace(/['"\\]/g, "");
+  const joined = command.replace(/\\\r?\n/g, "").replace(/\$(?=['"])/g, "").replace(/['"\\]/g, "");
   for (const part of joined.split(/[;&|\r\n(){}`<>]|\$\(/)) {
-    const words = part.split(/\s+/).filter(Boolean).map((word) => basename(word));
+    const words = part.split(/\s+/).filter(Boolean).map((word) => basename(word)).filter(Boolean);
     for (const [program, ...rest] of commands) {
       let at = words.indexOf(program);
       if (at === -1) continue;
@@ -113,6 +113,31 @@ function readState(path: string): State {
   }
 }
 
+/** Runs `work` while this process holds the lock file. A lock older than ten seconds was left by a hook that died. */
+function locked(lock: string, work: () => void) {
+  const until = Date.now() + 10_000;
+  for (;;) {
+    try {
+      closeSync(openSync(lock, "wx", 0o600));
+      break;
+    } catch (error: any) {
+      if (error.code !== "EEXIST") throw error;
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > 10_000) unlinkSync(lock);
+      } catch (gone: any) {
+        if (gone.code !== "ENOENT") throw gone;
+      }
+      if (Date.now() > until) throw new Error(`another hook holds ${lock}.`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+  try {
+    work();
+  } finally {
+    unlinkSync(lock);
+  }
+}
+
 /** Your list: the plug-in's setting, or else `commands` in ~/.config/human-review-guard.json, or else the defaults. */
 function readCommands(): string[][] {
   const option = process.env.CLAUDE_PLUGIN_OPTION_COMMANDS;
@@ -141,15 +166,15 @@ async function main() {
   if (!token) throw new Error("it has no app token. Set one in the plug-in's settings, or run human-review link on this computer.");
   const review = new HumanReview({ url, token });
   const started = structuredClone(state);
-  const save = () => {
-    // Another held command may have saved while this one waited, so only this call's changes go into the file.
+  // Another held command may have saved while this one waited, so only this call's changes go into the file, under a lock.
+  const save = () => locked(`${path}.lock`, () => {
     const now = readState(path);
     for (const [id, generation] of Object.entries(state.generation)) now.generation[id] = Math.max(now.generation[id] ?? 0, generation);
     for (const id of Object.keys(started.running)) if (!(id in state.running)) delete now.running[id];
     for (const [id, requestId] of Object.entries(state.running)) if (!(id in started.running)) now.running[id] = requestId;
     writeFileSync(`${path}.${process.pid}`, JSON.stringify(now), { mode: 0o600 });
     renameSync(`${path}.${process.pid}`, path);
-  };
+  });
   try {
     const reason = before ? await hold(call, { review, state, commands }) : (await after(call, { review, state }), null);
     if (reason) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }));
