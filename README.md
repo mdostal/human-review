@@ -43,7 +43,7 @@ In your own Terminal, on a Mac or Linux:
 curl -fsSL https://mdostal.github.io/human-review/install.sh | sh
 ```
 
-Your browser opens: type your name, make a passkey, approve a sample. On Windows, how to read the script first, and the long way: [Set it up](guide/setup.md). The script works from the first release after 0.3.0.
+Your browser opens: type your name, make a passkey, approve a sample. On Windows, how to read the script first, and the long way: [Set it up](guide/setup.md).
 
 ## What an approval covers
 

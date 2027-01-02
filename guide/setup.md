@@ -22,8 +22,6 @@ It installs Human Review for you alone, with no administrator password, and open
 - **Run it yourself.** Setup makes you the owner. In a terminal that looks like a coding agent's, `start` explains this and does nothing.
 - **To start over,** run `human-review reset`. It stops the service that `start` started, moves the old files to a folder and deletes nothing.
 
-The scripts work from the first release after 0.3.0. Until then, use the long way.
-
 ## Your phone and other computers
 
 The short way starts with **this computer only**: the page is at `http://localhost:7806`, and nothing else can open it. To approve from your phone or another computer, the page needs an address with HTTPS that those devices can reach, and a passkey made at that address. A plain `http://` address or a bare IP doesn't work for passkeys.
@@ -39,7 +37,7 @@ You need a computer that stays on and Node 22.18 or later. Portunus, and Python 
 ```bash
 git clone https://github.com/mdostal/human-review.git
 cd human-review
-git checkout v0.3.0
+git checkout v0.4.0
 ln -s "$PWD/src/cli.ts" ~/.local/bin/human-review
 ```
 
