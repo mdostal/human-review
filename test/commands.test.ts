@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { after, hold, listed, matches, type State } from "../guard/commands.ts";
 import { HumanReview } from "../src/client.ts";
+import { appAccess } from "../src/config.ts";
 import type { Engine } from "../src/engine.ts";
 import { OWNER, tempDir } from "./helpers.ts";
 import { freePort, service } from "./service.ts";
@@ -140,4 +141,14 @@ test("the hook holds npm publish --dry-run until it is approved, lets it run onc
   const [changed] = await Promise.all([run(t, bash("npm publish", "toolu_3"), env), approveSoon("reject")]);
   assert.equal(JSON.parse(changed.stdout).hookSpecificOutput.permissionDecision, "deny");
   assert.equal(core.entries.size, 3, "each one was its own request");
+});
+
+test("an empty token or address from the plug-in's settings counts as unset, so the link file is used", (t) => {
+  const home = tempDir(t);
+  assert.deepEqual(appAccess({ HUMAN_REVIEW_TOKEN: "", HUMAN_REVIEW_URL: "" }, home), { token: undefined, url: undefined });
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, "link.json"), JSON.stringify({ url: "https://review.example.com", token: "hr_linked" }));
+  assert.deepEqual(appAccess({ HUMAN_REVIEW_TOKEN: "", HUMAN_REVIEW_URL: "" }, home), { token: "hr_linked", url: "https://review.example.com" });
+  assert.deepEqual(appAccess({ HUMAN_REVIEW_TOKEN: "hr_own", HUMAN_REVIEW_URL: "" }, home), { token: "hr_own", url: undefined }, "an own token doesn't take the linked address");
+  assert.deepEqual(appAccess({ HUMAN_REVIEW_TOKEN: "hr_own", HUMAN_REVIEW_URL: "http://127.0.0.1:9000" }, home), { token: "hr_own", url: "http://127.0.0.1:9000" });
 });
