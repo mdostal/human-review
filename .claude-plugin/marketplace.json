@@ -1,0 +1,13 @@
+{
+  "name": "human-review",
+  "owner": { "name": "Human Review contributors" },
+  "metadata": { "description": "Human Review for Claude Code: a person approves the exact text or command first." },
+  "plugins": [
+    {
+      "name": "human-review",
+      "source": "./",
+      "description": "Tools to ask for an approval, a guard for mail and social sites, and a hold on the shell commands you list.",
+      "category": "security"
+    }
+  ]
+}
