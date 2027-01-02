@@ -48,6 +48,7 @@
 <tbody><tr><td>App token</td><td>An app's token from <strong>Settings</strong> → <strong>Apps</strong>. Give that app the kind <code>command.run</code>, and the kinds your agent asks for. Leave it empty on a computer where you ran <code>human-review link</code></td></tr>
 <tr><td>Human Review address</td><td>Empty means <code>http://127.0.0.1:7806</code>, or the address in the link file</td></tr>
 <tr><td>Commands that need an approval</td><td>Separated by commas. <code>npm publish, git push</code> at first</td></tr></tbody></table></div>
+<p>Until a token is set or <code>human-review link</code> has run, the MCP server stops at once, and Claude Code shows it as failed (&quot;Connection closed&quot;). That is expected: set the token, or link, and restart Claude Code.</p>
 <p>It isn't in Anthropic's plug-in directory: the directory refuses hooks and local MCP servers from organisations that aren't Verified. So it comes from this repository's own marketplace.</p>
 <p>To check it, ask an agent to open your mail and click something, and to run <code>npm publish --dry-run</code>. Both have to be refused until you approve.</p>
 <p>Without the plug-in, add the hooks to <code>~/.claude/settings.json</code> yourself:</p>
@@ -68,8 +69,15 @@
 <li>After it ran, the request records whether it worked.</li>
 </ol>
 <p>If the token is missing, or Human Review can't be reached, a listed command is refused. Commands that aren't on the list need neither.</p>
-<p>It reads words, the way a person would, and holds too much rather than too little. <code>sudo npm --tag next publish</code> counts as <code>npm publish</code>, and so does <code>git commit -m &quot;push&quot;</code> for <code>git push</code>. List each tool on its own: <code>pnpm publish</code> isn't <code>npm publish</code>.</p>
-<p>What it doesn't see: a command hidden in a script, an alias, a variable or an encoded string, and a program that publishes by itself, such as <code>npm run release</code>. It stops an agent that makes an honest mistake, not one that tries to get around it.</p>
+<p>It reads words, the way a person would, and holds too much rather than too little. <code>sudo npm --tag next publish</code> counts as <code>npm publish</code>, and so does <code>git commit -m &quot;push&quot;</code> for <code>git push</code>. A backslash at the end of a line joins it to the next, as in a shell. After the first word, a word that starts the listed one counts too, because npm runs <code>npm pub</code> as <code>npm publish</code>: so <code>npm p</code> and <code>git pu</code> are held as well. List each tool on its own: <code>pnpm publish</code> isn't <code>npm publish</code>.</p>
+<p>What it doesn't see:</p>
+<ul>
+<li>A command hidden in a script, a variable or an encoded string, such as <code>$NPM publish</code> or <code>eval &quot;$(echo … | base64 -d)&quot;</code>.</li>
+<li>An alias or a shell function, such as a git alias <code>git ship</code> for <code>git push</code>, or <code>git -c alias.x=push x</code>.</li>
+<li>A program that publishes or pushes by itself, such as <code>npm run release</code>, <code>make publish</code>, <code>gh</code>, or <code>git send-pack</code>.</li>
+<li>Other tools than Claude Code's Bash tool, such as an MCP server that runs commands.</li>
+</ul>
+<p>It stops an agent that makes an honest mistake, not one that tries to get around it.</p>
 <p>Without the plug-in, the setting is <code>commands</code> in <code>~/.config/human-review-guard.json</code>, and the hook is <code>node /path/to/human-review/guard/commands.ts</code> on <code>PreToolUse</code>, <code>PostToolUse</code> and <code>PostToolUseFailure</code> with the matcher <code>Bash</code>, with the token in <code>HUMAN_REVIEW_TOKEN</code> or the link file. Give the first one a timeout of 90 seconds and <code>&quot;onFailure&quot;: &quot;block&quot;</code>.</p>
 <h2 id="codex">Codex</h2>
 <p><strong>Not tested yet.</strong> The guard reads and answers in the form that Codex's documentation describes. In <code>~/.codex/hooks.json</code>:</p>

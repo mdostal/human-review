@@ -26,6 +26,8 @@ It asks for three settings, which `/plugin` can change later:
 | Human Review address | Empty means `http://127.0.0.1:7806`, or the address in the link file |
 | Commands that need an approval | Separated by commas. `npm publish, git push` at first |
 
+Until a token is set or `human-review link` has run, the MCP server stops at once, and Claude Code shows it as failed ("Connection closed"). That is expected: set the token, or link, and restart Claude Code.
+
 It isn't in Anthropic's plug-in directory: the directory refuses hooks and local MCP servers from organisations that aren't Verified. So it comes from this repository's own marketplace.
 
 To check it, ask an agent to open your mail and click something, and to run `npm publish --dry-run`. Both have to be refused until you approve.
@@ -54,9 +56,16 @@ A shell command on your list runs only after a person approved exactly that comm
 
 If the token is missing, or Human Review can't be reached, a listed command is refused. Commands that aren't on the list need neither.
 
-It reads words, the way a person would, and holds too much rather than too little. `sudo npm --tag next publish` counts as `npm publish`, and so does `git commit -m "push"` for `git push`. List each tool on its own: `pnpm publish` isn't `npm publish`.
+It reads words, the way a person would, and holds too much rather than too little. `sudo npm --tag next publish` counts as `npm publish`, and so does `git commit -m "push"` for `git push`. A backslash at the end of a line joins it to the next, as in a shell. After the first word, a word that starts the listed one counts too, because npm runs `npm pub` as `npm publish`: so `npm p` and `git pu` are held as well. List each tool on its own: `pnpm publish` isn't `npm publish`.
 
-What it doesn't see: a command hidden in a script, an alias, a variable or an encoded string, and a program that publishes by itself, such as `npm run release`. It stops an agent that makes an honest mistake, not one that tries to get around it.
+What it doesn't see:
+
+- A command hidden in a script, a variable or an encoded string, such as `$NPM publish` or `eval "$(echo … | base64 -d)"`.
+- An alias or a shell function, such as a git alias `git ship` for `git push`, or `git -c alias.x=push x`.
+- A program that publishes or pushes by itself, such as `npm run release`, `make publish`, `gh`, or `git send-pack`.
+- Other tools than Claude Code's Bash tool, such as an MCP server that runs commands.
+
+It stops an agent that makes an honest mistake, not one that tries to get around it.
 
 Without the plug-in, the setting is `commands` in `~/.config/human-review-guard.json`, and the hook is `node /path/to/human-review/guard/commands.ts` on `PreToolUse`, `PostToolUse` and `PostToolUseFailure` with the matcher `Bash`, with the token in `HUMAN_REVIEW_TOKEN` or the link file. Give the first one a timeout of 90 seconds and `"onFailure": "block"`.
 
