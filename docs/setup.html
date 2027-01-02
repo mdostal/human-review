@@ -46,7 +46,6 @@
 <li><strong>Run it yourself.</strong> Setup makes you the owner. In a terminal that looks like a coding agent's, <code>start</code> explains this and does nothing.</li>
 <li><strong>To start over,</strong> run <code>human-review reset</code>. It stops the service that <code>start</code> started, moves the old files to a folder and deletes nothing.</li>
 </ul>
-<p>The scripts work from the first release after 0.3.0. Until then, use the long way.</p>
 <h2 id="your-phone-and-other-computers">Your phone and other computers</h2>
 <p>The short way starts with <strong>this computer only</strong>: the page is at <code>http://localhost:7806</code>, and nothing else can open it. To approve from your phone or another computer, the page needs an address with HTTPS that those devices can reach, and a passkey made at that address. A plain <code>http://</code> address or a bare IP doesn't work for passkeys.</p>
 <p><a href="devices.html">Other devices</a> shows how, step by step: your own devices through Tailscale, or an office network. In short, give the page its new address with <code>human-review move --origin</code>, restart <code>human-review serve</code>, run <code>human-review start</code> to make your passkey there, and then add the phone with a link from <strong>Settings</strong>.</p>
@@ -55,7 +54,7 @@
 <h2 id="1-get-human-review">1. Get Human Review</h2>
 <pre class="code"><code>git clone https://github.com/mdostal/human-review.git
 cd human-review
-git checkout v0.3.0
+git checkout v0.4.0
 ln -s &quot;$PWD/src/cli.ts&quot; ~/.local/bin/human-review
 </code></pre>
 <p>There is no npm package, because Node doesn't run TypeScript from <code>node_modules</code>.</p>
