@@ -140,8 +140,14 @@ async function main() {
   const { token, url } = appAccess(env);
   if (!token) throw new Error("it has no app token. Set one in the plug-in's settings, or run human-review link on this computer.");
   const review = new HumanReview({ url, token });
+  const started = structuredClone(state);
   const save = () => {
-    writeFileSync(`${path}.${process.pid}`, JSON.stringify(state), { mode: 0o600 });
+    // Another held command may have saved while this one waited, so only this call's changes go into the file.
+    const now = readState(path);
+    for (const [id, generation] of Object.entries(state.generation)) now.generation[id] = Math.max(now.generation[id] ?? 0, generation);
+    for (const id of Object.keys(started.running)) if (!(id in state.running)) delete now.running[id];
+    for (const [id, requestId] of Object.entries(state.running)) if (!(id in started.running)) now.running[id] = requestId;
+    writeFileSync(`${path}.${process.pid}`, JSON.stringify(now), { mode: 0o600 });
     renameSync(`${path}.${process.pid}`, path);
   };
   try {

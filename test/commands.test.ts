@@ -157,3 +157,21 @@ test("an empty token or address from the plug-in's settings counts as unset, so 
   assert.deepEqual(appAccess({ HUMAN_REVIEW_TOKEN: "hr_own", HUMAN_REVIEW_URL: "" }, home), { token: "hr_own", url: undefined }, "an own token doesn't take the linked address");
   assert.deepEqual(appAccess({ HUMAN_REVIEW_TOKEN: "hr_own", HUMAN_REVIEW_URL: "http://127.0.0.1:9000" }, home), { token: "hr_own", url: "http://127.0.0.1:9000" });
 });
+
+test("two commands held at once both keep their run, so both results are recorded", async (t) => {
+  const { origin, token, core } = await service(t, { kinds: ["command.run"] });
+  const home = tempDir(t);
+  const env = { CLAUDE_PLUGIN_OPTION_TOKEN: token, CLAUDE_PLUGIN_OPTION_URL: origin, HUMAN_REVIEW_GUARD_STATE: home };
+  const approveBoth = async () => {
+    while (pending(core).length < 2) await new Promise((resolve) => setTimeout(resolve, 50));
+    answer(core, "approve");
+    answer(core, "approve");
+  };
+  const [one, two] = await Promise.all([run(t, bash("npm publish --dry-run", "toolu_a"), env), run(t, bash("git push", "toolu_b"), env), approveBoth()]);
+  assert.deepEqual([one.code, one.stdout, two.code, two.stdout], [0, "", 0, ""], one.stderr + two.stderr);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(home, "commands.json"), "utf8")).running).sort(), ["toolu_a", "toolu_b"]);
+  for (const [command, id] of [["npm publish --dry-run", "toolu_a"], ["git push", "toolu_b"]]) {
+    assert.equal((await run(t, { ...bash(command, id), hook_event_name: "PostToolUse" }, env)).code, 0);
+  }
+  assert.deepEqual([...core.entries.values()].map((entry) => core.current(entry).result?.outcome), ["sent", "sent"]);
+});
