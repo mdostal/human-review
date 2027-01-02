@@ -1,0 +1,37 @@
+{
+  "name": "human-review",
+  "displayName": "Human Review",
+  "version": "0.3.0",
+  "description": "A person sees the exact text and approves it. Tools to ask for an approval, a guard for mail and social sites, and a hold on the shell commands you list.",
+  "author": { "name": "Human Review contributors" },
+  "homepage": "https://mdostal.github.io/human-review/",
+  "repository": "https://github.com/mdostal/human-review",
+  "license": "MIT",
+  "keywords": ["approval", "human-in-the-loop", "passkey", "guard", "hooks", "mcp"],
+  "userConfig": {
+    "token": {
+      "type": "string",
+      "title": "App token",
+      "description": "The token of an app that may ask for command.run and the kinds your agent sends. Leave it empty on a computer where you ran human-review link.",
+      "sensitive": true
+    },
+    "url": {
+      "type": "string",
+      "title": "Human Review address",
+      "description": "Leave it empty for http://127.0.0.1:7806, or the address in the link file."
+    },
+    "commands": {
+      "type": "string",
+      "title": "Commands that need an approval",
+      "description": "Separated by commas. Each one runs only after a person approved that exact command, once.",
+      "default": "npm publish, git push"
+    }
+  },
+  "mcpServers": {
+    "human-review": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/src/cli.ts", "mcp"],
+      "env": { "HUMAN_REVIEW_TOKEN": "${user_config.token}", "HUMAN_REVIEW_URL": "${user_config.url}" }
+    }
+  }
+}
