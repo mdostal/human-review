@@ -3,8 +3,8 @@
  * A hook for Claude Code. A shell command that you listed, such as `npm publish` or `git push`, runs only after a
  * person approved exactly that command in that folder, and then once. A changed command is a new request.
  *
- * It reads words, not what a shell would run. It holds too much rather than too little, but a command that is
- * hidden in a script, a variable or an encoded string isn't seen. See guide/guard.md.
+ * It reads words, not what a shell would run, so it holds too much rather than too little. A command that is hidden
+ * in a script, an alias, a variable or an encoded string isn't seen. See guide/guard.md.
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -33,18 +33,22 @@ export function listed(value: string | undefined): string[][] {
 }
 
 /**
- * The listed command that `command` would run, or null. Each part between ; & | ( ) and backticks counts on its
- * own, quotes and backslashes are dropped, and a program counts by its file name. A part matches when it has the
- * first word and then the other words in order: `sudo npm --tag next publish` matches `npm publish`, and so does
- * `git commit -m "push"`. Holding one command too many is the safe side.
+ * The listed command that `command` would run, or null. A backslash at the end of a line joins it to the next, as in
+ * a shell. Each part between ; & | ( ) and backticks counts on its own, quotes and backslashes are dropped, and a
+ * program counts by its file name. A part matches when it has the first word and then the other words in order:
+ * `sudo npm --tag next publish` matches `npm publish`, and so does `git commit -m "push"`. After the first word, a
+ * word that starts the listed one counts too, because npm runs `npm pub` as `npm publish`. Holding one command too
+ * many is the safe side.
  */
 export function matches(command: string, commands: string[][]): string | null {
-  for (const part of command.replace(/['"\\]/g, "").split(/[;&|\n(){}`<>]|\$\(/)) {
+  const joined = command.replace(/\\\r?\n/g, " ").replace(/\$(?=['"])/g, "").replace(/['"\\]/g, "");
+  for (const part of joined.split(/[;&|\r\n(){}`<>]|\$\(/)) {
     const words = part.split(/\s+/).filter(Boolean).map((word) => basename(word));
-    for (const wanted of commands) {
-      let at = words.indexOf(wanted[0]);
+    for (const [program, ...rest] of commands) {
+      let at = words.indexOf(program);
       if (at === -1) continue;
-      if (wanted.slice(1).every((word) => (at = words.indexOf(word, at + 1)) !== -1)) return wanted.join(" ");
+      const next = (wanted: string) => words.findIndex((word, i) => i > at && wanted.startsWith(word));
+      if (rest.every((wanted) => (at = next(wanted)) !== -1)) return [program, ...rest].join(" ");
     }
   }
   return null;
