@@ -34,10 +34,23 @@
 <p>The guard is a hook. Agents may still open and read mail and social sites, but they can't click, type or run scripts there. The agent is told to file a request instead.</p>
 <p>It refuses all clicks on those sites, because a hook can't tell <strong>Send</strong> from <strong>Open</strong>. If it doesn't know which site a tab is on, it refuses and asks the agent to take a snapshot first. It also refuses tools that send directly, such as <code>send_email</code> or <code>create_post</code>.</p>
 <h2 id="claude-code">Claude Code</h2>
-<p>Needs version 2.1.295 or later, because only then does a broken hook block the call.</p>
-<pre class="code"><code>claude --plugin-dir /path/to/human-review/guard
+<p>Needs Claude Code 2.1.295 or later, because only then does a broken hook block the call, and Node 22.18 or later. One command installs it:</p>
+<pre class="code"><code>claude plugin install human-review --marketplace mdostal/human-review
 </code></pre>
-<p>To have it in every session, add the hooks to <code>~/.claude/settings.json</code>:</p>
+<p>That adds this repository as a plug-in marketplace and installs one plug-in, <strong>human-review</strong>, with three parts:</p>
+<ul>
+<li><strong>The guard</strong> described above, for mail and social sites.</li>
+<li><strong>The hold on commands</strong> below, for the shell commands you list.</li>
+<li><strong>The MCP server</strong> with <code>ask_for_approval</code>, <code>wait_for_answer</code>, <code>use_approval</code> and <code>report_result</code>, as in <a href="recipes.html">Recipes</a>.</li>
+</ul>
+<p>It asks for three settings, which <code>/plugin</code> can change later:</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Setting</th><th></th></tr></thead>
+<tbody><tr><td>App token</td><td>An app's token from <strong>Settings</strong> → <strong>Apps</strong>. Give that app the kind <code>command.run</code>, and the kinds your agent asks for. Leave it empty on a computer where you ran <code>human-review link</code></td></tr>
+<tr><td>Human Review address</td><td>Empty means <code>http://127.0.0.1:7806</code>, or the address in the link file</td></tr>
+<tr><td>Commands that need an approval</td><td>Separated by commas. <code>npm publish, git push</code> at first</td></tr></tbody></table></div>
+<p>It isn't in Anthropic's plug-in directory: the directory refuses hooks and local MCP servers from organisations that aren't Verified. So it comes from this repository's own marketplace.</p>
+<p>To check it, ask an agent to open your mail and click something, and to run <code>npm publish --dry-run</code>. Both have to be refused until you approve.</p>
+<p>Without the plug-in, add the hooks to <code>~/.claude/settings.json</code> yourself:</p>
 <pre class="code"><code>{
   &quot;hooks&quot;: {
     &quot;PreToolUse&quot;: [{ &quot;matcher&quot;: &quot;mcp__.*&quot;, &quot;hooks&quot;: [{ &quot;type&quot;: &quot;command&quot;, &quot;command&quot;: &quot;node /path/to/human-review/guard/guard.mjs&quot;, &quot;timeout&quot;: 10, &quot;onFailure&quot;: &quot;block&quot; }] }],
@@ -46,7 +59,18 @@
 }
 </code></pre>
 <p>You need both. The second one notes which site each tab is on.</p>
-<p>To check it, ask an agent to open your mail and click something. It has to be refused.</p>
+<h2 id="the-hold-on-commands">The hold on commands</h2>
+<p>A shell command on your list runs only after a person approved exactly that command, in that folder. Then it runs once. The agent's next try, or the same command with one letter changed, is a new request.</p>
+<ol>
+<li>The agent runs <code>npm publish --dry-run</code>. The hook files a request of the kind <code>command.run</code> that shows the command and the folder, and waits up to a minute.</li>
+<li>If nobody answered by then, the command is refused, and the agent is told to run exactly the same command again after the approval.</li>
+<li>Once you approved it with your passkey, the same command goes through, and the approval is used up. Claude Code's own permission rules still apply to it.</li>
+<li>After it ran, the request records whether it worked.</li>
+</ol>
+<p>If the token is missing, or Human Review can't be reached, a listed command is refused. Commands that aren't on the list need neither.</p>
+<p>It reads words, the way a person would, and holds too much rather than too little. <code>sudo npm --tag next publish</code> counts as <code>npm publish</code>, and so does <code>git commit -m &quot;push&quot;</code> for <code>git push</code>. List each tool on its own: <code>pnpm publish</code> isn't <code>npm publish</code>.</p>
+<p>What it doesn't see: a command hidden in a script, an alias, a variable or an encoded string, and a program that publishes by itself, such as <code>npm run release</code>. It stops an agent that makes an honest mistake, not one that tries to get around it.</p>
+<p>Without the plug-in, the setting is <code>commands</code> in <code>~/.config/human-review-guard.json</code>, and the hook is <code>node /path/to/human-review/guard/commands.ts</code> on <code>PreToolUse</code>, <code>PostToolUse</code> and <code>PostToolUseFailure</code> with the matcher <code>Bash</code>, with the token in <code>HUMAN_REVIEW_TOKEN</code> or the link file. Give the first one a timeout of 90 seconds and <code>&quot;onFailure&quot;: &quot;block&quot;</code>.</p>
 <h2 id="codex">Codex</h2>
 <p><strong>Not tested yet.</strong> The guard reads and answers in the form that Codex's documentation describes. In <code>~/.codex/hooks.json</code>:</p>
 <pre class="code"><code>{
@@ -65,13 +89,14 @@
 <tr><td><code>sites</code></td><td>Replaces the built-in list</td></tr>
 <tr><td><code>origins</code></td><td>Exact addresses, such as <code>[&quot;https://computer.example.ts.net:8443&quot;]</code></td></tr>
 <tr><td><code>alsoTools</code></td><td>Full names of more tools to refuse</td></tr>
-<tr><td><code>allowTools</code></td><td>Full names of tools to always let through</td></tr></tbody></table></div>
+<tr><td><code>allowTools</code></td><td>Full names of tools to always let through</td></tr>
+<tr><td><code>commands</code></td><td>Shell commands that need an approval, when the hook runs without the plug-in, such as <code>[&quot;npm publish&quot;, &quot;git push&quot;]</code></td></tr></tbody></table></div>
 <p>If the guard runs on another computer than Human Review, add your review page's address to <code>origins</code>.</p>
 <h2 id="what-it-doesn-t-cover">What it doesn't cover</h2>
 <ul>
-<li>Shell commands, such as <code>curl</code> or a mail program.</li>
+<li>Shell commands that aren't on your list, such as <code>curl</code> or a mail program.</li>
 <li>Tools that control the whole desktop.</li>
-<li>An agent that changes its own hooks.</li>
+<li>An agent that changes its own hooks. The hooks, the plug-in and its settings are files that belong to your system user. An agent that runs as you can edit or remove them, and then nothing holds it. Keep what must not happen behind something the agent can't reach, such as an account it isn't signed in to.</li>
 </ul>
 <p>For more than honest mistakes, sign the sending accounts in only where a separate sending app runs.</p>
     </article>

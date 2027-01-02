@@ -45,6 +45,12 @@ curl -fsSL https://mdostal.github.io/human-review/install.sh | sh
 
 Your browser opens: type your name, make a passkey, approve a sample. On Windows, how to read the script first, and the long way: [Set it up](guide/setup.md). The script works from the first release after 0.3.0.
 
+For Claude Code, one plug-in brings the MCP server, [the guard](guide/guard.md) and a hold on the shell commands you list, such as `npm publish`:
+
+```bash
+claude plugin install human-review --marketplace mdostal/human-review
+```
+
 ## What an approval covers
 
 - **One exact text.** Change a character and it needs a new approval.
@@ -82,7 +88,8 @@ You also get warnings for a message that is still unanswered, for a price or off
 | **Your sending app** | Files the request and sends only what was approved. See [the API](guide/api.md), [the example](examples/sending-app.ts) and [recipes](guide/recipes.md) for a shell script, a CI step, an agent over MCP and Python |
 | **[Other devices](guide/devices.md)** | Approve from your phone over Tailscale or an office network, and let agents on other computers ask. The service still listens only on `127.0.0.1` |
 | **MCP server** (`human-review mcp`) | Lets an agent ask, wait, use the approval and report. It has no tool to approve, resume or change settings |
-| **[Agent guard](guide/guard.md)** (`guard`) | Stops Claude Code and Codex from clicking and typing on mail and social sites |
+| **[Agent guard](guide/guard.md)** (`guard`) | Stops Claude Code and Codex from clicking and typing on mail and social sites. In Claude Code it also holds the shell commands you list, such as `npm publish` or `git push`, until a person approved that exact command, and lets it run once |
+| **[Claude Code plug-in](guide/guard.md#claude-code)** | The MCP server and the guard in one install, from this repository's own marketplace |
 | **[Channels](guide/channels.md)** (a proposal) | Let another tool, such as a chat, show a request and pass on the answer with a proof of who gave it. Off until a kind's settings allow a channel |
 | **[Email](guide/setup.md#requests-by-email)** (optional) | Each waiting request by email, with the full text and one button that opens it on the page. The link alone approves nothing. SMTP, an HTTP mail service or a command |
 | **[Portunus requests](guide/setup.md)** (optional) | Portunus's own requests, such as reading a password, in the same list. Portunus checks the passkey answer itself |
@@ -94,7 +101,7 @@ You also get warnings for a message that is still unanswered, for a price or off
 - **It hasn't been tried with a real phone or passkey device.** The tests use a real Chromium with a virtual passkey.
 - **No real channel or proof check exists yet.** The channel contract is a proposal; the tests and `examples/` use a made-up chat and code check.
 - **No mail or social app is connected.** You get a client library and an example with a made-up mailbox.
-- **The guard is tested in Claude Code, not in Codex.** It doesn't cover shell commands or tools that control the whole desktop.
+- **The guard is tested in Claude Code, not in Codex.** It doesn't cover shell commands you didn't list, a listed one hidden in a script, or tools that control the whole desktop. An agent that runs as your system user can change its own hooks.
 - **Agents that run as your own system user** can change the files of Human Review and Portunus. [SECURITY.md](SECURITY.md) says what that means and what to do.
 
 ## Contributing
