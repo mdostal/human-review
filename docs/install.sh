@@ -15,9 +15,9 @@
 # It changes nothing else. To remove it: delete ~/.human-review and ~/.local/bin/human-review.
 set -eu
 
-HR_VERSION="0.3.0"
+HR_VERSION="0.4.0"
 # Written by scripts/release.mjs. Empty means this version isn't released for the script yet.
-HR_SHA256=""
+HR_SHA256="73d81adee00cb6193c6b4e15e41245f6f1cae0e67de879ff98159fe1e0bf9b31"
 NODE_VERSION="24.18.1"
 
 HR_BASE_URL="${HR_BASE_URL:-https://github.com/mdostal/human-review/releases/download/v$HR_VERSION}"

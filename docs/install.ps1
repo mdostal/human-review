@@ -14,9 +14,9 @@
 # To remove it: delete %USERPROFILE%\.human-review and take its bin folder out of your PATH.
 $ErrorActionPreference = "Stop"
 
-$HrVersion = "0.3.0"
+$HrVersion = "0.4.0"
 # Written by scripts/release.mjs. Empty means this version isn't released for the script yet.
-$HrSha256 = ""
+$HrSha256 = "73d81adee00cb6193c6b4e15e41245f6f1cae0e67de879ff98159fe1e0bf9b31"
 $NodeVersion = "24.18.1"
 $NodeSums = @{
   "win-x64" = "ec56b84a7551893ab2324ebdfdc4ab974a63b4781162600b68a1293cc3e53765"
