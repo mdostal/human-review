@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { integer, line, list, object, optional, text } from "./validate.ts";
@@ -90,3 +90,10 @@ export function replaceConfig(config: Config, home = homeDir()): string {
 
 /** Where `human-review link` keeps the address and token of the computer that holds the page. */
 export const linkPath = (home = homeDir()) => join(home, "link.json");
+
+/** An app's token and address: HUMAN_REVIEW_TOKEN and HUMAN_REVIEW_URL, or else the link file. An empty value counts as unset. */
+export function appAccess(env: NodeJS.ProcessEnv = process.env, home = homeDir()): { token?: string; url?: string } {
+  const token = env.HUMAN_REVIEW_TOKEN || undefined;
+  const linked = !token && existsSync(linkPath(home)) ? JSON.parse(readFileSync(linkPath(home), "utf8")) : undefined;
+  return { token: token ?? linked?.token, url: env.HUMAN_REVIEW_URL || linked?.url };
+}

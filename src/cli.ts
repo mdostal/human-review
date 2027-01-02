@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { HumanReview } from "./client.ts";
-import { type Config, DEFAULT_PORT, checkConfig, homeDir, linkPath, readConfig, replaceConfig, writeConfig } from "./config.ts";
+import { type Config, DEFAULT_PORT, appAccess, checkConfig, homeDir, linkPath, readConfig, replaceConfig, writeConfig } from "./config.ts";
 import { Engine } from "./engine.ts";
 import { type Session, createService } from "./http.ts";
 import { DAMAGED_LOG_ADVICE, Log, checkLog } from "./log.ts";
@@ -275,10 +275,9 @@ function print(value: unknown): number {
 }
 
 function client() {
-  const linked = !process.env.HUMAN_REVIEW_TOKEN && existsSync(linkPath()) ? JSON.parse(readFileSync(linkPath(), "utf8")) : undefined;
-  const token = process.env.HUMAN_REVIEW_TOKEN ?? linked?.token;
+  const { token, url } = appAccess();
   if (!token) throw new Error("Set HUMAN_REVIEW_TOKEN to the app's token, or run human-review link on this computer.");
-  return new HumanReview({ url: values.url ?? process.env.HUMAN_REVIEW_URL ?? linked?.url, token });
+  return new HumanReview({ url: values.url ?? url, token });
 }
 
 /**
